@@ -401,6 +401,10 @@ impl App {
                 }
                 NewWindow::Block => NewWindowResponse::Deny,
             });
+        let builder = match service.script {
+            Some(script) => builder.with_initialization_script_for_main_only(script, true),
+            None => builder,
+        };
         let builder = platform::configure(builder, index, service, &self.proxy);
         let view = self.host.build_content(&self.window, builder)?;
         platform::view_created(&view, Some(index), &self.proxy);

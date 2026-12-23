@@ -47,6 +47,13 @@ Apple, so the app talks to the phone itself. This works only on `accounts.google
 only for signing in, not for creating passkeys or using ones stored on the Mac. The phone protocol comes from
 `vendor/webauthn-authenticator-rs`, a copy with small changes listed in its README.
 
+## Messenger view
+
+Messenger has its own view: chats, names, photos and the conversation. `src/ui/messenger.js` draws it over Facebook's
+page, which keeps running underneath, so messages never leave that page. The window button next to "Czaty" shows the
+original page, needed for signing in, the encrypted chat PIN and calls. When Facebook changes its page, parts of the
+view may need fixing; the script says where.
+
 ## Saved state
 
 Each service has its own view that stays alive in the background once opened, so conversations, scroll positions and
@@ -64,6 +71,6 @@ home page, `Shift+L` fill in login, `Shift+K` next account.
 - `src/platform/`: everything that depends on the system
 - `src/password.rs`, `src/vault.rs`: master password, login import and storage
 - `src/state.rs`: saved state
-- `src/ui/`: sidebar, lock screen, form filling
+- `src/ui/`: sidebar, lock screen, form filling, passkeys, Messenger view
 
 Service icons: simple-icons (CC0).

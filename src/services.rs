@@ -11,6 +11,8 @@ pub struct Service {
     pub color: &'static str,
     /// Keep running at full speed while hidden (calls, incoming messages).
     pub keep_alive: bool,
+    /// Runs on the service's pages; Messenger uses it to draw its own view.
+    pub script: Option<&'static str>,
 }
 
 pub const SERVICES: &[Service] = &[
@@ -23,6 +25,7 @@ pub const SERVICES: &[Service] = &[
         icon: include_str!("ui/icons/messenger.svg"),
         color: "#a855f7",
         keep_alive: true,
+        script: Some(include_str!("ui/messenger.js")),
     },
     Service {
         id: "facebook",
@@ -32,6 +35,7 @@ pub const SERVICES: &[Service] = &[
         icon: include_str!("ui/icons/facebook.svg"),
         color: "#1877f2",
         keep_alive: false,
+        script: None,
     },
     Service {
         id: "instagram",
@@ -41,6 +45,7 @@ pub const SERVICES: &[Service] = &[
         icon: include_str!("ui/icons/instagram.svg"),
         color: "#e1306c",
         keep_alive: false,
+        script: None,
     },
     Service {
         id: "x",
@@ -50,6 +55,7 @@ pub const SERVICES: &[Service] = &[
         icon: include_str!("ui/icons/x.svg"),
         color: "#3f4550",
         keep_alive: false,
+        script: None,
     },
     Service {
         id: "tiktok",
@@ -59,6 +65,7 @@ pub const SERVICES: &[Service] = &[
         icon: include_str!("ui/icons/tiktok.svg"),
         color: "#fe2c55",
         keep_alive: false,
+        script: None,
     },
 ];
 
