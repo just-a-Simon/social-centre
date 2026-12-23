@@ -1,6 +1,8 @@
 name: Build
 on:
+  # Other branches are tested by their pull request, so that nothing runs twice.
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 permissions:
