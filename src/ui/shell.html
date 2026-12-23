@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0 }
+  html, body { height: 100% }
+  body { background: #15171c; color: #eceef2; font: 14px -apple-system, sans-serif;
+         overflow: hidden; user-select: none; -webkit-user-select: none; cursor: default }
+  button { font: inherit; color: inherit; border: 0; background: none }
+  button:focus-visible { outline: 2px solid #8ab4ff; outline-offset: 2px }
+  nav { display: none; flex-direction: column; align-items: center; gap: 10px;
+        width: 72px; height: 100%; padding: 14px 0 }
+  .unlocked nav { display: flex }
+  .unlocked main { display: none }
+  nav button { position: relative; width: 48px; height: 48px; border-radius: 14px;
+               display: grid; place-items: center; background: #23262e; transition: background .12s }
+  nav button:hover { background: #30343e }
+  nav svg { width: 24px; height: 24px; fill: currentColor }
+  nav button.active { background: var(--c); color: #fff }
+  nav button.active::before { content: ""; position: absolute; left: -12px; top: 12px;
+               width: 4px; height: 24px; border-radius: 0 4px 4px 0; background: #fff }
+  .badge { position: absolute; top: -5px; right: -7px; min-width: 19px; padding: 0 5px;
+           border-radius: 10px; background: #e5383b; color: #fff; border: 2px solid #15171c;
+           font-size: 11px; font-weight: 600; line-height: 16px; text-align: center }
+  .badge:empty { display: none }
+  #lock { margin-top: auto; background: none; color: #a3a9b6 }
+  #lock svg, main svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round }
+  main { height: 100%; display: flex; flex-direction: column; align-items: center;
+         justify-content: center; gap: 14px; text-align: center; padding: 24px }
+  main svg { width: 44px; height: 44px; color: #a3a9b6 }
+  h1 { font-size: 24px; font-weight: 600 }
+  p { color: #a3a9b6; max-width: 40ch; line-height: 1.5 }
+  #unlock { margin-top: 8px; padding: 11px 26px; border-radius: 10px; background: #2f6fed;
+            color: #fff; font-weight: 600 }
+  #unlock:hover { background: #4480f5 }
+  #error { color: #ff8a8a; min-height: 21px }
+</style>
+<body>
+<nav aria-label="Aplikacje"></nav>
+<main>
+  <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+  <h1>Social Centre</h1>
+  <p>Odblokuj raz, a wszystkie podpięte konta będą gotowe.</p>
+  <button id="unlock">Odblokuj</button>
+  <p id="error" role="alert"></p>
+</main>
+<script>
+  const send = m => window.ipc.postMessage(m)
+  const nav = document.querySelector('nav')
+  const services = /*SERVICES*/[]
+  services.forEach((s, i) => {
+    const b = document.createElement('button')
+    b.title = `${s.name}  ⌘${i + 1}`
+    b.setAttribute('aria-label', s.name)
+    b.style.setProperty('--c', s.color)
+    b.innerHTML = s.icon + '<span class="badge"></span>'
+    b.onclick = () => send('select:' + i)
+    nav.append(b)
+  })
+  const lock = document.createElement('button')
+  lock.id = 'lock'
+  lock.title = 'Zablokuj  ⌘L'
+  lock.setAttribute('aria-label', 'Zablokuj')
+  lock.innerHTML = document.querySelector('main svg').outerHTML
+  lock.onclick = () => send('lock')
+  nav.append(lock)
+  const error = document.getElementById('error')
+  document.getElementById('unlock').onclick = () => { error.textContent = ''; send('unlock') }
+  // Called from Rust.
+  const setLocked = (locked, message) => {
+    document.body.classList.toggle('unlocked', !locked)
+    error.textContent = message
+  }
+  const setActive = i => services.forEach((_, n) => nav.children[n].classList.toggle('active', n === i))
+  const setBadge = (i, text) => nav.children[i].querySelector('.badge').textContent = text
+  addEventListener('contextmenu', e => e.preventDefault())
+  send('ready')
+</script>
