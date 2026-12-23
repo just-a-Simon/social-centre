@@ -113,6 +113,11 @@ pub fn slide<'a>(_views: impl Iterator<Item = &'a WebView>, _drawer: f64) -> boo
     false
 }
 
+/// WebKitGTK does not report such a setting.
+pub fn reduce_transparency() -> bool {
+    false
+}
+
 pub fn select_all(view: &WebView) {
     view.webview().execute_editing_command("SelectAll");
 }

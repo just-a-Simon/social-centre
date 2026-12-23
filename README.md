@@ -24,10 +24,12 @@ It is small because it uses the browser engine that comes with your system. The 
 - **One lock for everything.** Touch ID, Windows Hello or a master password.
 - **Unread counts on the icons**, also for services you have not opened yet.
 - **Nothing gets lost when you switch.** Conversations, scroll positions and unsent text stay as they were.
-- **A calmer Messenger.** Only chats, names and the conversation, in a dark or light theme.
+- **A calmer Messenger.** Only chats, names and the conversation, in a dark or light look.
 - **Sign-in help.** Import passwords from your browser and fill them in with a shortcut. On macOS you can also use a
   passkey from your phone for Google and Apple.
 - **A bar of your own.** Choose the icons, their order and one of three themes: classic, waves or cheese.
+- **A look of glass**, dark or light like your system. With less transparency or motion set in the system, the app
+  follows; on macOS a change of transparency shows after a restart, and on Linux that setting is not read.
 
 ## Install
 
@@ -63,7 +65,7 @@ the Windows package holds only `social-centre.exe`.
 - **Add:** press Enter on an app in the list, or drag it onto the bar.
 - **Remove:** select the app in the list and press Delete. This closes the app but does not sign you out.
 - **Reorder:** drag an icon, or focus it and press Alt/⌥ with an arrow key. The number shortcuts follow the order.
-- **Theme:** choose it at the top of the list.
+- **Theme:** choose it at the top of the list. It is what shows behind the glass of the bar.
 
 ### Filling in passwords
 
@@ -83,6 +85,8 @@ creating passkeys or using ones stored on the Mac.
 
 The app draws its own simple view over Facebook's page. The window button next to **Czaty** (Chats) shows the original
 page, which you need for signing in, the PIN of encrypted chats, and calls.
+
+It is dark or light like your system until you choose with the button in the header.
 
 Under your latest messages it says how far they got: *Wysłano* (sent), *Dostarczono* (delivered), *Odczytano* (read) or
 *Nie dostarczono* (not delivered).

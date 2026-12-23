@@ -57,6 +57,11 @@ fn seconds(normally: f64) -> f64 {
     if reduce { 0.0 } else { normally }
 }
 
+/// WebKit has no media query for this setting.
+pub fn reduce_transparency() -> bool {
+    NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceTransparency()
+}
+
 /// Glides the pages down by `drawer`, which uncovers the list lying under them.
 pub fn slide<'a>(views: impl Iterator<Item = &'a WebView>, drawer: f64) -> bool {
     let views: Vec<_> = views.map(|view| view.webview()).collect();
