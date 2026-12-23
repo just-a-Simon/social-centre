@@ -174,8 +174,8 @@ cargo test                      # tests
 ./scripts/windows.sh            # both CPUs
 ```
 
-The results go to `dist/`. GitHub Actions builds and tests every pull request and every change on `main`
-on all three systems.
+The results go to `dist/`. GitHub Actions builds and tests every change on `main` on all three systems, and
+every pull request on Linux and Windows. Run `cargo test` on a Mac before merging.
 
 After changing `assets/icon.svg`, run `./scripts/icon.sh` to regenerate the other icon files. It needs macOS and Chrome.
 

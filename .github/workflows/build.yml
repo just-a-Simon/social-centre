@@ -9,6 +9,9 @@ permissions:
   contents: read
 jobs:
   macos:
+    # GitHub is often short of these machines, so pull requests do not wait for one.
+    # A skipped job counts as passed; macOS is tested on main, after merging.
+    if: github.event_name != 'pull_request'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
