@@ -31,11 +31,10 @@ use windows::{
                 OPENFILENAMEW,
             },
             Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT},
-            Shell::ShellExecuteW,
             WindowsAndMessaging::{
                 EnumWindows, GetWindowThreadProcessId, IDYES, IsWindowVisible, MB_DEFBUTTON2,
                 MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, MB_YESNO, MessageBoxW, PostMessageW,
-                SW_SHOWNORMAL, WM_CLOSE,
+                WM_CLOSE,
             },
         },
     },
@@ -184,7 +183,12 @@ fn shortcut(key: u32, shift: bool) -> Option<String> {
     Some(command.into())
 }
 
-pub fn open_popup(_features: NewWindowFeatures, _proxy: &EventLoopProxy<Msg>) -> NewWindowResponse {
+/// WebView2 makes the window itself, so its later navigations are not checked here.
+pub fn open_popup(
+    _features: NewWindowFeatures,
+    _service: &'static Service,
+    _proxy: &EventLoopProxy<Msg>,
+) -> NewWindowResponse {
     NewWindowResponse::Allow
 }
 
@@ -208,13 +212,6 @@ pub fn close_popups(_window: &Window, shell: &WebView) {
         if shell.webview().BrowserProcessId(&mut browser).is_ok() && browser != 0 {
             let _ = EnumWindows(Some(close), LPARAM(browser as isize));
         }
-    }
-}
-
-pub fn open_in_browser(url: &str) {
-    // SAFETY: both strings outlive the call. `url` was checked to be http(s).
-    unsafe {
-        ShellExecuteW(None, w!("open"), &HSTRING::from(url), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);
     }
 }
 

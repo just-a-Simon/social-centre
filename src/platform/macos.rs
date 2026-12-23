@@ -69,20 +69,16 @@ pub fn view_created(view: &WebView, index: Option<usize>, _proxy: &EventLoopProx
     }
 }
 
-pub fn open_popup(features: NewWindowFeatures, proxy: &EventLoopProxy<Msg>) -> NewWindowResponse {
+pub fn open_popup(
+    features: NewWindowFeatures,
+    service: &'static Service,
+    proxy: &EventLoopProxy<Msg>,
+) -> NewWindowResponse {
     let proxy = proxy.clone();
-    let webview = popup::open(features, user_agent(), move || {
+    let webview = popup::open(features, service, user_agent(), move || {
         let _ = proxy.send_event(Msg::PopupClosed);
     });
     NewWindowResponse::Create { webview }
-}
-
-pub fn open_in_browser(url: &str) {
-    match Command::new("/usr/bin/open").arg(url).spawn() {
-        // Reap the short-lived helper so it does not linger as a zombie.
-        Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
-        Err(error) => eprintln!("Cannot open the browser: {error}"),
-    }
 }
 
 /// The bare WebKit user agent has no browser version, so sites treat it as unsupported.

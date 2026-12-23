@@ -49,10 +49,19 @@ only for signing in, not for creating passkeys or using ones stored on the Mac. 
 
 ## Messenger view
 
-Messenger has its own view: chats, names, photos and the conversation. `src/ui/messenger.js` draws it over Facebook's
+Messenger has its own view: chats, names and the conversation, without profile photos. `src/ui/messenger.js` draws it over Facebook's
 page, which keeps running underneath, so messages never leave that page. The window button next to "Czaty" shows the
 original page, needed for signing in, the encrypted chat PIN and calls. When Facebook changes its page, parts of the
 view may need fixing; the script says where.
+
+## Staying inside a service
+
+Each service shows only its own pages and what signing in needs (Google, Apple, Facebook login). A page that leads
+elsewhere is replaced by the service's home page, and links to other sites do not open, not even in the browser. In
+Messenger the rest of Facebook counts as elsewhere too: it leads back to the Messenger view. Links in messages are
+plain text that can be copied. Files from chats are saved to Downloads. The rules are in `src/services.rs`.
+
+On Windows, a window that a page has already opened is not checked again when it moves on.
 
 ## Saved state
 

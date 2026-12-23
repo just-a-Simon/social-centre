@@ -10,12 +10,14 @@ use objc2_app_kit::{NSBackingStoreType, NSWindow, NSWindowDelegate, NSWindowStyl
 use objc2_foundation::{
     NSNotification, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString,
 };
-use objc2_web_kit::{WKUIDelegate, WKWebView};
+use objc2_web_kit::{WKNavigation, WKNavigationDelegate, WKUIDelegate, WKWebView};
 use std::cell::{Cell, RefCell};
+use crate::services::Service;
 use tao::window::Window;
 use wry::{NewWindowFeatures, WebView};
 
 struct Ivars {
+    service: &'static Service,
     closed: Cell<bool>,
     on_close: Box<dyn Fn()>,
 }
@@ -36,6 +38,19 @@ define_class!(
             }
             self.ivars().closed.set(true);
             (self.ivars().on_close)();
+        }
+    }
+
+    unsafe impl WKNavigationDelegate for PopupDelegate {
+        /// Windows may open empty and go elsewhere later; only sign-in and the service stay.
+        #[unsafe(method(webView:didCommitNavigation:))]
+        fn did_commit(&self, webview: &WKWebView, _navigation: Option<&WKNavigation>) {
+            let url = unsafe { webview.URL() }.and_then(|url| url.absoluteString());
+            if url.is_some_and(|url| !self.ivars().service.allows(&url.to_string()))
+                && let Some(window) = webview.window()
+            {
+                window.close();
+            }
         }
     }
 
@@ -64,6 +79,7 @@ thread_local! {
 /// released from inside its own delegate callback.
 pub fn open(
     features: NewWindowFeatures,
+    service: &'static Service,
     user_agent: &str,
     on_close: impl Fn() + 'static,
 ) -> Retained<WKWebView> {
@@ -95,10 +111,11 @@ pub fn open(
         )
     };
     let delegate = PopupDelegate::alloc(mtm)
-        .set_ivars(Ivars { closed: Cell::new(false), on_close: Box::new(on_close) });
+        .set_ivars(Ivars { service, closed: Cell::new(false), on_close: Box::new(on_close) });
     let delegate: Retained<PopupDelegate> = unsafe { msg_send![super(delegate), init] };
     unsafe {
         webview.setCustomUserAgent(Some(&NSString::from_str(user_agent)));
+        webview.setNavigationDelegate(Some(ProtocolObject::from_ref(&*delegate)));
         webview.setUIDelegate(Some(ProtocolObject::from_ref(&*delegate)));
     }
     window.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));

@@ -4,9 +4,9 @@ use super::SecretResult;
 use crate::{Msg, SIDEBAR_WIDTH, services::Service};
 use gtk::prelude::*;
 use muda::Menu;
-use std::{path::PathBuf, process::Command};
+use std::path::PathBuf;
 use tao::{event_loop::EventLoopProxy, platform::unix::WindowExtUnix, window::Window};
-use webkit2gtk::WebViewExt;
+use webkit2gtk::{LoadEvent, WebViewExt};
 use wry::{
     NewWindowFeatures, NewWindowResponse, Result, WebView, WebViewBuilder, WebViewBuilderExtUnix,
     WebViewExtUnix,
@@ -98,7 +98,11 @@ pub fn view_created(view: &WebView, index: Option<usize>, proxy: &EventLoopProxy
 
 /// wry can open popups by itself, but leaves an empty window behind when the page calls
 /// `window.close()`, which is how "Sign in with…" windows finish.
-pub fn open_popup(features: NewWindowFeatures, _proxy: &EventLoopProxy<Msg>) -> NewWindowResponse {
+pub fn open_popup(
+    features: NewWindowFeatures,
+    service: &'static Service,
+    _proxy: &EventLoopProxy<Msg>,
+) -> NewWindowResponse {
     let opener = features.opener.webview;
     let webview = webkit2gtk::WebView::builder().related_view(&opener).build();
     if let Some(settings) = WebViewExt::settings(&opener) {
@@ -118,6 +122,15 @@ pub fn open_popup(features: NewWindowFeatures, _proxy: &EventLoopProxy<Msg>) -> 
             window.close();
         }
     });
+    let weak = window.downgrade();
+    webview.connect_load_changed(move |webview, event| {
+        if event == LoadEvent::Committed
+            && !service.allows(&webview.uri().unwrap_or_default())
+            && let Some(window) = weak.upgrade()
+        {
+            window.close();
+        }
+    });
     window.show_all();
     NewWindowResponse::Create { webview }
 }
@@ -131,14 +144,6 @@ pub fn close_popups(window: &Window, _shell: &WebView) {
         if other != *main.upcast_ref::<gtk::Window>() {
             other.close();
         }
-    }
-}
-
-pub fn open_in_browser(url: &str) {
-    match Command::new("xdg-open").arg(url).spawn() {
-        // Reap the short-lived helper so it does not linger as a zombie.
-        Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
-        Err(error) => eprintln!("Cannot open the browser: {error}"),
     }
 }
 

@@ -11,7 +11,7 @@ mod vault;
 use muda::MenuEvent;
 use password::PasswordVault;
 use serde_json::json;
-use services::{NewWindow, SERVICES, classify_new_window, unread_from_title};
+use services::{NewWindow, SERVICES, unread_from_title};
 use state::State;
 use std::{
     path::PathBuf,
@@ -26,7 +26,7 @@ use tao::{
     window::{Window, WindowBuilder},
 };
 use vault::Vault;
-use wry::{NewWindowResponse, PermissionResponse, WebContext, WebView, WebViewBuilder};
+use wry::{NewWindowResponse, PageLoadEvent, PermissionResponse, WebContext, WebView, WebViewBuilder};
 use zeroize::Zeroizing;
 
 const SIDEBAR_WIDTH: f64 = 72.0;
@@ -49,6 +49,9 @@ pub enum Msg {
     Forward,
     Home,
     Title(usize, String),
+    /// The page of this service went somewhere outside it.
+    Strayed(usize),
+    Download(usize, String),
     #[cfg_attr(windows, allow(dead_code))]
     Crashed(usize),
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -158,6 +161,17 @@ impl App {
             Msg::Crashed(index) => {
                 if let Some(view) = &self.views[index] {
                     report(view.load_url(self.state.url_for(index)));
+                }
+            }
+            Msg::Strayed(index) => {
+                if let Some(view) = &self.views[index] {
+                    report(view.load_url(SERVICES[index].home));
+                }
+            }
+            // An attachment is saved to Downloads and the page stays where it is.
+            Msg::Download(index, url) => {
+                if let Some(view) = &self.views[index] {
+                    report(view.load_url(&url));
                 }
             }
             Msg::PopupClosed => platform::purge_popups(),
@@ -383,7 +397,7 @@ impl App {
 
     fn create_view(&mut self, index: usize) -> wry::Result<WebView> {
         let service = &SERVICES[index];
-        let (title, popup) = (self.proxy.clone(), self.proxy.clone());
+        let (title, load, popup) = (self.proxy.clone(), self.proxy.clone(), self.proxy.clone());
         // No IPC handler here: web pages get no way to talk to the app.
         let builder = WebViewBuilder::new_with_web_context(&mut self.web_context)
             .with_url(self.state.url_for(index))
@@ -393,15 +407,22 @@ impl App {
             .with_document_title_changed_handler(move |text| {
                 let _ = title.send_event(Msg::Title(index, text));
             })
-            .with_new_window_req_handler(move |url, features| match classify_new_window(&url) {
-                NewWindow::Popup => platform::open_popup(features, &popup),
-                NewWindow::Browser => {
-                    platform::open_in_browser(&url);
+            // A navigation handler would also see frames inside the page, such as captchas,
+            // so this waits to see where the page itself ends up.
+            .with_on_page_load_handler(move |event, url| {
+                if matches!(event, PageLoadEvent::Started) && !service.allows(&url) {
+                    let _ = load.send_event(Msg::Strayed(index));
+                }
+            })
+            .with_new_window_req_handler(move |url, features| match service.new_window(&url) {
+                NewWindow::Popup => platform::open_popup(features, service, &popup),
+                NewWindow::Download(url) => {
+                    let _ = popup.send_event(Msg::Download(index, url));
                     NewWindowResponse::Deny
                 }
                 NewWindow::Block => NewWindowResponse::Deny,
             });
-        let builder = match service.script {
+        let builder = match service.init_script() {
             Some(script) => builder.with_initialization_script_for_main_only(script, true),
             None => builder,
         };

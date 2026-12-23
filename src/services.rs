@@ -12,7 +12,7 @@ pub struct Service {
     /// Keep running at full speed while hidden (calls, incoming messages).
     pub keep_alive: bool,
     /// Runs on the service's pages; Messenger uses it to draw its own view.
-    pub script: Option<&'static str>,
+    script: Option<&'static str>,
 }
 
 pub const SERVICES: &[Service] = &[
@@ -69,17 +69,29 @@ pub const SERVICES: &[Service] = &[
     },
 ];
 
-/// Hosts that sign-in flows open in a popup which must stay connected to its opener.
+/// Hosts of other companies that sign-in flows lead through.
 const AUTH_HOSTS: &[&str] = &["accounts.google.com", "appleid.apple.com"];
+
+/// Where Messenger and Facebook keep files sent in chats.
+const FILE_HOST: &str = "cdn.fbsbx.com";
 
 /// Hosts that only redirect to external sites.
 const LINK_SHIMS: &[&str] = &["l.facebook.com", "lm.facebook.com", "l.instagram.com"];
 
-/// Path prefixes of sign-in pages, which are not worth restoring.
+/// Path prefixes of sign-in pages. They are not worth restoring, and any service may lead
+/// to them, for example to sign in to Instagram with Facebook.
 const TRANSIENT_PATHS: &[&str] = &[
     "/login", "/logout", "/checkpoint", "/two_step_verification", "/two_factor", "/accounts/",
-    "/challenge", "/i/flow", "/oauth", "/dialog", "/recover",
+    "/challenge", "/i/flow", "/i/oauth2", "/oauth", "/oidc", "/dialog", "/recover", "/privacy/consent",
 ];
+
+/// Calls, which Messenger opens in a window of their own.
+const CALL_PATHS: &[&str] = &["/groupcall", "/videocall", "/call/"];
+
+fn is_sign_in(path: &str) -> bool {
+    // Facebook puts a version first: /v21.0/dialog/oauth
+    TRANSIENT_PATHS.iter().any(|p| path.starts_with(p)) || path.contains("/dialog/oauth")
+}
 
 fn in_domain(host: &str, domain: &str) -> bool {
     host == domain
@@ -101,9 +113,61 @@ impl Service {
         url.scheme() == "https"
             && self.owns_host(host)
             && !LINK_SHIMS.contains(&host)
-            && !TRANSIENT_PATHS.iter().any(|p| path.starts_with(p))
+            && !is_sign_in(path)
             // Facebook and Messenger share a domain; don't let one restore into the other.
             && (self.id != "messenger" || path.starts_with("/messages"))
+    }
+
+    /// Whether the service may show `url`: its own pages and whatever signing in needs.
+    /// Everything else would lead out of the service.
+    pub fn allows(&self, url: &str) -> bool {
+        // Pages often open an empty window first and navigate it afterwards.
+        if url.is_empty() || url.starts_with("about:") {
+            return true;
+        }
+        let Ok(url) = Url::parse(url) else { return false };
+        let Some(host) = url.host_str() else { return false };
+        if url.scheme() != "https" || LINK_SHIMS.contains(&host) {
+            return false;
+        }
+        AUTH_HOSTS.contains(&host)
+            || (SERVICES.iter().any(|s| s.owns_host(host)) && is_sign_in(url.path()))
+            || match self.id {
+                // The rest of Facebook is left by `messenger.js`, which knows whether
+                // someone is signed in: the sign-in form can be on any page.
+                "messenger" => host == "www.facebook.com",
+                _ => self.owns_host(host),
+            }
+    }
+
+    /// What to do when a page asks for a new window.
+    pub fn new_window(&self, url: &str) -> NewWindow {
+        let target = Url::parse(url).ok();
+        // Links to files may go through a redirect.
+        let target = target.map(|url| {
+            let shim = url.host_str().is_some_and(|host| LINK_SHIMS.contains(&host));
+            let inner = url.query_pairs().find(|(key, _)| shim && key == "u");
+            inner.and_then(|(_, u)| Url::parse(&u).ok()).unwrap_or(url)
+        });
+        if let Some(file) = &target
+            && file.scheme() == "https"
+            && file.host_str() == Some(FILE_HOST)
+        {
+            return NewWindow::Download(file.to_string());
+        }
+        let inside = self.id != "messenger"
+            || target.is_none_or(|url| {
+                let path = url.path();
+                url.host_str() != Some("www.facebook.com")
+                    || is_sign_in(path)
+                    || CALL_PATHS.iter().any(|p| path.starts_with(p))
+            });
+        if inside && self.allows(url) { NewWindow::Popup } else { NewWindow::Block }
+    }
+
+    pub fn init_script(&self) -> Option<String> {
+        let paths: Vec<_> = TRANSIENT_PATHS.iter().chain(CALL_PATHS).collect();
+        self.script.map(|script| script.replace("/*PATHS*/[]", &serde_json::json!(paths).to_string()))
     }
 }
 
@@ -111,26 +175,10 @@ impl Service {
 pub enum NewWindow {
     /// Open inside the app, connected to the page that asked for it.
     Popup,
-    /// Hand over to the default browser.
-    Browser,
+    /// A file from a chat: save it.
+    Download(String),
+    /// It would lead out of the service.
     Block,
-}
-
-pub fn classify_new_window(url: &str) -> NewWindow {
-    // Pages often open an empty window first and navigate it afterwards.
-    if url.is_empty() || url == "about:blank" {
-        return NewWindow::Popup;
-    }
-    let Ok(url) = Url::parse(url) else { return NewWindow::Block };
-    if !matches!(url.scheme(), "https" | "http") {
-        return NewWindow::Block;
-    }
-    let host = url.host_str().unwrap_or_default();
-    let internal = url.scheme() == "https"
-        && !LINK_SHIMS.contains(&host)
-        && (AUTH_HOSTS.contains(&host)
-            || SERVICES.iter().any(|s| s.owns_host(host)));
-    if internal { NewWindow::Popup } else { NewWindow::Browser }
 }
 
 /// Unread count from titles such as "(3) Messenger" or "(20+) Facebook".
@@ -177,15 +225,55 @@ mod tests {
     }
 
     #[test]
-    fn new_windows_go_to_the_right_place() {
+    fn new_windows_stay_inside_the_service() {
         use NewWindow::*;
-        assert_eq!(classify_new_window("about:blank"), Popup);
-        assert_eq!(classify_new_window("https://accounts.google.com/o/oauth2"), Popup);
-        assert_eq!(classify_new_window("https://www.facebook.com/groupcall/x"), Popup);
-        assert_eq!(classify_new_window("https://l.facebook.com/l.php?u=x"), Browser);
-        assert_eq!(classify_new_window("https://example.com/"), Browser);
-        assert_eq!(classify_new_window("file:///etc/passwd"), Block);
-        assert_eq!(classify_new_window("javascript:alert(1)"), Block);
+        let (m, x) = (service("messenger"), service("x"));
+        assert_eq!(m.new_window("about:blank"), Popup);
+        assert_eq!(m.new_window(""), Popup);
+        assert_eq!(m.new_window("https://www.facebook.com/groupcall/x"), Popup);
+        assert_eq!(m.new_window("https://www.facebook.com/some.profile"), Block);
+        assert_eq!(m.new_window("https://www.facebook.com/"), Block);
+        assert_eq!(x.new_window("https://accounts.google.com/o/oauth2"), Popup);
+        assert_eq!(x.new_window("https://x.com/someone"), Popup);
+        for url in ["https://example.com/", "https://l.facebook.com/l.php?u=https%3A%2F%2Fexample.com",
+                    "http://x.com/", "file:///etc/passwd", "javascript:alert(1)"] {
+            assert_eq!(m.new_window(url), Block, "{url}");
+            assert_eq!(x.new_window(url), Block, "{url}");
+        }
+    }
+
+    #[test]
+    fn files_from_chats_are_downloaded() {
+        let file = "https://cdn.fbsbx.com/v/a.pdf?dl=1";
+        let shim = "https://l.facebook.com/l.php?u=https%3A%2F%2Fcdn.fbsbx.com%2Fv%2Fa.pdf%3Fdl%3D1&h=x";
+        let m = service("messenger");
+        assert_eq!(m.new_window(file), NewWindow::Download(file.into()));
+        assert_eq!(m.new_window(shim), NewWindow::Download(file.into()));
+        assert_eq!(m.new_window("https://cdn.fbsbx.com.evil.test/a"), NewWindow::Block);
+    }
+
+    #[test]
+    fn pages_stay_inside_the_service_except_for_signing_in() {
+        for s in SERVICES {
+            assert!(s.allows(s.home), "{}", s.id);
+            assert!(s.allows("https://accounts.google.com/v3/signin"), "{}", s.id);
+            assert!(s.allows("https://appleid.apple.com/auth/authorize"), "{}", s.id);
+            assert!(s.allows("https://www.facebook.com/v21.0/dialog/oauth?x=1"), "{}", s.id);
+            assert!(!s.allows("https://example.com/"), "{}", s.id);
+            assert!(!s.allows("https://example.com/login"), "{}", s.id);
+            assert!(!s.allows("https://l.facebook.com/l.php?u=x"), "{}", s.id);
+        }
+        assert!(!service("instagram").allows("https://www.facebook.com/some.profile"));
+        assert!(!service("tiktok").allows("https://x.com/home"));
+        assert!(!service("messenger").allows("https://business.facebook.com/"));
+        assert!(service("facebook").allows("https://business.facebook.com/"));
+    }
+
+    #[test]
+    fn messenger_script_gets_the_paths() {
+        let script = service("messenger").init_script().unwrap();
+        assert!(script.contains("[\"/login\","));
+        assert!(service("x").init_script().is_none());
     }
 
     #[test]
