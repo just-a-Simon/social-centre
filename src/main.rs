@@ -70,6 +70,8 @@ pub enum Msg {
     UnlockFinished(Result<Vault, String>),
     AskReset,
     Reset,
+    /// The sites' data is gone, or could not be deleted.
+    DataCleared(Result<(), String>),
     Lock,
     Reload,
     Back,
@@ -162,6 +164,8 @@ struct App {
     save_failed: bool,
     quit: bool,
     unlocking: bool,
+    /// Deleting the sites' data for a reset.
+    clearing: bool,
     /// Which saved login to use next, for services with several accounts.
     next_login: usize,
     state: State,
@@ -175,7 +179,8 @@ impl App {
         match msg {
             Msg::ShellReady => {
                 self.sync_shell("");
-                if self.locked() && self.lock_mode() == "native" {
+                // Also finishes a reset that was interrupted.
+                if self.locked() && matches!(self.lock_mode(), "native" | "resetting") {
                     self.unlock();
                 }
             }
@@ -204,11 +209,14 @@ impl App {
                 );
             }
             Msg::Reset if self.locked() => self.reset(),
+            Msg::DataCleared(result) => self.finish_reset(result),
             Msg::Quit => self.quit = true,
             Msg::SelectAll => platform::select_all(self.focused_view()),
             Msg::List if self.locked() || !self.window.is_focused() => {
                 platform::select_all(self.focused_view());
             }
+            // The user chose to start over while the system was still asking.
+            Msg::UnlockFinished(_) if self.lock_mode() == "resetting" => self.unlocking = false,
             Msg::UnlockFinished(result) => {
                 self.unlocking = false;
                 let mode = self.lock_mode();
@@ -427,6 +435,9 @@ impl App {
         if !self.locked() || self.unlocking {
             return;
         }
+        if self.lock_mode() == "resetting" {
+            return self.clear_data();
+        }
         if self.lock_mode() == "unavailable" {
             self.native_unlock = check_native_unlock();
             self.sync_shell(if self.native_unlock { "" } else { "Nadal niedostępne" });
@@ -465,20 +476,53 @@ impl App {
 
     /// Which form the lock screen shows.
     fn lock_mode(&self) -> &'static str {
-        lock_mode(password_vault_path().exists(), self.native_unlock, native_marker_path().exists())
+        lock_mode(
+            reset_marker_path().exists(),
+            password_vault_path().exists(),
+            self.native_unlock,
+            native_marker_path().exists(),
+        )
     }
 
     /// For a forgotten master password. Signs out everywhere, so that a reset is not
-    /// a way around the lock screen.
+    /// a way around the lock screen: until the sites' data is certainly gone, a marker
+    /// keeps the app from offering a new password, also after a restart.
     fn reset(&mut self) {
+        if let Err(error) = state::write_private(&reset_marker_path(), b"") {
+            log::error("reset.failed", json!({ "stage": "start", "error": error.to_string() }));
+            return self.sync_shell(&error.to_string());
+        }
+        self.clear_data();
+    }
+
+    fn clear_data(&mut self) {
+        if self.clearing {
+            return;
+        }
+        self.clearing = true;
         self.views.iter_mut().for_each(|view| *view = None);
-        report(self.shell.clear_all_browsing_data());
         self.state.urls.clear();
         (0..self.views.len()).for_each(|index| self.set_badge(index, ""));
         self.save();
-        let message = match forget_unlocking() {
-            Ok(()) => String::new(),
-            Err(error) => error.to_string(),
+        self.sync_shell("");
+        self.run_shell("setBusy()");
+        let proxy = self.proxy.clone();
+        platform::clear_data(&self.shell, move |result| {
+            let _ = proxy.send_event(Msg::DataCleared(result));
+        });
+    }
+
+    fn finish_reset(&mut self, cleared: Result<(), String>) {
+        self.clearing = false;
+        let message = match after_clearing(cleared, forget_unlocking) {
+            Ok(()) => {
+                log::info("reset.completed", json!({}));
+                String::new()
+            }
+            Err((stage, error)) => {
+                log::error("reset.failed", json!({ "stage": stage, "error": error }));
+                format!("Nie udało się usunąć wszystkich danych: {error}")
+            }
         };
         self.sync_shell(&message);
     }
@@ -718,13 +762,20 @@ fn native_marker_path() -> PathBuf {
     state::data_dir().join("native-unlock")
 }
 
+/// Exists from the moment the user confirms a reset until everything is deleted.
+fn reset_marker_path() -> PathBuf {
+    state::data_dir().join("reset-pending")
+}
+
+/// "resetting" means that a reset has not finished, so nothing can be unlocked or set up.
 /// "unavailable" means that the accounts were opened with Touch ID or Windows Hello before,
 /// but the system does not offer it now.
-fn lock_mode(has_password: bool, native: bool, native_before: bool) -> &'static str {
-    match (has_password, native, native_before) {
-        (true, ..) => "password",
-        (_, true, _) => "native",
-        (_, _, true) => "unavailable",
+fn lock_mode(resetting: bool, has_password: bool, native: bool, native_before: bool) -> &'static str {
+    match (resetting, has_password, native, native_before) {
+        (true, ..) => "resetting",
+        (_, true, ..) => "password",
+        (_, _, true, _) => "native",
+        (.., true) => "unavailable",
         _ => "create",
     }
 }
@@ -739,7 +790,17 @@ fn check_native_unlock() -> bool {
     result.is_ok()
 }
 
-/// Deletes the saved logins and what tells how the app was unlocked.
+/// Runs `forget` only once the sites' data is gone. An error comes with the stage that failed.
+fn after_clearing(
+    cleared: Result<(), String>,
+    forget: impl FnOnce() -> Result<(), Box<dyn std::error::Error>>,
+) -> Result<(), (&'static str, String)> {
+    cleared.map_err(|error| ("clear_data", error))?;
+    forget().map_err(|error| ("remove_vault", error.to_string()))
+}
+
+/// Deletes the saved logins and what tells how the app was unlocked. The marker of the
+/// reset goes last, so that an interrupted one is repeated.
 fn forget_unlocking() -> Result<(), Box<dyn std::error::Error>> {
     let native = native_marker_path();
     if native.exists() {
@@ -750,6 +811,7 @@ fn forget_unlocking() -> Result<(), Box<dyn std::error::Error>> {
     if password.exists() {
         std::fs::remove_file(password)?;
     }
+    std::fs::remove_file(reset_marker_path())?;
     Ok(())
 }
 
@@ -857,6 +919,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         drawer: 0.0,
         strays: Vec::new(),
         unlocking: false,
+        clearing: false,
         next_login: 0,
         saved: state.clone(),
         state,
@@ -906,14 +969,25 @@ mod tests {
 
     #[test]
     fn a_new_password_is_only_for_a_first_start() {
-        assert_eq!(lock_mode(false, false, false), "create");
-        assert_eq!(lock_mode(false, false, true), "unavailable");
+        assert_eq!(lock_mode(false, false, false, false), "create");
+        assert_eq!(lock_mode(false, false, false, true), "unavailable");
         for native_before in [false, true] {
-            assert_eq!(lock_mode(false, true, native_before), "native");
+            assert_eq!(lock_mode(false, false, true, native_before), "native");
             for native in [false, true] {
-                assert_eq!(lock_mode(true, native, native_before), "password");
+                assert_eq!(lock_mode(false, true, native, native_before), "password");
+                for has_password in [false, true] {
+                    assert_eq!(lock_mode(true, has_password, native, native_before), "resetting");
+                }
             }
         }
+    }
+
+    #[test]
+    fn a_reset_keeps_the_password_until_the_data_is_gone() {
+        let kept = after_clearing(Err("busy".into()), || panic!("deleted too early"));
+        assert_eq!(kept, Err(("clear_data", "busy".into())));
+        assert_eq!(after_clearing(Ok(()), || Err("denied".into())), Err(("remove_vault", "denied".into())));
+        assert_eq!(after_clearing(Ok(()), || Ok(())), Ok(()));
     }
 
     #[test]

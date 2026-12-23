@@ -6,13 +6,16 @@ use muda::Menu;
 use std::{
     os::windows::ffi::OsStringExt,
     path::PathBuf,
-    ptr, thread,
+    ptr,
+    rc::Rc,
+    thread,
 };
 use tao::{event_loop::EventLoopProxy, platform::windows::{IconExtWindows, WindowExtWindows}, window::{Icon, Window}};
 use webview2_com::{
-    AcceleratorKeyPressedEventHandler,
+    AcceleratorKeyPressedEventHandler, ClearBrowsingDataCompletedHandler,
     Microsoft::Web::WebView2::Win32::{
         COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN,
+        ICoreWebView2_13, ICoreWebView2Profile2,
     },
 };
 use windows::{
@@ -38,7 +41,7 @@ use windows::{
             },
         },
     },
-    core::{BOOL, HSTRING, PCWSTR, PWSTR, factory, w},
+    core::{BOOL, HSTRING, Interface, PCWSTR, PWSTR, factory, w},
 };
 use windows_future::IAsyncOperation;
 use wry::{
@@ -143,6 +146,27 @@ pub fn show_instead(_old: Option<&WebView>, new: &WebView, covered: impl Fn() + 
 }
 
 pub fn forget_strangers(_shell: &WebView) {}
+
+/// Deletes the data of all sites.
+pub fn clear_data(shell: &WebView, done: impl Fn(Result<(), String>) + Send + 'static) {
+    let done = Rc::new(done);
+    let finished = done.clone();
+    // SAFETY: called on the thread that owns the web view.
+    let started = || unsafe {
+        shell
+            .webview()
+            .cast::<ICoreWebView2_13>()?
+            .Profile()?
+            .cast::<ICoreWebView2Profile2>()?
+            .ClearBrowsingDataAll(&ClearBrowsingDataCompletedHandler::create(Box::new(move |result| {
+                finished(result.map_err(|error| error.message()));
+                Ok(())
+            })))
+    };
+    if let Err(error) = started() {
+        done(Err(error.message()));
+    }
+}
 
 /// Nothing to animate here; the layout makes room for the list.
 pub fn slide<'a>(_views: impl Iterator<Item = &'a WebView>, _drawer: f64) -> bool {

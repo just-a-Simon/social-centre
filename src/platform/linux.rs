@@ -93,6 +93,21 @@ pub fn show_instead(old: Option<&WebView>, new: &WebView, covered: impl Fn() + '
 
 pub fn forget_strangers(_shell: &WebView) {}
 
+/// Deletes the data of all sites.
+pub fn clear_data(shell: &WebView, done: impl Fn(std::result::Result<(), String>) + Send + 'static) {
+    use webkit2gtk::{WebContextExt, WebsiteDataManagerExtManual};
+    let Some(manager) = shell.webview().context().and_then(|context| context.website_data_manager())
+    else {
+        return done(Err("WebsiteDataManager".into()));
+    };
+    manager.clear(
+        webkit2gtk::WebsiteDataTypes::ALL,
+        gtk::glib::TimeSpan::from_seconds(0),
+        None::<&gtk::gio::Cancellable>,
+        move |result| done(result.map_err(|error| error.to_string())),
+    );
+}
+
 /// Nothing to animate here; the layout makes room for the list.
 pub fn slide<'a>(_views: impl Iterator<Item = &'a WebView>, _drawer: f64) -> bool {
     false

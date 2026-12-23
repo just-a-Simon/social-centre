@@ -5,7 +5,7 @@ use objc2::{MainThreadMarker, rc::Retained, sel};
 use objc2_app_kit::{
     NSAnimatablePropertyContainer, NSAnimationContext, NSApplication, NSView, NSWorkspace,
 };
-use objc2_foundation::{NSArray, NSPoint, NSSet};
+use objc2_foundation::{NSArray, NSDate, NSPoint, NSSet, NSString};
 use objc2_web_kit::{
     WKWebsiteDataRecord, WKWebsiteDataStore, WKWebsiteDataTypeCookies,
     WKWebsiteDataTypeFetchCache, WKWebsiteDataTypeIndexedDBDatabases,
@@ -80,30 +80,63 @@ pub fn select_all(_view: &WebView) {
     unsafe { NSApplication::sharedApplication(mtm).sendAction_to_from(sel!(selectAll:), None, None) };
 }
 
-/// Deletes what sites outside the services have stored, for example after following a link.
-/// WebKit limits the size of its own network cache.
-pub fn forget_strangers(_shell: &WebView) {
-    let mtm = MainThreadMarker::new().expect("called on the main thread");
-    // SAFETY: the constants are always available, and the store outlives the calls.
+/// Everything in which a site can keep someone signed in.
+fn stored_types() -> Retained<NSSet<NSString>> {
+    // SAFETY: the constants are always available.
     unsafe {
-        let store = WKWebsiteDataStore::defaultDataStore(mtm);
-        let types = NSSet::from_slice(&[
+        NSSet::from_slice(&[
             WKWebsiteDataTypeCookies,
             WKWebsiteDataTypeFetchCache,
             WKWebsiteDataTypeIndexedDBDatabases,
             WKWebsiteDataTypeLocalStorage,
             WKWebsiteDataTypeServiceWorkerRegistrations,
-        ]);
+        ])
+    }
+}
+
+/// Sites that have stored something. Other names stand for local files and the like.
+fn sites(records: &NSArray<WKWebsiteDataRecord>) -> Vec<(String, Retained<WKWebsiteDataRecord>)> {
+    let named = records.iter().map(|record| (unsafe { record.displayName() }.to_string(), record));
+    named.filter(|(name, _)| name.contains('.')).collect()
+}
+
+/// Deletes the data of all sites. WebKit does not say whether that worked, so look again.
+pub fn clear_data(_shell: &WebView, done: impl Fn(Result<(), String>) + Send + 'static) {
+    let mtm = MainThreadMarker::new().expect("called on the main thread");
+    // SAFETY: the store outlives the calls, and WebKit passes a valid array.
+    unsafe {
+        let store = WKWebsiteDataStore::defaultDataStore(mtm);
+        let check = RcBlock::new(move |records: NonNull<NSArray<WKWebsiteDataRecord>>| {
+            done(match sites(records.as_ref()).len() {
+                0 => Ok(()),
+                left => Err(format!("pozostały dane stron ({left})")),
+            });
+        });
+        let target = store.clone();
+        store.removeDataOfTypes_modifiedSince_completionHandler(
+            &WKWebsiteDataStore::allWebsiteDataTypes(mtm),
+            &NSDate::dateWithTimeIntervalSince1970(0.0),
+            &RcBlock::new(move || {
+                target.fetchDataRecordsOfTypes_completionHandler(&stored_types(), &check);
+            }),
+        );
+    }
+}
+
+/// Deletes what sites outside the services have stored, for example after following a link.
+/// WebKit limits the size of its own network cache.
+pub fn forget_strangers(_shell: &WebView) {
+    let mtm = MainThreadMarker::new().expect("called on the main thread");
+    // SAFETY: the store outlives the calls, and WebKit passes a valid array.
+    unsafe {
+        let store = WKWebsiteDataStore::defaultDataStore(mtm);
+        let types = stored_types();
         let (target, kinds) = (store.clone(), types.clone());
         let handler = RcBlock::new(move |records: NonNull<NSArray<WKWebsiteDataRecord>>| {
-            let strangers: Vec<_> = records
-                .as_ref()
-                .iter()
-                .filter(|record| {
-                    let name = record.displayName().to_string();
-                    // Other names stand for local files and the like.
-                    name.contains('.') && !is_known_domain(&name)
-                })
+            let strangers: Vec<_> = sites(records.as_ref())
+                .into_iter()
+                .filter(|(name, _)| !is_known_domain(name))
+                .map(|(_, record)| record)
                 .collect();
             if !strangers.is_empty() {
                 target.removeDataOfTypes_forDataRecords_completionHandler(

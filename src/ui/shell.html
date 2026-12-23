@@ -75,7 +75,7 @@
   input { width: 260px; padding: 11px 14px; border-radius: 10px; border: 1px solid #3a3f4b;
           background: #1e2128; color: inherit; font: inherit }
   input:focus { outline: 2px solid #8ab4ff; border-color: transparent }
-  .native input, .unavailable input, .password #repeat { display: none }
+  .native input, .unavailable input, .resetting input, .password #repeat { display: none }
   #reset { color: #a3a9b6; font-size: 13px; text-decoration: underline }
   #reset[hidden] { display: none }
   #unlock:disabled { opacity: .6 }
@@ -475,7 +475,7 @@
   form.onsubmit = e => {
     e.preventDefault()
     error.textContent = ''
-    if (mode === 'native' || mode === 'unavailable') return send('unlock')
+    if (mode !== 'create' && mode !== 'password') return send('unlock')
     if (mode === 'create' && password.value.length < /*MIN*/0)
       return error.textContent = 'Hasło musi mieć co najmniej /*MIN*/0 znaków'
     if (mode === 'create' && password.value !== repeat.value)
@@ -492,8 +492,9 @@
     hint.textContent = mode === 'create'
       ? 'Ustaw hasło główne. Zaszyfruje zapisane loginy i będzie odblokowywać aplikację.'
       : mode === 'unavailable' ? 'System nie może teraz potwierdzić Twojej tożsamości. Spróbuj ponownie albo zacznij od nowa: usunie to loginy i wyloguje ze wszystkich serwisów.'
+      : mode === 'resetting' ? 'Usuwanie loginów i wylogowywanie ze wszystkich serwisów nie zostało jeszcze ukończone.'
       : 'Odblokuj raz, a wszystkie podpięte konta będą gotowe.'
-    unlock.textContent = { create: 'Ustaw hasło', unavailable: 'Spróbuj ponownie' }[mode] ?? 'Odblokuj'
+    unlock.textContent = { create: 'Ustaw hasło', unavailable: 'Spróbuj ponownie', resetting: 'Dokończ usuwanie' }[mode] ?? 'Odblokuj'
     unlock.disabled = false
     password.value = repeat.value = ''
     document.body.classList.toggle('unlocked', !locked)
@@ -502,8 +503,9 @@
     animate()
     error.textContent = message
     // Only works once the form is visible.
-    if (locked) (mode === 'native' || mode === 'unavailable' ? unlock : password).focus()
+    if (locked) (mode === 'create' || mode === 'password' ? password : unlock).focus()
   }
+  const setBusy = () => { unlock.disabled = true; unlock.textContent = 'Usuwanie…' }
   let active = 0
   const setActive = i => { active = i; buttons.forEach((b, n) => b.classList.toggle('active', n === i)) }
   const setBar = bar => {

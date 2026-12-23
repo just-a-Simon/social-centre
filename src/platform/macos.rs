@@ -12,7 +12,7 @@ pub use auth::{native_unlock_available, verify_user};
 pub use dialog::{ask, fatal, pick_csv};
 use muda::Menu;
 pub use popup::{close_all as close_popups, purge as purge_popups};
-pub use views::{forget_strangers, select_all, show_instead, slide};
+pub use views::{clear_data, forget_strangers, select_all, show_instead, slide};
 use std::{process::Command, sync::OnceLock};
 use tao::{event_loop::EventLoopProxy, window::Window};
 use wry::{
