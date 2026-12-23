@@ -20,8 +20,8 @@ It is small because it uses the browser engine that comes with your system. The 
 
 ## Features
 
-- **18 services ready to use, and any site you add.** Messenger, Facebook, Instagram, X, TikTok, WhatsApp, Telegram,
-  Discord, Threads, LinkedIn, Reddit, YouTube, Pinterest, Twitch, Bluesky, Snapchat, Tumblr and Wykop.
+- **16 services ready to use, and any site you add.** Messenger, Facebook, Instagram, X, TikTok, WhatsApp, Discord,
+  Threads, LinkedIn, Reddit, YouTube, Pinterest, Twitch, Bluesky, Snapchat and Tumblr.
 - **One lock for everything.** Touch ID, Windows Hello or a master password.
 - **Unread counts on the icons**, also for services you have not opened yet.
 - **Nothing gets lost when you switch.** Conversations, scroll positions and unsent text stay as they were.
@@ -32,7 +32,7 @@ It is small because it uses the browser engine that comes with your system. The 
 
 ## Install
 
-There are no published releases yet. You can [build the app yourself](#building) or, with access to this repository,
+There are no published releases yet. You can [build the app yourself](#building) or, signed in to GitHub,
 download it from the latest successful run in the **Actions** tab.
 
 | System | ARM64 | x86-64 | Needs |
@@ -69,7 +69,7 @@ the Windows package holds only `social-centre.exe`.
 ### Filling in passwords
 
 1. Export your passwords to a CSV file from Chrome, Edge, Firefox, Safari or Apple Passwords.
-2. Choose **Konta → Importuj loginy z pliku CSV…** (Accounts → Import logins). Only logins for the 18 built-in services
+2. Choose **Konta → Importuj loginy z pliku CSV…** (Accounts → Import logins). Only logins for the 16 built-in services
    are kept.
 3. Let the app delete the CSV file when it offers to: it holds **all** your passwords as plain text.
 4. On a sign-in page press ⌘⇧L / Ctrl+Shift+L. With several accounts, ⌘⇧K / Ctrl+Shift+K fills in the next one.
