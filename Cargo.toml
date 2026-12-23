@@ -3,6 +3,7 @@ name = "social-centre"
 version = "0.1.0"
 edition = "2024"
 description = "Messenger, Facebook, Instagram, X and TikTok in one window"
+license = "MIT"
 
 [dependencies]
 argon2 = "0.5"

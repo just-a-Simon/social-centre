@@ -1,110 +1,205 @@
-<img src="assets/icon.png" width="128" alt="Social Centre icon: a person in front of others who fade into the distance">
+<p align="center">
+  <img src="assets/icon.png" width="128" alt="Social Centre icon: a person in front of others who fade into the distance">
+</p>
 
-# Social Centre
+<h1 align="center">Social Centre</h1>
 
-One window for Messenger, Facebook, Instagram, X, TikTok and any other site you add. Built with Rust and the browser engine that comes with
-the system.
+<p align="center">
+  All your social apps in one window, behind one lock.<br>
+  macOS · Windows · Linux
+</p>
 
-| System | ARM64 | x86-64 | Requirements |
+Social Centre keeps Messenger, Facebook, Instagram, X, TikTok and other services side by side in a single desktop app.
+Switch between them with a click or a shortcut, see at a glance where something new is waiting, and lock them all at once.
+
+It is small because it uses the browser engine that comes with your system. The interface of the app is in Polish.
+
+**Contents:** [Features](#features) · [Install](#install) · [First steps](#first-steps) · [Shortcuts](#shortcuts) ·
+[Privacy and security](#privacy-and-security) · [Good to know](#good-to-know) · [Troubleshooting](#troubleshooting) ·
+[Development](#development) · [License](#license)
+
+## Features
+
+- **18 services ready to use, and any site you add.** Messenger, Facebook, Instagram, X, TikTok, WhatsApp, Telegram,
+  Discord, Threads, LinkedIn, Reddit, YouTube, Pinterest, Twitch, Bluesky, Snapchat, Tumblr and Wykop.
+- **One lock for everything.** Touch ID, Windows Hello or a master password.
+- **Unread counts on the icons**, also for services you have not opened yet.
+- **Nothing gets lost when you switch.** Conversations, scroll positions and unsent text stay as they were.
+- **A calmer Messenger.** Only chats, names and the conversation, in a dark or light theme.
+- **Sign-in help.** Import passwords from your browser and fill them in with a shortcut. On macOS you can also use a
+  passkey from your phone for Google and Apple.
+- **A bar of your own.** Choose the icons, their order and one of three themes: classic, waves or cheese.
+
+## Install
+
+There are no published releases yet. You can [build the app yourself](#building) or, with access to this repository,
+download it from the latest successful run in the **Actions** tab.
+
+| System | ARM64 | x86-64 | Needs |
 |---|---|---|---|
-| macOS 14+ | `social-centre-macos-arm64.zip` | `social-centre-macos-x86_64.zip` | – |
-| Windows 10/11 | `social-centre-windows-arm64.zip` | `social-centre-windows-x64.zip` | WebView2 (included in Windows 11) |
-| Linux | `social-centre-linux-arm64.deb` / `.tar.gz` | `social-centre-linux-amd64.deb` / `.tar.gz` | WebKitGTK 4.1 |
+| macOS 14 or newer | `social-centre-macos-arm64.zip` | `social-centre-macos-x86_64.zip` | – |
+| Windows 10 or 11 | `social-centre-windows-arm64.zip` | `social-centre-windows-x64.zip` | WebView2 (included in Windows 11) |
+| Linux | `social-centre-linux-arm64.deb` or `.tar.gz` | `social-centre-linux-amd64.deb` or `.tar.gz` | WebKitGTK 4.1 |
 
-On Windows, keep `WebView2Loader.dll` from the zip next to `social-centre.exe`.
+These are the files that the build scripts make. In the Actions tab they come in packages named after the system, and
+the Windows package holds only `social-centre.exe`.
 
-## Building
+- **macOS:** unzip and move *Social Centre* to Applications. The app is not signed with an Apple certificate, so macOS
+  may block the first start. In that case open **System Settings → Privacy & Security** and choose **Open Anyway**.
+- **Windows:** unzip and start `social-centre.exe`. Keep `WebView2Loader.dll` next to it if it is in the zip. The app is
+  not signed, so SmartScreen may show a warning.
+- **Debian and Ubuntu:** `sudo apt install ./social-centre-linux-amd64.deb` (or `arm64`).
 
-    cargo test
-    ./scripts/macos.sh arm64        # or x86_64; the other CPU needs rustup
-    ./scripts/linux.sh arm64        # or amd64; needs Docker
-    ./scripts/windows.sh            # both CPUs; needs Docker
+## First steps
 
-The results go to `dist/`. `.github/workflows/build.yml` builds everything on GitHub.
+1. **Unlock.** Confirm with Touch ID or Windows Hello. If your system has neither, set a master password of at least
+   8 characters.
+2. **Choose your services.** Click **+** on the left of the bar or press ⌘A / Ctrl+A. Pick an app from the list, or type
+   the address of any other site.
+3. **Sign in** to each service as you would in a browser. You stay signed in after a restart.
+4. **Lock** with ⌘L / Ctrl+L whenever you leave the computer. The app does not lock by itself.
 
-After changing `assets/icon.svg`, run `./scripts/icon.sh` to regenerate the other icon files.
+### Arranging the bar
 
-## Unlocking and logins
+- **Add:** press Enter on an app in the list, or drag it onto the bar.
+- **Remove:** select the app in the list and press Delete. This closes the app but does not sign you out.
+- **Reorder:** drag an icon, or focus it and press Alt/⌥ with an arrow key. The number shortcuts follow the order.
+- **Theme:** choose it at the top of the list.
+
+### Filling in passwords
+
+1. Export your passwords to a CSV file from Chrome, Edge, Firefox, Safari or Apple Passwords.
+2. Choose **Konta → Importuj loginy z pliku CSV…** (Accounts → Import logins). Only logins for the 18 built-in services
+   are kept.
+3. Let the app delete the CSV file when it offers to: it holds **all** your passwords as plain text.
+4. On a sign-in page press ⌘⇧L / Ctrl+Shift+L. With several accounts, ⌘⇧K / Ctrl+Shift+K fills in the next one.
+
+### Signing in with a passkey from your phone (macOS)
+
+When Google or Apple asks for a passkey, a QR code appears. Scan it with the camera of the phone that holds the passkey.
+Both devices need Bluetooth, and macOS asks for permission the first time. This works only for signing in, not for
+creating passkeys or using ones stored on the Mac.
+
+### Messenger
+
+The app draws its own simple view over Facebook's page. The window button next to **Czaty** (Chats) shows the original
+page, which you need for signing in, the PIN of encrypted chats, and calls.
+
+## Shortcuts
+
+| Action | macOS | Windows and Linux |
+|---|---|---|
+| Open the service with this position on the bar | ⌘1 – ⌘9 | Ctrl+1 – Ctrl+9 |
+| List of apps (selects text while you are typing) | ⌘A | Ctrl+A |
+| Lock | ⌘L | Ctrl+L |
+| Reload | ⌘R | Ctrl+R |
+| Back / forward | ⌘[ / ⌘] | Ctrl+[ / Ctrl+] |
+| Home page of the service | ⌘⇧H | Ctrl+Shift+H |
+| Fill in login | ⌘⇧L | Ctrl+Shift+L |
+| Fill in the next account | ⌘⇧K | Ctrl+Shift+K |
+| Quit | ⌘Q | Ctrl+Q |
+
+## Privacy and security
+
+Social Centre has no server, no account and no telemetry. Your computer talks directly to the services you use, and they
+see you as they would in a browser.
+
+**How it unlocks and where imported logins are kept**
 
 | System | Unlocking | Imported logins |
 |---|---|---|
 | macOS | Touch ID or the Mac password | Keychain |
-| Windows | Windows Hello | DPAPI (Windows account) |
-| Linux; Windows without Hello; Mac without a password | master password | file encrypted with XChaCha20-Poly1305, key from Argon2id |
+| Windows | Windows Hello | encrypted for your Windows account (DPAPI) |
+| Linux, Windows without Hello, Mac without a password | master password | encrypted file (XChaCha20-Poly1305, key from Argon2id) |
 
-- The master password cannot be recovered. "Nie pamiętam hasła" (I forgot my password) deletes the logins and signs
-  you out of every service.
-- If Touch ID or Windows Hello was used before but is missing at start, the app does not offer a new master password.
-  Try again, or start over, which deletes the logins and signs you out of every service.
-- Logins are encrypted, not hashed: a hash cannot be turned back into the password that a sign-in form needs.
-- To import, choose Konta → Importuj loginy z pliku CSV… (Accounts → Import logins from a CSV file). It reads exports
-  from Chrome, Edge, Safari, Apple Passwords and Firefox, and keeps only logins for the supported services.
-- The lock protects the app window. It does not encrypt sessions on disk; use FileVault, BitLocker or LUKS for that.
+**What the lock does and does not do**
 
-## Passkeys from a phone (macOS)
+- It protects the app window. It does not encrypt your signed-in sessions on the disk; use FileVault, BitLocker or LUKS
+  for that.
+- The master password cannot be recovered. **Nie pamiętam hasła** (I forgot my password) deletes the imported logins and
+  signs you out everywhere.
+- If Touch ID or Windows Hello worked before but is missing now, you can try again or start over in the same way.
 
-"Sign in with Google" and "Sign in with Apple" can use a passkey stored on a phone: scan the QR code with the phone's camera, with Bluetooth
-on in both devices. macOS asks for Bluetooth access the first time. WebKit allows passkeys only in apps approved by
-Apple, so the app talks to the phone itself. This works only on `accounts.google.com` and `appleid.apple.com`, and
-only for signing in, not for creating passkeys or using ones stored on the Mac. The phone protocol comes from
-`vendor/webauthn-authenticator-rs`, a copy with small changes listed in its README.
+**What the app itself keeps**
 
-## Messenger view
+- The bar, the theme, the window size and the last address in each service.
+- For Messenger: people's names and the addresses of the top 20 chats, so that the list shows at once. Never messages.
+- An error log without passwords, messages or addresses. It never leaves your computer.
 
-Messenger has its own view: chats, names and the conversation, without profile photos. `src/ui/messenger.js` draws it over Facebook's
-page, which keeps running underneath, so messages never leave that page. The window button next to "Czaty" shows the
-original page, needed for signing in, the encrypted chat PIN and calls. When Facebook changes its page, parts of the
-view may need fixing; the script says where.
+These are in `~/Library/Application Support/SocialCentre` on macOS, `%LOCALAPPDATA%\SocialCentre` on Windows and
+`~/.local/share/SocialCentre` on Linux. The Messenger names and chats are kept with the data of the page.
 
-## Staying inside a service
+**Services stay separate**
 
-Each service shows only its own pages and what signing in needs (Google, Apple, Facebook login). A page that leads
-elsewhere is replaced by the service's home page, and links to other sites do not open, not even in the browser. In
-Messenger the rest of Facebook counts as elsewhere too: it leads back to the Messenger view. Links in messages are
-plain text that can be copied. Files from chats are saved to Downloads. The rules are in `src/services.rs`.
+- A service shows only its own pages and what signing in needs. Links to other sites do not open, not even in your
+  browser; in the Messenger view they are plain text that you can copy.
+- Pages have no way to talk to the app, except for passkey requests from the sign-in pages of Google and Apple.
+- On macOS, data left by sites other than your services is deleted after unlocking.
 
-On Windows, a window that a page has already opened is not checked again when it moves on.
+## Good to know
 
-## Top bar
+- **Unread counts depend on the services.** Messenger counts chats, not messages, and Facebook only its notifications.
+  Other services show a number only if they put it in the page title.
+- **The Messenger view and some counts can break** when Facebook changes its page. The original page still works.
+- **Sites you added yourself:** on macOS, removing one from the bar can sign you out of it after a restart.
+- **A site that always redirects to another domain** goes back to its home page three times and then stays where it led.
+- **On Windows,** a separate window opened by a page is not checked again when it moves on to another address.
+- **Unsent text** survives switching and locking, but not a restart.
 
-- **List of apps:** the "+" on the left or ⌘A (Ctrl+A) opens it; while text is being edited, ⌘A selects text as usual.
-  Arrow keys choose, Enter opens the app and puts it on the bar if needed, Delete removes it from the bar. Apps can
-  also be dragged from the list onto the bar. For a site that is not listed, type its address.
-- **Order:** drag the icons, or focus one and press Alt/⌥ with an arrow key. The shortcuts and the menu follow.
-- **Themes:** classic, waves and cheese, chosen in the list. They are drawn only inside the bar.
-- **Unread counts:** after unlocking, the services on the bar open in the background one after another, so counts appear
-  without opening them. Messenger counts chats with unread messages; Facebook counts only its notifications.
+## Troubleshooting
 
-Removing an app from the bar closes it but does not sign you out.
+| Problem | What to do |
+|---|---|
+| Nothing starts on Windows 10 | Install the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) from Microsoft. |
+| Messenger shows no chats | Click the window button next to **Czaty** and check whether the page asks for a sign-in or a PIN. |
+| No QR code for a passkey | Turn on Bluetooth and allow it for Social Centre in **System Settings → Privacy & Security → Bluetooth**. |
+| "Nie widzę pól logowania" (no sign-in fields) | Open the sign-in page of the service first. If the password is on a second screen, fill in again there. |
+| Something else | Look into `social-centre.log` in the folder [listed above](#privacy-and-security) and attach it to your report. |
 
-## Saved state
+## Development
 
-Each service has its own view that stays alive in the background, so conversations, scroll positions and unsent text are
-kept. After a restart the last address comes back, but unsent text does not.
+Social Centre is written in Rust with [tao](https://github.com/tauri-apps/tao) and
+[wry](https://github.com/tauri-apps/wry). It uses WebKit on macOS, WebView2 on Windows and WebKitGTK on Linux.
 
-The app itself saves only which icons are on the bar, the theme, the active service, the last addresses and the window
-size. The
-Messenger view also keeps the theme, people's names and the top 20 chats (names and addresses, never messages), so the
-list shows at once. On macOS, data left by sites other than the services is deleted after unlocking.
+### Building
 
-## Log
+You need Rust 1.92 or newer on macOS. The Linux and Windows packages are built in Docker, from any system.
 
-Errors go to `social-centre.log` next to the saved state (`~/Library/Application Support/SocialCentre` on macOS,
-`%LOCALAPPDATA%\SocialCentre` on Windows, `~/.local/share/SocialCentre` on Linux), one JSON object per line. It stays on
-this computer and never holds passwords, messages, page titles or full addresses.
+```sh
+cargo test                      # tests
+./scripts/macos.sh arm64        # or x86_64; building for the other CPU needs rustup
+./scripts/linux.sh arm64        # or amd64
+./scripts/windows.sh            # both CPUs
+```
 
-## Shortcuts
+The results go to `dist/`. GitHub Actions builds and tests every push on all three systems.
 
-Use ⌘ on macOS and Ctrl elsewhere: `1`–`9` services, `A` list of apps, `L` lock, `R` reload, `[` `]` back / forward, `Shift+H` service
-home page, `Shift+L` fill in login, `Shift+K` next account.
+After changing `assets/icon.svg`, run `./scripts/icon.sh` to regenerate the other icon files. It needs macOS and Chrome.
 
-## Code
+### Where things are
 
-- `src/services.rs`: catalogue of services, added sites and address rules
-- `src/main.rs`, `src/menu.rs`: window, switching, menu
-- `src/platform/`: everything that depends on the system
-- `src/password.rs`, `src/vault.rs`: master password, login import and storage
-- `src/state.rs`, `src/log.rs`: saved state, error log
-- `src/ui/`: top bar, unread counts, lock screen, form filling, passkeys, Messenger view
+| Path | What it does |
+|---|---|
+| `src/main.rs`, `src/menu.rs` | window, switching between services, menu |
+| `src/services.rs` | list of services, added sites and the rules for addresses |
+| `src/platform/` | everything that depends on the system |
+| `src/password.rs`, `src/vault.rs` | master password, importing and storing logins |
+| `src/state.rs`, `src/log.rs` | saved state, error log |
+| `src/ui/` | bar, lock screen, Messenger view, unread counts, filling in logins, passkeys |
+| `vendor/webauthn-authenticator-rs/` | phone passkey protocol, a copy with [small changes](vendor/webauthn-authenticator-rs/README.md) |
 
-Service icons: simple-icons (CC0).
+- **To add a service,** add an entry to `SERVICES` in `src/services.rs` and its icon to `src/ui/icons/`.
+- **When Facebook changes its page,** start with the functions named at the top of `src/ui/messenger.js`.
+
+## License
+
+Social Centre is released under the [MIT License](LICENSE).
+
+Parts by others keep their own terms:
+
+- `vendor/webauthn-authenticator-rs/` is under the [Mozilla Public License 2.0](vendor/webauthn-authenticator-rs/LICENSE).
+- The service icons come from [simple-icons](https://github.com/simple-icons/simple-icons) (CC0 1.0).
+- Libraries listed in `Cargo.toml` are under their own licenses.
+
+Social Centre is an independent project, not affiliated with or endorsed by any of the services it shows. Their names and
+logos are trademarks of their owners.
