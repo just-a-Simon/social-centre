@@ -315,25 +315,24 @@
   const CSS = `
     :host { all: initial; position: fixed; inset: 0; z-index: 2147483647; pointer-events: none }
     /* The same glass as in shell.html. Here it floats over the conversation, which shows through. */
-    .app { --bg: #0f1118; --text: #f1f3f7; --dim: #a7adba; --soft: #c6cbd6; --hint: #a7adba; --focus: #8ab4ff; --bad: #ff9a9a;
-           --warn: #4a3514d9; --warntext: #ffe2ad; --glow1: #3d5bd966; --glow2: #8a3fd166; --glow3: #12808f59;
-           --glass: #1d202a99; --side: #ffffff0d; --hover: #ffffff17; --current: #a855f747; --field: #00000040; --bubble: #ffffff1f; --line: #ffffff17;
+    .app { --bg: #000; --text: #f1f3f7; --dim: #a7adba; --soft: #c6cbd6; --hint: #a7adba; --focus: #8ab4ff; --bad: #ff9a9a;
+           --warn: #4a3514d9; --warntext: #ffe2ad;
+           --glass: #1f1f2399; --side: #ffffff12; --hover: #ffffff17; --current: #a855f747; --field: #00000040; --bubble: #ffffff1f; --line: #ffffff17;
            --rim: inset 0 1px 1px -.5px #ffffffa6, inset 0 -1px 1px -.5px #ffffff40, inset 0 0 0 .5px #ffffff2e, inset 0 0 12px #ffffff0d;
            --lift: 0 6px 20px #0000004d, 0 1px 3px #00000040;
            --blur: blur(16px) saturate(1.7); --ease: cubic-bezier(.2, .8, .2, 1); --spring: cubic-bezier(.3, 1.5, .5, 1); color-scheme: dark }
-    .app.light { --bg: #eef1f8; --text: #191c22; --dim: #525968; --soft: #434a58; --hint: #525968; --focus: #1a5fd8; --bad: #b3261e;
-           --warn: #fff0cfe0; --warntext: #6b4700; --glow1: #7fa6ff80; --glow2: #cf9cff80; --glow3: #7fdcdc73;
+    .app.light { --bg: #eeeef1; --text: #191c22; --dim: #525968; --soft: #434a58; --hint: #525968; --focus: #1a5fd8; --bad: #b3261e;
+           --warn: #fff0cfe0; --warntext: #6b4700;
            --glass: #ffffff99; --side: #ffffff80; --hover: #ffffffa6; --current: #a855f733; --field: #ffffffa6; --bubble: #ffffffb8; --line: #1b1d221a;
            --rim: inset 0 1px 1px -.5px #fff, inset 0 -1px 1px -.5px #ffffffb3, inset 0 0 0 .5px #ffffff99, 0 0 0 .5px #1b1d2224;
            --lift: 0 6px 20px #2a355529, 0 1px 3px #2a35551f; color-scheme: light }
     /* Without blur, or when the user wants less transparency. */
-    .app.solid { --blur: none; --glow1: #0000; --glow2: #0000; --glow3: #0000; --glass: #1d2029; --side: #171a21; --hover: #262a34; --field: #14161c; --bubble: #2a2e39; --warn: #4a3514 }
-    .app.solid.light { --glass: #fff; --side: #f8f9fc; --hover: #e6e9f0; --field: #f1f3f8; --bubble: #dfe3ec; --warn: #fff0cf }
+    .app.solid { --blur: none; --glass: #1c1c1f; --side: #161618; --hover: #28282c; --field: #0c0c0e; --bubble: #2a2a2e; --warn: #4a3514 }
+    .app.solid.light { --glass: #fff; --side: #fafafb; --hover: #e8e8ec; --field: #f1f1f4; --bubble: #dedee3; --warn: #fff0cf }
     * { box-sizing: border-box; margin: 0 }
     .app, .back { font: 14px/1.4 system-ui, -apple-system, sans-serif; color: var(--text); pointer-events: auto }
     .app { position: absolute; inset: 0; isolation: isolate; display: grid; grid-template-columns: minmax(240px, 340px) 1fr;
-           background: radial-gradient(60vw 60vh at 8% 0%, var(--glow1), transparent), radial-gradient(60vw 70vh at 100% 30%, var(--glow2), transparent),
-                       radial-gradient(60vw 60vh at 35% 100%, var(--glow3), transparent), var(--bg);
+           background: var(--bg);
            user-select: none; -webkit-user-select: none }
     [hidden] { display: none !important }
     button { font: inherit; color: inherit; border: 0; background: none; padding: 0; text-align: inherit; cursor: default }
@@ -341,18 +340,18 @@
     svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block }
     .glass { background: var(--glass); box-shadow: var(--rim), var(--lift); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur) }
     /* Nothing passes behind the list, so it needs no blur. */
-    .side { display: flex; flex-direction: column; min-height: 0; margin: 10px 0 10px 10px; border-radius: 26px; overflow: hidden;
+    .side { display: flex; flex-direction: column; min-height: 0; margin: 14px 0 14px 14px; border-radius: 26px; overflow: hidden;
             background: var(--side); box-shadow: var(--rim), var(--lift) }
-    .top { display: flex; align-items: center; justify-content: space-between; padding: 14px 12px 10px 20px }
+    .top { display: flex; align-items: center; justify-content: space-between; padding: 16px 14px 12px 22px }
     h1 { font-size: 22px; font-weight: 700 }
     .icon { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: var(--soft); flex: none;
             transition: background-color .2s, color .2s, opacity .2s, scale .32s var(--spring) }
     .icon:hover { background-color: var(--hover); color: var(--text) }
     .icon:active { scale: .9 }
-    .search { margin: 0 12px 8px; padding: 9px 16px; border: 0; border-radius: 20px; background: var(--field); color: inherit; font: inherit;
+    .search { margin: 0 14px 10px; padding: 9px 16px; border: 0; border-radius: 20px; background: var(--field); color: inherit; font: inherit;
               box-shadow: inset 0 1px 3px #0000002e, inset 0 0 0 .5px var(--line); -webkit-appearance: none; appearance: none }
     ::placeholder { color: var(--hint); opacity: 1 }
-    .chats { overflow-y: auto; flex: 1; padding: 4px 8px 10px; border-radius: 18px 18px 0 0 }
+    .chats { overflow-y: auto; flex: 1; padding: 4px 10px 12px; border-radius: 18px 18px 0 0 }
     .chat { display: flex; width: 100%; gap: 12px; align-items: center; padding: 9px 12px; border-radius: 17px; transition: background-color .18s }
     .chat:hover { background: var(--hover) }
     .chat.current { background: var(--current); box-shadow: inset 0 1px 1px -.5px #ffffff80, inset 0 0 0 .5px #ffffff2e }
@@ -368,7 +367,7 @@
     .online::after { content: ""; display: inline-block; width: 9px; height: 9px; margin-left: 7px; border-radius: 50%; background: #31c46b }
     /* The conversation fills the pane; the header and the box for writing float over its ends. */
     .talk { position: relative; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; min-height: 0 }
-    .head, .dock { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 8px; padding: 10px 16px 10px 12px; pointer-events: none }
+    .head, .dock { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 8px; padding: 14px 18px 14px 14px; pointer-events: none }
     .head > *, .dock > * { pointer-events: auto }
     .dock:not(:has(> :not([hidden]))) { padding: 0 }
     header { display: flex; align-items: center; gap: 12px; padding: 7px 10px 7px 20px; border-radius: 28px; min-height: 56px }
@@ -380,9 +379,9 @@
     /* Messages fade behind the glass, so that what is on it can be read even without blur.
        The scroll bar at the side does not. */
     .messages { position: absolute; inset: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; overflow-anchor: none;
-                padding: calc(var(--head, 76px) + 8px) 20px calc(var(--dock, 64px) + 6px); scroll-padding: var(--head, 76px) 0 var(--dock, 64px);
-                --fade: linear-gradient(#0000 12px, #0006 26px, #0006 calc(var(--head, 76px) - 22px), #000 calc(var(--head, 76px) + 6px),
-                        #000 calc(100% - var(--dock, 64px) - 4px), #0006 calc(100% - var(--dock, 64px) + 22px), #0006 calc(100% - 26px), #0000 calc(100% - 12px)), linear-gradient(#000, #000) right / 15px 100% no-repeat;
+                padding: calc(var(--head, 84px) + 8px) 26px calc(var(--dock, 78px) + 6px); scroll-padding: var(--head, 84px) 0 var(--dock, 78px);
+                --fade: linear-gradient(#0000 16px, #0006 30px, #0006 calc(var(--head, 84px) - 22px), #000 calc(var(--head, 84px) + 6px),
+                        #000 calc(100% - var(--dock, 78px) - 4px), #0006 calc(100% - var(--dock, 78px) + 22px), #0006 calc(100% - 30px), #0000 calc(100% - 16px)), linear-gradient(#000, #000) right / 15px 100% no-repeat;
                 -webkit-mask: var(--fade); mask: var(--fade) }
     .messages > :first-child { margin-top: auto }
     .note { align-self: center; color: var(--dim); font-size: 12px; padding: 14px 0 8px; text-align: center }

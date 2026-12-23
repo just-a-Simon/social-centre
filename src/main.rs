@@ -31,7 +31,7 @@ use vault::Vault;
 use wry::{NewWindowResponse, PageLoadEvent, PermissionResponse, WebContext, WebView, WebViewBuilder};
 use zeroize::Zeroizing;
 
-const BAR_HEIGHT: f64 = 72.0;
+const BAR_HEIGHT: f64 = 76.0;
 /// Single-page apps change their address without a navigation event, so it is polled.
 const SAVE_INTERVAL: Duration = Duration::from_secs(5);
 const PAUSE_MEDIA: &str = "document.querySelectorAll('video,audio').forEach(m => m.pause())";

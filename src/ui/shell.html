@@ -6,9 +6,9 @@
      separate views that the bar cannot see, so what the glass blurs is drawn here. */
   :root {
     color-scheme: dark light;
-    --base: #0f1118; --text: #f1f3f7; --soft: #c6cbd6; --dim: #a7adba; --focus: #8ab4ff; --bad: #ff9a9a;
-    --glow1: #3d5bd9; --glow2: #8a3fd1; --glow3: #12808f; --glow: 42%;
-    --glass: #1d202a8c; --fill: #ffffff12; --hover: #ffffff24; --field: #0000003d; --line: #ffffff17;
+    --base: #000; --text: #f1f3f7; --soft: #c6cbd6; --dim: #a7adba; --focus: #8ab4ff; --bad: #ff9a9a;
+    --drop: #45454c;
+    --glass: #1f1f2399; --fill: #ffffff12; --hover: #ffffff24; --field: #0000003d; --line: #ffffff17;
     --rim: inset 0 1px 1px -.5px #ffffffa6, inset 0 -1px 1px -.5px #ffffff40, inset 0 0 0 .5px #ffffff2e, inset 0 0 12px #ffffff0d;
     --lift: 0 6px 20px #0000004d, 0 1px 3px #00000040;
     --side: clamp(18px, 4vw, 72px);
@@ -16,25 +16,21 @@
   }
   @media (prefers-color-scheme: light) {
     :root {
-      --base: #e9edf5; --text: #191c22; --soft: #434a58; --dim: #525968; --focus: #1a5fd8; --bad: #b3261e;
-      --glow1: #7fa6ff; --glow2: #cf9cff; --glow3: #7fdcdc; --glow: 55%;
+      --base: #eeeef1; --text: #191c22; --soft: #434a58; --dim: #525968; --focus: #1a5fd8; --bad: #b3261e;
+      --drop: #c3c3ca;
       --glass: #ffffff8c; --fill: #ffffff80; --hover: #ffffffd9; --field: #ffffffa6; --line: #1b1d221a;
       --rim: inset 0 1px 1px -.5px #fff, inset 0 -1px 1px -.5px #ffffffb3, inset 0 0 0 .5px #ffffff99, 0 0 0 .5px #1b1d2224;
       --lift: 0 6px 20px #2a355529, 0 1px 3px #2a35551f;
     }
   }
   /* Without blur, or when the user wants less transparency. */
-  .solid { --glass: #1d2029; --fill: #2a2e39; --hover: #363b48; --field: #14161c; --glow: 0% }
-  @media (prefers-color-scheme: light) { .solid { --glass: #f8f9fc; --fill: #eceff5; --hover: #dfe3ec; --field: #fff } }
+  .solid { --glass: #1c1c1f; --fill: #2a2a2e; --hover: #38383d; --field: #0c0c0e }
+  @media (prefers-color-scheme: light) { .solid { --glass: #fafafb; --fill: #ececf0; --hover: #dedee3; --field: #fff } }
 
   * { box-sizing: border-box; margin: 0 }
   html, body { height: 100% }
   body { color: var(--text); font: 14px system-ui, -apple-system, sans-serif;
-         background:
-           radial-gradient(520px 300px at 12% 40px, color-mix(in srgb, var(--glow1) var(--glow), transparent), transparent),
-           radial-gradient(560px 340px at 88% 120px, color-mix(in srgb, var(--glow2) var(--glow), transparent), transparent),
-           radial-gradient(620px 300px at 48% 400px, color-mix(in srgb, var(--glow3) var(--glow), transparent), transparent),
-           var(--base);
+         background: var(--base);
          overflow: hidden; user-select: none; -webkit-user-select: none; cursor: default }
   button { font: inherit; color: inherit; border: 0; background: none }
   button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px }
@@ -43,18 +39,18 @@
   .solid .glass, .solid #apps::before { -webkit-backdrop-filter: none; backdrop-filter: none }
 
   nav { display: none; position: relative; z-index: 1; grid-template-columns: 1fr auto 1fr; align-items: center;
-        height: calc(/*HEIGHT*/0px - 12px); margin: 6px var(--side); padding: 0 9px; border-radius: 30px;
+        height: calc(/*HEIGHT*/0px - 16px); margin: 8px var(--side); padding: 0 10px; border-radius: 30px;
         background: var(--glass); box-shadow: var(--rim), 0 2px 8px #0003 }
   .unlocked nav { display: grid }
   .unlocked main { display: none }
   #decor { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; pointer-events: none }
   #apps, #tools { display: flex; position: relative }
-  #apps { grid-column: 2; gap: 12px; --size: 42px }
+  #apps { grid-column: 2; gap: 12px; --size: 38px }
   /* The pane under the icons. Not a box of its own, so that it does not count in measuring them. */
-  #apps::before { content: ""; position: absolute; inset: -5px -8px; border-radius: 19px; pointer-events: none }
+  #apps::before { content: ""; position: absolute; inset: -5px -9px; border-radius: 18px; pointer-events: none }
   #tools { grid-column: 3; justify-self: end; gap: 2px; border-radius: 21px }
   /* `scale` and not `transform`, which belongs to dragging. */
-  nav button { position: relative; width: 42px; height: 42px; padding: 11px; border-radius: 14px; color: var(--soft);
+  nav button { position: relative; width: 40px; height: 40px; padding: 10.5px; border-radius: 13px; color: var(--soft);
                display: grid; place-items: center; touch-action: none;
                transition: background-color .22s, color .22s, box-shadow .22s, scale .32s var(--spring) }
   nav button:active { scale: .92 }
@@ -82,7 +78,7 @@
   #tools svg, #open svg, main svg, .remove svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round }
 
   /* Lies under the pages, which slide down to show it. */
-  #drawer { display: none; position: absolute; left: var(--side); right: var(--side); top: calc(/*HEIGHT*/0px + 2px); height: 306px; padding: 14px 14px 10px;
+  #drawer { display: none; position: absolute; left: var(--side); right: var(--side); top: /*HEIGHT*/0px; height: 308px; padding: 16px 18px 12px;
             border-radius: 24px; flex-direction: column; gap: 10px; visibility: hidden; opacity: 0; transform: translateY(-14px) scale(.985);
             transition: opacity .2s, transform .24s var(--ease), visibility 0s .24s }
   .unlocked #drawer { display: flex }
@@ -170,9 +166,9 @@
   <p class="tip">Strzałki wybierają, Enter otwiera i dodaje na pasek. Możesz też przeciągnąć aplikację na pasek.</p>
 </section>
 <main>
-  <i style="--g: var(--glow1); --d: 260px; --x: -190px; --y: -120px"></i>
-  <i style="--g: var(--glow2); --d: 210px; --x: 200px; --y: -30px"></i>
-  <i style="--g: var(--glow3); --d: 170px; --x: -110px; --y: 190px"></i>
+  <i style="--g: var(--drop); --d: 260px; --x: -190px; --y: -120px"></i>
+  <i style="--g: var(--drop); --d: 210px; --x: 200px; --y: -30px"></i>
+  <i style="--g: var(--drop); --d: 170px; --x: -110px; --y: 190px"></i>
   <div class="card glass">
   <span class="seal"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>
   <h1>Social Centre</h1>
@@ -241,11 +237,11 @@
   }
   /** Many icons get smaller instead of running into the buttons at the sides. */
   const fit = () => {
-    const n = order.length, room = nav.clientWidth - 2 * 113, size = Math.max(22, Math.min(42, (room - (n - 1) * 12) / n))
+    const n = order.length, room = nav.clientWidth - 2 * 112, size = Math.max(22, Math.min(38, (room - (n - 1) * 12) / n))
     apps.style.setProperty('--size', size + 'px')
     apps.style.gap = Math.max(5, Math.min(12, (room - n * size) / Math.max(1, n - 1))) + 'px'
   }
-  const stepWidth = () => apps.children.length > 1 ? apps.children[1].offsetLeft - apps.children[0].offsetLeft : 54
+  const stepWidth = () => apps.children.length > 1 ? apps.children[1].offsetLeft - apps.children[0].offsetLeft : 50
 
   /** Changes the bar; every icon glides from where it is now, or from `start`, to its place. */
   const arrange = (next, start = new Map()) => {
