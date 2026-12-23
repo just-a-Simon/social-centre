@@ -32,7 +32,7 @@ It is small because it uses the browser engine that comes with your system. The 
 ## Install
 
 There are no published releases yet. You can [build the app yourself](#building) or, signed in to GitHub,
-download it from the latest successful run in the **Actions** tab.
+download it from the latest successful run on `main` in the **Actions** tab.
 
 | System | ARM64 | x86-64 | Needs |
 |---|---|---|---|
@@ -171,7 +171,8 @@ cargo test                      # tests
 ./scripts/windows.sh            # both CPUs
 ```
 
-The results go to `dist/`. GitHub Actions builds and tests every push on all three systems.
+The results go to `dist/`. GitHub Actions builds and tests every pull request and every change on `main`
+on all three systems.
 
 After changing `assets/icon.svg`, run `./scripts/icon.sh` to regenerate the other icon files. It needs macOS and Chrome.
 
