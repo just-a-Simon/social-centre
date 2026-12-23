@@ -126,6 +126,8 @@ see you as they would in a browser.
 
 - The bar, the theme, the window size and the last address in each service.
 - The domains of sites you have added yourself, also after you remove them from the bar, so that you stay signed in.
+- If the file with these gets damaged, a copy, `state.json.broken`. Until you delete it, the data of other sites is not
+  cleaned up on macOS.
 - For Messenger: people's names and the addresses of the top 20 chats, so that the list shows at once. Never messages.
 - An error log without passwords, messages or addresses. It never leaves your computer.
 
@@ -175,7 +177,8 @@ cargo test                      # tests
 ```
 
 The results go to `dist/`. GitHub Actions builds and tests every change on `main` on all three systems, and
-every pull request on Linux and Windows. Run `cargo test` on a Mac before merging.
+every pull request on Linux and Windows. It also runs clippy and looks for known vulnerabilities in the
+dependencies. Run `cargo test` and `cargo clippy --all-targets` on a Mac before merging.
 
 After changing `assets/icon.svg`, run `./scripts/icon.sh` to regenerate the other icon files. It needs macOS and Chrome.
 

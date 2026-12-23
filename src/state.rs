@@ -1,7 +1,11 @@
 //! What survives a restart: icons on the bar, active service, last place in each service,
 //! theme of the bar, window size.
-use crate::services::{self, DEFAULT_COUNT};
+use crate::{
+    log,
+    services::{self, DEFAULT_COUNT},
+};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use std::{
     collections::BTreeMap,
     fs,
@@ -73,18 +77,35 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     fs::rename(tmp, path)
 }
 
+/// Where a damaged state file is kept, so that it can be repaired by hand.
+pub fn broken_path(path: &Path) -> PathBuf {
+    path.with_extension("json.broken")
+}
+
 impl State {
-    /// A missing or damaged file just means starting fresh.
-    pub fn load(path: &Path) -> Self {
-        let mut state: Self = fs::read(path)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
+    /// A missing file means starting fresh, and so does a damaged one, which is set aside.
+    /// After an error the file is still there and must not be overwritten.
+    pub fn load(path: &Path) -> io::Result<Self> {
+        let bytes = match fs::read(path) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Self::default()),
+            Err(error) => return Err(error),
+        };
+        let mut state: Self = match serde_json::from_slice(&bytes) {
+            Ok(state) => state,
+            Err(error) => {
+                // Only the place: the message itself may quote an address from the file.
+                let place = format!("{:?}, line {}, column {}", error.classify(), error.line(), error.column());
+                log::warn("state.load.failed", json!({ "reason": "parse", "error": place }));
+                fs::rename(path, broken_path(path))?;
+                return Ok(Self::default());
+            }
+        };
         for address in &state.custom {
             services::add_custom(address);
         }
         state.learn_sites();
-        state
+        Ok(state)
     }
 
     pub fn save(&self, path: &Path) -> io::Result<()> {
@@ -162,12 +183,32 @@ mod tests {
         state.remember(0, "https://www.facebook.com/messages/t/42");
         state.remember(0, "https://www.facebook.com/login.php");
         state.save(&path).unwrap();
-        let loaded = State::load(&path);
+        let loaded = State::load(&path).unwrap();
         assert_eq!(loaded, state);
         assert_eq!(loaded.url_for(0), "https://www.facebook.com/messages/t/42");
         assert_eq!(loaded.url_for(1), services::get(1).home);
         fs::write(&path, "{broken").unwrap();
-        assert_eq!(State::load(&path), State::default());
+        assert_eq!(State::load(&path).unwrap(), State::default());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_damaged_file_is_set_aside() {
+        let dir = std::env::temp_dir().join(format!("social-centre-broken-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("state.json");
+        assert_eq!(State::load(&path).unwrap(), State::default());
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
+        for damaged in ["", "{broken", r#"{"width":"https://secret.example/"}"#] {
+            fs::write(&path, damaged).unwrap();
+            assert_eq!(State::load(&path).unwrap(), State::default());
+            assert!(!path.exists());
+            assert_eq!(fs::read_to_string(broken_path(&path)).unwrap(), damaged);
+        }
+        // A folder stands in for a file that cannot be read.
+        fs::create_dir(&path).unwrap();
+        assert!(State::load(&path).is_err());
+        assert!(path.exists());
         fs::remove_dir_all(dir).unwrap();
     }
 
@@ -193,7 +234,7 @@ mod tests {
         let path = std::env::temp_dir().join(format!("social-centre-custom-{}.json", std::process::id()));
         let json = r#"{"order":["web:restart.example","x"],"custom":["https://restart.example/a"]}"#;
         fs::write(&path, json).unwrap();
-        let state = State::load(&path);
+        let state = State::load(&path).unwrap();
         fs::remove_file(&path).unwrap();
         assert_eq!(services::get(state.order()[0]).home, "https://restart.example/a");
         assert_eq!(state.order().len(), 2);
@@ -205,12 +246,12 @@ mod tests {
         // As saved by versions that did not have `known_sites` yet.
         let json = r#"{"order":["web:known.example","x"],"custom":["https://forum.known.example/a"]}"#;
         fs::write(&path, json).unwrap();
-        let mut state = State::load(&path);
+        let mut state = State::load(&path).unwrap();
         assert_eq!(state.known_sites, ["known.example"]);
         state.set_order(&[3]);
         assert!(state.custom.is_empty());
         state.save(&path).unwrap();
-        let mut state = State::load(&path);
+        let mut state = State::load(&path).unwrap();
         fs::remove_file(&path).unwrap();
         assert!(services::is_known_domain("forum.known.example", &state.known_sites));
         assert!(!services::is_known_domain("netflix.com", &state.known_sites));

@@ -4,6 +4,7 @@ set -eu
 cpu=$1
 out=${OUT:-/dist}
 target=${CARGO_TARGET_DIR:-target}
+cargo clippy --release --locked --all-targets -- -D warnings
 cargo test --release --locked
 cargo build --release --locked
 root=$(mktemp -d)
