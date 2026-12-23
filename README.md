@@ -84,6 +84,9 @@ creating passkeys or using ones stored on the Mac.
 The app draws its own simple view over Facebook's page. The window button next to **Czaty** (Chats) shows the original
 page, which you need for signing in, the PIN of encrypted chats, and calls.
 
+Under your latest messages it says how far they got: *Wysłano* (sent), *Dostarczono* (delivered), *Odczytano* (read) or
+*Nie dostarczono* (not delivered).
+
 ## Shortcuts
 
 | Action | macOS | Windows and Linux |
