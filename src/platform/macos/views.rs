@@ -1,5 +1,5 @@
 //! Switching between views, and the data they leave behind.
-use crate::services::is_known_domain;
+use crate::{log, services::is_known_domain};
 use block2::RcBlock;
 use objc2::{MainThreadMarker, rc::Retained, sel};
 use objc2_app_kit::{
@@ -123,9 +123,10 @@ pub fn clear_data(_shell: &WebView, done: impl Fn(Result<(), String>) + Send + '
     }
 }
 
-/// Deletes what sites outside the services have stored, for example after following a link.
+/// Deletes what sites outside the services and the user's own sites have stored, for
+/// example after following a link.
 /// WebKit limits the size of its own network cache.
-pub fn forget_strangers(_shell: &WebView) {
+pub fn forget_strangers(_shell: &WebView, sites_added: Vec<String>) {
     let mtm = MainThreadMarker::new().expect("called on the main thread");
     // SAFETY: the store outlives the calls, and WebKit passes a valid array.
     unsafe {
@@ -135,14 +136,18 @@ pub fn forget_strangers(_shell: &WebView) {
         let handler = RcBlock::new(move |records: NonNull<NSArray<WKWebsiteDataRecord>>| {
             let strangers: Vec<_> = sites(records.as_ref())
                 .into_iter()
-                .filter(|(name, _)| !is_known_domain(name))
+                .filter(|(name, _)| !is_known_domain(name, &sites_added))
                 .map(|(_, record)| record)
                 .collect();
-            if !strangers.is_empty() {
+            let count = strangers.len();
+            if count > 0 {
                 target.removeDataOfTypes_forDataRecords_completionHandler(
                     &kinds,
                     &NSArray::from_retained_slice(&strangers),
-                    &RcBlock::new(|| {}),
+                    // Not which ones: that would tell where the user has been.
+                    &RcBlock::new(move || {
+                        log::info("data.strangers.removed", serde_json::json!({ "count": count }));
+                    }),
                 );
             }
         });
