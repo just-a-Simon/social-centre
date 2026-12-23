@@ -8,7 +8,7 @@ use std::{
     path::PathBuf,
     ptr, thread,
 };
-use tao::{event_loop::EventLoopProxy, platform::windows::WindowExtWindows, window::Window};
+use tao::{event_loop::EventLoopProxy, platform::windows::{IconExtWindows, WindowExtWindows}, window::{Icon, Window}};
 use webview2_com::{
     AcceleratorKeyPressedEventHandler,
     Microsoft::Web::WebView2::Win32::{
@@ -121,6 +121,11 @@ pub fn store_secret(bytes: &[u8]) -> SecretResult<()> {
 pub fn attach_menu(menu: &Menu, window: &Window) -> muda::Result<()> {
     // SAFETY: the handle belongs to a window that lives as long as the app.
     unsafe { menu.init_for_hwnd(window.hwnd()) }
+}
+
+/// Uses the icon that `build.rs` embeds as resource 1.
+pub fn set_window_icon(window: &Window) {
+    window.set_window_icon(Icon::from_resource(1, None).ok());
 }
 
 pub fn configure<'a>(

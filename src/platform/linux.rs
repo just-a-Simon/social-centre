@@ -74,6 +74,11 @@ pub fn attach_menu(menu: &Menu, window: &Window) -> muda::Result<()> {
     menu.init_for_gtk_window(window.gtk_window(), window.default_vbox())
 }
 
+/// The icon theme finds the file that the package installs.
+pub fn set_window_icon(_window: &Window) {
+    gtk::Window::set_default_icon_name("social-centre");
+}
+
 pub fn configure<'a>(
     builder: WebViewBuilder<'a>,
     _index: usize,

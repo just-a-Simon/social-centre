@@ -39,6 +39,9 @@ pub fn attach_menu(menu: &Menu, _window: &Window) -> muda::Result<()> {
     Ok(())
 }
 
+/// The app bundle provides the icon.
+pub fn set_window_icon(_window: &Window) {}
+
 pub fn configure<'a>(
     builder: WebViewBuilder<'a>,
     index: usize,

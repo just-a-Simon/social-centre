@@ -13,7 +13,8 @@ esac
 cargo build --release --locked --target "$target"
 app="dist/macos-$cpu/Social Centre.app"
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp assets/icon.icns "$app/Contents/Resources/"
 cp "target/$target/release/social-centre" "$app/Contents/MacOS/"
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -22,6 +23,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>Social Centre</string>
 <key>CFBundleIdentifier</key><string>local.socialcentre.app</string>
 <key>CFBundleExecutable</key><string>social-centre</string>
+<key>CFBundleIconFile</key><string>icon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>0.1.0</string>
 <key>CFBundleVersion</key><string>1</string>

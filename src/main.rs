@@ -485,6 +485,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let menu = menu::build()?;
     platform::attach_menu(&menu, &window)?;
+    platform::set_window_icon(&window);
     let menu_proxy = proxy.clone();
     MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
         if let Some(msg) = Msg::parse(event.id.as_ref()) {

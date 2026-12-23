@@ -9,6 +9,7 @@ cargo build --release --locked
 root=$(mktemp -d)
 install -Dm755 "$target/release/social-centre" "$root/usr/bin/social-centre"
 install -Dm644 packaging/social-centre.desktop "$root/usr/share/applications/social-centre.desktop"
+install -Dm644 assets/icon.png "$root/usr/share/icons/hicolor/512x512/apps/social-centre.png"
 tar -czf "$out/social-centre-linux-$cpu.tar.gz" -C "$root" usr
 mkdir "$root/DEBIAN"
 chmod 755 "$root"

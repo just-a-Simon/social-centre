@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#f7f8fa"/><stop offset="1" stop-color="#e3e6ec"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#fff" stop-opacity=".25"/>
+      <stop offset=".65" stop-color="#aeb6c4" stop-opacity=".35"/><stop offset="1" stop-color="#fff"/>
+    </linearGradient>
+    <linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="0" y1="190" x2="0" y2="850">
+      <stop offset="0" stop-color="#34363c"/><stop offset=".3" stop-color="#121316"/><stop offset="1" stop-color="#000"/>
+    </linearGradient>
+    <linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="330" y1="190" x2="640" y2="850">
+      <stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".3" stop-color="#fff" stop-opacity=".15"/>
+      <stop offset=".7" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="#fff" stop-opacity=".6"/>
+    </linearGradient>
+    <filter id="drop" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#0b1020" flood-opacity=".3"/>
+    </filter>
+    <filter id="cast" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="16" stdDeviation="14" flood-color="#1a2338" flood-opacity=".38"/>
+    </filter>
+    <filter id="glow" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="16"/></filter>
+    <filter id="dot" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="4"/></filter>
+    <filter id="soft"><feGaussianBlur stdDeviation="7"/></filter>
+    <!-- Continuous-corner tile on Apple's 1024 px grid. -->
+    <path id="shape" d="M674.0 100.0L704.7 100.4L726.2 101.6L745.1 103.7L762.4 106.6L778.4 110.3L793.4 114.8L807.5 120.1L820.7 126.2L833.1 133.1L844.7 140.8L855.5 149.3L865.5 158.5L874.7 168.5L883.2 179.3L890.9 190.9L897.8 203.3L903.9 216.5L909.2 230.6L913.7 245.6L917.4 261.6L920.3 278.9L922.4 297.8L923.6 319.3L924.0 350.0L924.0 674.0L923.6 704.7L922.4 726.2L920.3 745.1L917.4 762.4L913.7 778.4L909.2 793.4L903.9 807.5L897.8 820.7L890.9 833.1L883.2 844.7L874.7 855.5L865.5 865.5L855.5 874.7L844.7 883.2L833.1 890.9L820.7 897.8L807.5 903.9L793.4 909.2L778.4 913.7L762.4 917.4L745.1 920.3L726.2 922.4L704.7 923.6L674.0 924.0L350.0 924.0L319.3 923.6L297.8 922.4L278.9 920.3L261.6 917.4L245.6 913.7L230.6 909.2L216.5 903.9L203.3 897.8L190.9 890.9L179.3 883.2L168.5 874.7L158.5 865.5L149.3 855.5L140.8 844.7L133.1 833.1L126.2 820.7L120.1 807.5L114.8 793.4L110.3 778.4L106.6 762.4L103.7 745.1L101.6 726.2L100.4 704.7L100.0 674.0L100.0 350.0L100.4 319.3L101.6 297.8L103.7 278.9L106.6 261.6L110.3 245.6L114.8 230.6L120.1 216.5L126.2 203.3L133.1 190.9L140.8 179.3L149.3 168.5L158.5 158.5L168.5 149.3L179.3 140.8L190.9 133.1L203.3 126.2L216.5 120.1L230.6 114.8L245.6 110.3L261.6 106.6L278.9 103.7L297.8 101.6L319.3 100.4L350.0 100.0Z"/>
+    <clipPath id="tileClip"><use href="#shape"/></clipPath>
+    <!-- A person whose head is an open mouth. -->
+    <path id="person" d="
+      M470 340L598 260Q610 252 602 240A162 162 0 1 0 602 440Q610 428 598 420Z
+      M400 528H540A92 92 0 0 1 632 620V694A35 35 0 0 1 562 694V636H554V822A40 40 0 0 1 474 822V712H466V822A40 40 0 0 1 386 822V636H378V694A35 35 0 0 1 308 694V620A92 92 0 0 1 400 528Z
+      M634 340a34 34 0 1 0 68 0a34 34 0 1 0 -68 0Z
+      M750 340a34 34 0 1 0 68 0a34 34 0 1 0 -68 0Z"/>
+    <clipPath id="personClip"><use href="#person"/></clipPath>
+  </defs>
+  <use href="#shape" fill="url(#tile)" filter="url(#drop)"/>
+  <g clip-path="url(#tileClip)">
+    <ellipse cx="400" cy="90" rx="560" ry="230" fill="#fff" opacity=".9" filter="url(#soft)"/>
+    <use href="#shape" fill="none" stroke="#8f99ab" stroke-opacity=".35" stroke-width="34" filter="url(#soft)"/>
+    <use href="#shape" fill="none" stroke="url(#rim)" stroke-width="14"/>
+  </g>
+  <g transform="translate(-44 0)">
+    <use href="#person" fill="url(#ink)" filter="url(#cast)"/>
+    <g clip-path="url(#personClip)">
+      <g filter="url(#glow)" fill="#fff">
+        <ellipse cx="420" cy="212" rx="120" ry="34" opacity=".55"/>
+        <ellipse cx="470" cy="540" rx="130" ry="20" opacity=".5"/>
+        <ellipse cx="470" cy="862" rx="90" ry="22" opacity=".4"/>
+      </g>
+      <use href="#person" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="26" filter="url(#soft)"/>
+      <circle cx="660" cy="326" r="9" fill="#fff" opacity=".65" filter="url(#dot)"/>
+      <circle cx="776" cy="326" r="9" fill="#fff" opacity=".65" filter="url(#dot)"/>
+      <use href="#person" fill="none" stroke="url(#edge)" stroke-width="12"/>
+    </g>
+  </g>
+</svg>
