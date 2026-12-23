@@ -1,6 +1,7 @@
 // No console window next to the app on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod log;
 mod menu;
 mod password;
 mod platform;
@@ -15,6 +16,7 @@ use services::{NewWindow, unread_from_title};
 use state::{State, THEMES};
 use std::{
     path::PathBuf,
+    process::ExitCode,
     sync::Arc,
     thread,
     time::{Duration, Instant},
@@ -156,6 +158,8 @@ struct App {
     /// Present only while unlocked.
     vault: Option<Vault>,
     native_unlock: bool,
+    /// Already in the log; saving is tried again every few seconds.
+    save_failed: bool,
     quit: bool,
     unlocking: bool,
     /// Which saved login to use next, for services with several accounts.
@@ -178,12 +182,19 @@ impl App {
             Msg::Unlock => self.unlock(),
             Msg::Password(password) => self.unlock_with_password(password),
             Msg::AskReset if self.locked() => {
+                let reason = if self.lock_mode() == "unavailable" {
+                    "Bez potwierdzenia tożsamości nie można pokazać zalogowanych kont."
+                } else {
+                    "Hasła głównego nie da się odzyskać."
+                };
                 let proxy = self.proxy.clone();
                 platform::ask(
                     &self.window,
                     "Zacząć od nowa?",
-                    "Hasła głównego nie da się odzyskać. Zaimportowane loginy zostaną usunięte, \
-                     a wszystkie serwisy wylogowane na tym komputerze. Kontynuować?",
+                    &format!(
+                        "{reason} Zaimportowane loginy zostaną usunięte, \
+                         a wszystkie serwisy wylogowane na tym komputerze. Kontynuować?"
+                    ),
                     &["Anuluj", "Zacznij od nowa"],
                     move |button| {
                         if button == 1 {
@@ -200,14 +211,24 @@ impl App {
             }
             Msg::UnlockFinished(result) => {
                 self.unlocking = false;
+                let mode = self.lock_mode();
                 match result {
                     Ok(vault) => {
+                        log::info("unlock.succeeded", json!({ "mode": mode }));
+                        if matches!(vault, Vault::System)
+                            && let Err(error) = state::write_private(&native_marker_path(), b"")
+                        {
+                            log::error("unlock.marker.failed", json!({ "error": error.to_string() }));
+                        }
                         self.vault = Some(vault);
                         self.sync_shell("");
                         platform::forget_strangers(&self.shell);
                         self.select(self.active);
                     }
-                    Err(message) => self.sync_shell(&message),
+                    Err(message) => {
+                        log::warn("unlock.failed", json!({ "mode": mode, "error": message }));
+                        self.sync_shell(&message);
+                    }
                 }
             }
             Msg::Title(index, title) => {
@@ -403,7 +424,14 @@ impl App {
     }
 
     fn unlock(&mut self) {
-        if !self.locked() || self.unlocking || self.lock_mode() != "native" {
+        if !self.locked() || self.unlocking {
+            return;
+        }
+        if self.lock_mode() == "unavailable" {
+            self.native_unlock = check_native_unlock();
+            self.sync_shell(if self.native_unlock { "" } else { "Nadal niedostępne" });
+        }
+        if self.lock_mode() != "native" {
             return;
         }
         self.unlocking = true;
@@ -416,7 +444,7 @@ impl App {
     /// Hashing takes a moment by design, so it runs on its own thread.
     fn unlock_with_password(&mut self, password: Zeroizing<String>) {
         let mode = self.lock_mode();
-        if !self.locked() || self.unlocking || mode == "native" {
+        if !self.locked() || self.unlocking || !matches!(mode, "create" | "password") {
             return;
         }
         self.unlocking = true;
@@ -437,13 +465,7 @@ impl App {
 
     /// Which form the lock screen shows.
     fn lock_mode(&self) -> &'static str {
-        if password_vault_path().exists() {
-            "password"
-        } else if self.native_unlock {
-            "native"
-        } else {
-            "create"
-        }
+        lock_mode(password_vault_path().exists(), self.native_unlock, native_marker_path().exists())
     }
 
     /// For a forgotten master password. Signs out everywhere, so that a reset is not
@@ -454,7 +476,7 @@ impl App {
         self.state.urls.clear();
         (0..self.views.len()).for_each(|index| self.set_badge(index, ""));
         self.save();
-        let message = match std::fs::remove_file(password_vault_path()) {
+        let message = match forget_unlocking() {
             Ok(()) => String::new(),
             Err(error) => error.to_string(),
         };
@@ -508,7 +530,7 @@ impl App {
             self.set_badge(index, "");
         }
         if let Err(error) = menu::fill(&self.apps_menu, &order) {
-            eprintln!("Cannot update the menu: {error}");
+            log::warn("menu.update.failed", json!({ "error": error.to_string() }));
         }
         self.load_next();
         self.save();
@@ -557,7 +579,10 @@ impl App {
     fn open(&mut self, index: usize) {
         match self.create_view(index) {
             Ok(view) => self.views[index] = Some(view),
-            Err(error) => eprintln!("Cannot open {}: {error}", services::get(index).name),
+            Err(error) => log::error(
+                "webview.open.failed",
+                json!({ "service": services::get(index).id, "error": error.to_string() }),
+            ),
         }
     }
 
@@ -669,8 +694,15 @@ impl App {
         (self.state.width, self.state.height) = (size.width, size.height);
         if self.state != self.saved {
             match self.state.save(&self.state_path) {
-                Ok(()) => self.saved = self.state.clone(),
-                Err(error) => eprintln!("Cannot save state: {error}"),
+                Ok(()) => {
+                    self.saved = self.state.clone();
+                    self.save_failed = false;
+                }
+                Err(error) if !self.save_failed => {
+                    log::error("state.save.failed", json!({ "error": error.to_string() }));
+                    self.save_failed = true;
+                }
+                Err(_) => {}
             }
         }
     }
@@ -680,9 +712,50 @@ fn password_vault_path() -> PathBuf {
     state::data_dir().join("vault.bin")
 }
 
+/// Left after the system has verified the user, so that later a missing Touch ID or Windows
+/// Hello is not taken for a first start, where anyone may choose a new password.
+fn native_marker_path() -> PathBuf {
+    state::data_dir().join("native-unlock")
+}
+
+/// "unavailable" means that the accounts were opened with Touch ID or Windows Hello before,
+/// but the system does not offer it now.
+fn lock_mode(has_password: bool, native: bool, native_before: bool) -> &'static str {
+    match (has_password, native, native_before) {
+        (true, ..) => "password",
+        (_, true, _) => "native",
+        (_, _, true) => "unavailable",
+        _ => "create",
+    }
+}
+
+fn check_native_unlock() -> bool {
+    let result = platform::native_unlock_available();
+    if let Err(reason) = &result
+        && native_marker_path().exists()
+    {
+        log::warn("unlock.native.unavailable", json!({ "reason": reason }));
+    }
+    result.is_ok()
+}
+
+/// Deletes the saved logins and what tells how the app was unlocked.
+fn forget_unlocking() -> Result<(), Box<dyn std::error::Error>> {
+    let native = native_marker_path();
+    if native.exists() {
+        Vault::System.clear()?;
+        std::fs::remove_file(native)?;
+    }
+    let password = password_vault_path();
+    if password.exists() {
+        std::fs::remove_file(password)?;
+    }
+    Ok(())
+}
+
 fn report<T>(result: wry::Result<T>) {
     if let Err(error) = result {
-        eprintln!("WebView error: {error}");
+        log::warn("webview.call.failed", json!({ "error": error.to_string() }));
     }
 }
 
@@ -705,7 +778,24 @@ fn shell_html(state: &State) -> String {
         .replace("/*MOD*/", if cfg!(target_os = "macos") { "⌘" } else { "Ctrl+" })
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() -> ExitCode {
+    log::start();
+    log::info("app.started", json!({ "version": env!("CARGO_PKG_VERSION"), "os": std::env::consts::OS }));
+    let Err(error) = run() else { return ExitCode::SUCCESS };
+    log::error("app.start.failed", json!({ "error": error.to_string() }));
+    let hint = if cfg!(windows) {
+        "Sprawdź, czy jest zainstalowany Microsoft Edge WebView2 Runtime.\n\n"
+    } else {
+        ""
+    };
+    platform::fatal(
+        "Nie udało się uruchomić Social Centre",
+        &format!("{error}\n\n{hint}Szczegóły są w pliku {}", log::path().display()),
+    );
+    ExitCode::FAILURE
+}
+
+fn run() -> Result<(), Box<dyn std::error::Error>> {
     let event_loop = EventLoopBuilder::<Msg>::with_user_event().build();
     let proxy = event_loop.create_proxy();
 
@@ -757,7 +847,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         views: (0..services::count()).map(|_| None).collect(),
         active: state.active_index(),
         vault: None,
-        native_unlock: platform::native_unlock_available(),
+        native_unlock: check_native_unlock(),
+        save_failed: false,
         quit: false,
         host,
         web_context,
@@ -812,6 +903,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_password_is_only_for_a_first_start() {
+        assert_eq!(lock_mode(false, false, false), "create");
+        assert_eq!(lock_mode(false, false, true), "unavailable");
+        for native_before in [false, true] {
+            assert_eq!(lock_mode(false, true, native_before), "native");
+            for native in [false, true] {
+                assert_eq!(lock_mode(true, native, native_before), "password");
+            }
+        }
+    }
 
     #[test]
     fn parses_commands_from_the_bar() {

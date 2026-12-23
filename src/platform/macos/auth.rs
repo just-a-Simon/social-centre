@@ -5,10 +5,11 @@ use objc2_foundation::{NSError, NSString};
 use objc2_local_authentication::{LAContext, LAPolicy};
 use tao::window::Window;
 
-/// False when the Mac account has no password.
-pub fn native_unlock_available() -> bool {
+/// Fails with the reason, for example when the Mac account has no password.
+pub fn native_unlock_available() -> Result<(), String> {
     let policy = LAPolicy::DeviceOwnerAuthentication;
-    unsafe { LAContext::new().canEvaluatePolicy_error(policy) }.is_ok()
+    unsafe { LAContext::new().canEvaluatePolicy_error(policy) }
+        .map_err(|error| error.localizedDescription().to_string())
 }
 
 /// Asks the system to verify the user. `done` may run on any thread.

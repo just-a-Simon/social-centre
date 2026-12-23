@@ -34,6 +34,8 @@ After changing `assets/icon.svg`, run `./scripts/icon.sh` to regenerate the othe
 
 - The master password cannot be recovered. "Nie pamiętam hasła" (I forgot my password) deletes the logins and signs
   you out of every service.
+- If Touch ID or Windows Hello was used before but is missing at start, the app does not offer a new master password.
+  Try again, or start over, which deletes the logins and signs you out of every service.
 - Logins are encrypted, not hashed: a hash cannot be turned back into the password that a sign-in form needs.
 - To import, choose Konta → Importuj loginy z pliku CSV… (Accounts → Import logins from a CSV file). It reads exports
   from Chrome, Edge, Safari, Apple Passwords and Firefox, and keeps only logins for the supported services.
@@ -85,6 +87,12 @@ size. The
 Messenger view also keeps the theme, people's names and the top 20 chats (names and addresses, never messages), so the
 list shows at once. On macOS, data left by sites other than the services is deleted after unlocking.
 
+## Log
+
+Errors go to `social-centre.log` next to the saved state (`~/Library/Application Support/SocialCentre` on macOS,
+`%LOCALAPPDATA%\SocialCentre` on Windows, `~/.local/share/SocialCentre` on Linux), one JSON object per line. It stays on
+this computer and never holds passwords, messages, page titles or full addresses.
+
 ## Shortcuts
 
 Use ⌘ on macOS and Ctrl elsewhere: `1`–`9` services, `A` list of apps, `L` lock, `R` reload, `[` `]` back / forward, `Shift+H` service
@@ -96,7 +104,7 @@ home page, `Shift+L` fill in login, `Shift+K` next account.
 - `src/main.rs`, `src/menu.rs`: window, switching, menu
 - `src/platform/`: everything that depends on the system
 - `src/password.rs`, `src/vault.rs`: master password, login import and storage
-- `src/state.rs`: saved state
+- `src/state.rs`, `src/log.rs`: saved state, error log
 - `src/ui/`: top bar, unread counts, lock screen, form filling, passkeys, Messenger view
 
 Service icons: simple-icons (CC0).

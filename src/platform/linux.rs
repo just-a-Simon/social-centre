@@ -57,8 +57,8 @@ impl Host {
     }
 }
 
-pub fn native_unlock_available() -> bool {
-    false
+pub fn native_unlock_available() -> std::result::Result<(), String> {
+    Err("NotSupported".into())
 }
 
 pub fn verify_user(_window: &Window, done: impl Fn(std::result::Result<(), String>) + Send + 'static) {
@@ -192,6 +192,23 @@ pub fn pick_csv(window: &Window, done: impl Fn(PathBuf) + Send + 'static) {
         }
     });
     dialog.show();
+}
+
+/// For when there is no window to show anything in. Waits for the user.
+pub fn fatal(title: &str, text: &str) {
+    if !gtk::is_initialized_main_thread() {
+        return;
+    }
+    let dialog = gtk::MessageDialog::new(
+        None::<&gtk::Window>,
+        gtk::DialogFlags::MODAL,
+        gtk::MessageType::Error,
+        gtk::ButtonsType::Close,
+        title,
+    );
+    dialog.set_secondary_text(Some(text));
+    dialog.run();
+    dialog.close();
 }
 
 /// Shows a message. `done` receives the index of the chosen button; the first is the default.

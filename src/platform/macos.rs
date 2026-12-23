@@ -9,7 +9,7 @@ pub use super::child::Host;
 use super::SecretResult;
 use crate::{Msg, services::Service};
 pub use auth::{native_unlock_available, verify_user};
-pub use dialog::{ask, pick_csv};
+pub use dialog::{ask, fatal, pick_csv};
 use muda::Menu;
 pub use popup::{close_all as close_popups, purge as purge_popups};
 pub use views::{forget_strangers, select_all, show_instead, slide};

@@ -3,7 +3,7 @@ use block2::RcBlock;
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSModalResponse, NSModalResponseOK, NSOpenPanel, NSWindow};
 use objc2_foundation::{NSArray, NSString};
-use std::path::PathBuf;
+use std::{path::PathBuf, process::Command};
 use tao::{platform::macos::WindowExtMacOS, window::Window};
 
 pub fn pick_csv(_window: &Window, done: impl Fn(PathBuf) + Send + 'static) {
@@ -44,6 +44,14 @@ pub fn ask(
     // SAFETY: tao returns its own live NSWindow.
     let window = unsafe { &*window.ns_window().cast::<NSWindow>() };
     alert.beginSheetModalForWindow_completionHandler(window, Some(&handler));
+}
+
+/// For when there is no window to show anything in. Waits for the user. Another process shows
+/// it, because ours would run the event loop of tao, which panics once `main` has let go of it.
+pub fn fatal(title: &str, text: &str) {
+    // The texts are arguments, not parts of the script.
+    let script = "on run {title, details}\ndisplay alert title message details as critical\nend run";
+    let _ = Command::new("/usr/bin/osascript").args(["-e", script, title, text]).status();
 }
 
 fn main_thread() -> MainThreadMarker {

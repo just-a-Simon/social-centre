@@ -33,7 +33,7 @@ use windows::{
             Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT},
             WindowsAndMessaging::{
                 EnumWindows, GetWindowThreadProcessId, IDYES, IsWindowVisible, MB_DEFBUTTON2,
-                MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, MB_YESNO, MessageBoxW, PostMessageW,
+                MB_ICONERROR, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, MB_YESNO, MessageBoxW, PostMessageW,
                 WM_CLOSE,
             },
         },
@@ -46,14 +46,23 @@ use wry::{
     WebViewExtWindows,
 };
 
-/// Runs on its own thread, because waiting would block the window's message loop.
-pub fn native_unlock_available() -> bool {
+/// Fails with the reason. Runs on its own thread, because waiting would block the window's
+/// message loop.
+pub fn native_unlock_available() -> Result<(), String> {
     thread::spawn(|| {
-        let availability = UserConsentVerifier::CheckAvailabilityAsync()?.join()?;
-        windows::core::Result::Ok(availability == UserConsentVerifierAvailability::Available)
+        let check = || UserConsentVerifier::CheckAvailabilityAsync()?.join();
+        Err(match check() {
+            Ok(UserConsentVerifierAvailability::Available) => return Ok(()),
+            Ok(UserConsentVerifierAvailability::DeviceNotPresent) => "DeviceNotPresent".into(),
+            Ok(UserConsentVerifierAvailability::NotConfiguredForUser) => "NotConfiguredForUser".into(),
+            Ok(UserConsentVerifierAvailability::DisabledByPolicy) => "DisabledByPolicy".into(),
+            Ok(UserConsentVerifierAvailability::DeviceBusy) => "DeviceBusy".into(),
+            Ok(other) => format!("{other:?}"),
+            Err(error) => error.message(),
+        })
     })
     .join()
-    .is_ok_and(|result| result.unwrap_or(false))
+    .unwrap_or_else(|_| Err("Panicked".into()))
 }
 
 /// Windows Hello: face, fingerprint or PIN.
@@ -179,7 +188,7 @@ pub fn view_created(view: &WebView, _index: Option<usize>, proxy: &EventLoopProx
     let mut token = 0;
     // SAFETY: called on the thread that owns the controller.
     if let Err(error) = unsafe { view.controller().add_AcceleratorKeyPressed(&handler, &mut token) } {
-        eprintln!("Keyboard shortcuts are unavailable: {error}");
+        crate::log::warn("shortcuts.unavailable", serde_json::json!({ "error": error.message() }));
     }
 }
 
@@ -253,6 +262,13 @@ pub fn pick_csv(window: &Window, done: impl Fn(PathBuf) + Send + 'static) {
             done(PathBuf::from(std::ffi::OsString::from_wide(&path[..end])));
         }
     });
+}
+
+/// For when there is no window to show anything in. Waits for the user.
+pub fn fatal(title: &str, text: &str) {
+    let (title, text) = (HSTRING::from(title), HSTRING::from(text));
+    // SAFETY: the strings outlive the call.
+    unsafe { MessageBoxW(None, &text, &title, MB_OK | MB_ICONERROR) };
 }
 
 /// Shows a message. `done` receives the index of the chosen button; the first is the default.
