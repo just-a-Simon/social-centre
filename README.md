@@ -14,9 +14,16 @@ Jedno okno na Messengera, Facebooka, Instagrama, X i TikToka (macOS 14+, Rust, s
 - **Konto główne**: Touch ID lub hasło do Maca. W każdym serwisie logujesz się raz, a sesję przechowuje WebKit.
 - **Ograniczenie blokady**: chroni okno aplikacji. Nie szyfruje sesji na dysku; to robi FileVault.
 
+## Import loginów
+
+Konta → Importuj loginy z pliku CSV… (eksport z Chrome, Edge, Safari, Haseł lub Firefoksa). Aplikacja zachowuje
+tylko loginy do obsługiwanych serwisów, zaszyfrowane w Pęku kluczy macOS. To szyfrowanie, nie hash: z hasha nie da
+się odtworzyć hasła do formularza. Ikona klucza lub ⇧⌘L uzupełnia pola, a „Zaloguj” klikasz sam(a).
+Po przebudowaniu aplikacji macOS może raz zapytać o dostęp do Pęku kluczy.
+
 ## Skróty
 
-⌘1–⌘5 aplikacje, ⌘L blokada, ⌘R odśwież, ⌘[ / ⌘] wstecz / dalej, ⇧⌘H strona główna serwisu.
+⌘1–⌘5 aplikacje, ⌘L blokada, ⇧⌘L uzupełnij login, ⌥⌘L następne konto, ⌘R odśwież, ⌘[ / ⌘] wstecz / dalej, ⇧⌘H strona główna serwisu.
 
 ## Kod
 
@@ -24,6 +31,8 @@ Jedno okno na Messengera, Facebooka, Instagrama, X i TikToka (macOS 14+, Rust, s
 - `src/main.rs`: okno, menu, przełączanie
 - `src/popup.rs`: okna logowania i rozmów
 - `src/auth.rs`: Touch ID
+- `src/vault.rs`, `src/ui/fill.js`: import, Pęk kluczy, uzupełnianie
+- `src/dialog.rs`: okna dialogowe
 - `src/state.rs`: zapis stanu
 - `src/ui/shell.html`: pasek boczny i ekran blokady
 

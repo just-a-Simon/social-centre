@@ -82,13 +82,17 @@ fn in_domain(host: &str, domain: &str) -> bool {
 }
 
 impl Service {
+    pub fn owns_host(&self, host: &str) -> bool {
+        self.domains.iter().any(|d| in_domain(host, d))
+    }
+
     /// Whether `url` is a place inside the service the user would want to come back to.
     pub fn is_restorable(&self, url: &str) -> bool {
         let Ok(url) = Url::parse(url) else { return false };
         let Some(host) = url.host_str() else { return false };
         let path = url.path();
         url.scheme() == "https"
-            && self.domains.iter().any(|d| in_domain(host, d))
+            && self.owns_host(host)
             && !LINK_SHIMS.contains(&host)
             && !TRANSIENT_PATHS.iter().any(|p| path.starts_with(p))
             // Facebook and Messenger share a domain; don't let one restore into the other.
@@ -118,7 +122,7 @@ pub fn classify_new_window(url: &str) -> NewWindow {
     let internal = url.scheme() == "https"
         && !LINK_SHIMS.contains(&host)
         && (AUTH_HOSTS.contains(&host)
-            || SERVICES.iter().flat_map(|s| s.domains).any(|d| in_domain(host, d)));
+            || SERVICES.iter().any(|s| s.owns_host(host)));
     if internal { NewWindow::Popup } else { NewWindow::Browser }
 }
 

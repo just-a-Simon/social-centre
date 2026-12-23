@@ -8,14 +8,17 @@
          overflow: hidden; user-select: none; -webkit-user-select: none; cursor: default }
   button { font: inherit; color: inherit; border: 0; background: none }
   button:focus-visible { outline: 2px solid #8ab4ff; outline-offset: 2px }
-  nav { display: none; flex-direction: column; align-items: center; gap: 10px;
-        width: 72px; height: 100%; padding: 14px 0 }
-  .unlocked nav { display: flex }
+  nav { display: none; grid-template-rows: 1fr auto 1fr; justify-items: center;
+        width: 72px; height: 100%; padding: 16px 0 }
+  .unlocked nav { display: grid }
+  #apps, #tools { display: flex; flex-direction: column; gap: 14px }
+  #apps { grid-row: 2 }
+  #tools { grid-row: 3; align-self: end; gap: 6px; padding-top: 14px }
   .unlocked main { display: none }
-  nav button { position: relative; width: 48px; height: 48px; border-radius: 14px;
+  nav button { position: relative; width: 48px; height: 48px; padding: 13px; border-radius: 14px;
                display: grid; place-items: center; background: #23262e; transition: background .12s }
   nav button:hover { background: #30343e }
-  nav svg { width: 24px; height: 24px; fill: currentColor }
+  nav svg { width: 22px; height: 22px; display: block; fill: currentColor }
   nav button.active { background: var(--c); color: #fff }
   nav button.active::before { content: ""; position: absolute; left: -12px; top: 12px;
                width: 4px; height: 24px; border-radius: 0 4px 4px 0; background: #fff }
@@ -23,8 +26,9 @@
            border-radius: 10px; background: #e5383b; color: #fff; border: 2px solid #15171c;
            font-size: 11px; font-weight: 600; line-height: 16px; text-align: center }
   .badge:empty { display: none }
-  #lock { margin-top: auto; background: none; color: #a3a9b6 }
-  #lock svg, main svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round }
+  #tools button { height: 40px; padding: 9px 13px; background: none; color: #a3a9b6 }
+  #tools button:hover { background: #23262e; color: #eceef2 }
+  #tools svg, main svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round }
   main { height: 100%; display: flex; flex-direction: column; align-items: center;
          justify-content: center; gap: 14px; text-align: center; padding: 24px }
   main svg { width: 44px; height: 44px; color: #a3a9b6 }
@@ -36,7 +40,13 @@
   #error { color: #ff8a8a; min-height: 21px }
 </style>
 <body>
-<nav aria-label="Aplikacje"></nav>
+<nav aria-label="Aplikacje">
+  <div id="apps"></div>
+  <div id="tools">
+    <button id="fill" title="Uzupełnij login  ⇧⌘L" aria-label="Uzupełnij login"><svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3"/></svg></button>
+    <button id="lock" title="Zablokuj  ⌘L" aria-label="Zablokuj"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
+  </div>
+</nav>
 <main>
   <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
   <h1>Social Centre</h1>
@@ -46,7 +56,7 @@
 </main>
 <script>
   const send = m => window.ipc.postMessage(m)
-  const nav = document.querySelector('nav')
+  const apps = document.getElementById('apps')
   const services = /*SERVICES*/[]
   services.forEach((s, i) => {
     const b = document.createElement('button')
@@ -55,15 +65,9 @@
     b.style.setProperty('--c', s.color)
     b.innerHTML = s.icon + '<span class="badge"></span>'
     b.onclick = () => send('select:' + i)
-    nav.append(b)
+    apps.append(b)
   })
-  const lock = document.createElement('button')
-  lock.id = 'lock'
-  lock.title = 'Zablokuj  ⌘L'
-  lock.setAttribute('aria-label', 'Zablokuj')
-  lock.innerHTML = document.querySelector('main svg').outerHTML
-  lock.onclick = () => send('lock')
-  nav.append(lock)
+  for (const id of ['fill', 'lock']) document.getElementById(id).onclick = () => send(id)
   const error = document.getElementById('error')
   document.getElementById('unlock').onclick = () => { error.textContent = ''; send('unlock') }
   // Called from Rust.
@@ -71,8 +75,8 @@
     document.body.classList.toggle('unlocked', !locked)
     error.textContent = message
   }
-  const setActive = i => services.forEach((_, n) => nav.children[n].classList.toggle('active', n === i))
-  const setBadge = (i, text) => nav.children[i].querySelector('.badge').textContent = text
+  const setActive = i => services.forEach((_, n) => apps.children[n].classList.toggle('active', n === i))
+  const setBadge = (i, text) => apps.children[i].querySelector('.badge').textContent = text
   addEventListener('contextmenu', e => e.preventDefault())
   send('ready')
 </script>

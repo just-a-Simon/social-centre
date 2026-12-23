@@ -2,9 +2,11 @@
 compile_error!("Social Centre currently supports macOS only");
 
 mod auth;
+mod dialog;
 mod popup;
 mod services;
 mod state;
+mod vault;
 
 use muda::{
     Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu,
@@ -27,7 +29,7 @@ use tao::{
 };
 use wry::{
     BackgroundThrottlingPolicy, NewWindowResponse, PermissionResponse, Rect, WebView,
-    WebViewBuilder, WebViewBuilderExtDarwin,
+    WebViewBuilder, WebViewBuilderExtDarwin, WebViewExtMacOS,
 };
 
 const SIDEBAR_WIDTH: f64 = 72.0;
@@ -49,6 +51,14 @@ enum Msg {
     Title(usize, String),
     Crashed(usize),
     PopupClosed,
+    FillLogin,
+    FillNextLogin,
+    LoginFilled(bool),
+    PickImport,
+    Import(PathBuf),
+    DeleteImportFile(PathBuf),
+    AskForgetLogins,
+    ForgetLogins,
 }
 
 impl Msg {
@@ -62,6 +72,10 @@ impl Msg {
             "back" => Msg::Back,
             "forward" => Msg::Forward,
             "home" => Msg::Home,
+            "fill" => Msg::FillLogin,
+            "switch-login" => Msg::FillNextLogin,
+            "import" => Msg::PickImport,
+            "forget" => Msg::AskForgetLogins,
             _ => {
                 let index = command.strip_prefix("select:")?.parse().ok()?;
                 (index < SERVICES.len()).then_some(Msg::Select(index))?
@@ -79,6 +93,8 @@ struct App {
     active: usize,
     locked: bool,
     unlocking: bool,
+    /// Which saved login to use next, for services with several accounts.
+    next_login: usize,
     state: State,
     saved: State,
     state_path: PathBuf,
@@ -117,6 +133,11 @@ impl App {
                 }
             }
             Msg::PopupClosed => popup::purge(),
+            Msg::DeleteImportFile(path) => {
+                if let Err(error) = std::fs::remove_file(&path) {
+                    self.notify("Nie udało się usunąć pliku", &error.to_string());
+                }
+            }
             // Everything below acts on unlocked content only.
             _ if self.locked => {}
             Msg::Select(index) => self.select(index),
@@ -128,7 +149,103 @@ impl App {
                 let home = SERVICES[self.active].home;
                 self.with_active(|v| v.load_url(home));
             }
+            Msg::FillLogin => self.fill_login(),
+            Msg::FillNextLogin => {
+                self.next_login += 1;
+                self.fill_login();
+            }
+            Msg::LoginFilled(true) => {}
+            Msg::LoginFilled(false) => self.notify(
+                "Nie widzę pól logowania",
+                "Otwórz stronę logowania serwisu i spróbuj ponownie. \
+                 Gdy hasło jest na drugim ekranie, użyj uzupełniania także tam.",
+            ),
+            Msg::PickImport => {
+                let proxy = self.proxy.clone();
+                dialog::pick_csv(move |path| {
+                    let _ = proxy.send_event(Msg::Import(path));
+                });
+            }
+            Msg::Import(path) => self.import_logins(path),
+            Msg::AskForgetLogins => {
+                let proxy = self.proxy.clone();
+                dialog::show(
+                    &self.shell.ns_window(),
+                    "Usunąć zaimportowane loginy?",
+                    "Znikną z Pęku kluczy. Pozostaniesz zalogowany(-a) w serwisach.",
+                    &["Anuluj", "Usuń"],
+                    move |button| {
+                        if button == 1 {
+                            let _ = proxy.send_event(Msg::ForgetLogins);
+                        }
+                    },
+                );
+            }
+            Msg::ForgetLogins => {
+                if let Err(error) = vault::clear() {
+                    self.notify("Nie udało się usunąć loginów", &error.to_string());
+                }
+            }
         }
+    }
+
+    fn notify(&self, title: &str, text: &str) {
+        dialog::show(&self.shell.ns_window(), title, text, &["OK"], |_| {});
+    }
+
+    fn import_logins(&self, path: PathBuf) {
+        match vault::import(&path) {
+            Ok(0) => self.notify(
+                "Brak pasujących loginów",
+                "W pliku nie ma haseł do żadnego z obsługiwanych serwisów.",
+            ),
+            Ok(count) => {
+                let proxy = self.proxy.clone();
+                dialog::show(
+                    &self.shell.ns_window(),
+                    &format!("Zaimportowane loginy: {count}"),
+                    "Są zaszyfrowane w Pęku kluczy. Wybrany plik CSV nadal zawiera wszystkie \
+                     hasła jawnym tekstem. Usunąć go trwale?",
+                    &["Zachowaj plik", "Usuń plik"],
+                    move |button| {
+                        if button == 1 {
+                            let _ = proxy.send_event(Msg::DeleteImportFile(path.clone()));
+                        }
+                    },
+                );
+            }
+            Err(error) => self.notify("Import nie powiódł się", &error.to_string()),
+        }
+    }
+
+    /// Fills the sign-in form only when asked to, and only on the service's own pages.
+    fn fill_login(&mut self) {
+        let service = &SERVICES[self.active];
+        let Some(view) = &self.views[self.active] else { return };
+        let logins = match vault::load() {
+            Ok(logins) => logins,
+            Err(error) => return self.notify("Nie można odczytać loginów", &error.to_string()),
+        };
+        if logins.is_empty() {
+            return self.handle(Msg::PickImport);
+        }
+        let matching = vault::for_service(&logins, service);
+        if matching.is_empty() {
+            return self.notify("Brak loginu", &format!("Nie zaimportowano loginu do {}.", service.name));
+        }
+        let host = view
+            .url()
+            .ok()
+            .and_then(|url| url::Url::parse(&url).ok())
+            .and_then(|url| url.host_str().map(str::to_owned))
+            .filter(|host| service.owns_host(host));
+        let Some(host) = host else { return self.handle(Msg::LoginFilled(false)) };
+        let login = matching[self.next_login % matching.len()];
+        let proxy = self.proxy.clone();
+        report(view.evaluate_script_with_callback(&vault::fill_script(login, &host), move |count| {
+            let _ = proxy.send_event(Msg::LoginFilled(matches!(count.as_str(), "1" | "2")));
+        }));
+        report(view.focus());
     }
 
     fn unlock(&mut self) {
@@ -157,6 +274,7 @@ impl App {
     fn select(&mut self, index: usize) {
         if index != self.active {
             self.hide(self.active);
+            self.next_login = 0;
         }
         self.active = index;
         self.state.active = SERVICES[index].id.into();
@@ -364,6 +482,17 @@ fn build_menu() -> muda::Result<Menu> {
             &item("home", "Strona główna", cmd | Modifiers::SHIFT, Code::KeyH),
         ],
     )?;
+    let accounts = Submenu::with_items(
+        "Konta",
+        true,
+        &[
+            &item("fill", "Uzupełnij login", cmd | Modifiers::SHIFT, Code::KeyL),
+            &item("switch-login", "Uzupełnij następnym kontem", cmd | Modifiers::ALT, Code::KeyL),
+            &PredefinedMenuItem::separator(),
+            &MenuItem::with_id("import", "Importuj loginy z pliku CSV…", true, None),
+            &MenuItem::with_id("forget", "Usuń zaimportowane loginy…", true, None),
+        ],
+    )?;
     let apps = Submenu::new("Aplikacje", true);
     let digits = [
         Code::Digit1, Code::Digit2, Code::Digit3, Code::Digit4, Code::Digit5, Code::Digit6,
@@ -377,7 +506,7 @@ fn build_menu() -> muda::Result<Menu> {
         true,
         &[&PredefinedMenuItem::minimize(None), &PredefinedMenuItem::fullscreen(None)],
     )?;
-    Menu::with_items(&[&app, &edit, &go, &apps, &window])
+    Menu::with_items(&[&app, &edit, &go, &apps, &accounts, &window])
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -419,6 +548,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         active: state.active_index(),
         locked: true,
         unlocking: false,
+        next_login: 0,
         saved: state.clone(),
         state,
         state_path,

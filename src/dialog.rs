@@ -1,0 +1,48 @@
+//! Native, non-blocking dialogs.
+use block2::RcBlock;
+use objc2::MainThreadMarker;
+use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSModalResponse, NSModalResponseOK, NSOpenPanel, NSWindow};
+use objc2_foundation::{NSArray, NSString};
+use std::path::PathBuf;
+
+pub fn pick_csv(done: impl Fn(PathBuf) + 'static) {
+    let panel = NSOpenPanel::openPanel(main_thread());
+    panel.setMessage(Some(&NSString::from_str(
+        "Wybierz plik CSV z hasłami wyeksportowany z przeglądarki lub aplikacji Hasła",
+    )));
+    // The replacement needs another framework binding just to say "csv".
+    #[allow(deprecated)]
+    panel.setAllowedFileTypes(Some(&NSArray::from_retained_slice(&[NSString::from_str("csv")])));
+    let keep = panel.clone();
+    panel.beginWithCompletionHandler(&RcBlock::new(move |response: NSModalResponse| {
+        if response == NSModalResponseOK
+            && let Some(path) = keep.URLs().firstObject().and_then(|url| url.path())
+        {
+            done(PathBuf::from(path.to_string()));
+        }
+    }));
+}
+
+/// Shows a sheet. `done` receives the index of the chosen button; the first is the default.
+pub fn show(
+    window: &NSWindow,
+    title: &str,
+    text: &str,
+    buttons: &[&str],
+    done: impl Fn(usize) + 'static,
+) {
+    let alert = NSAlert::new(main_thread());
+    alert.setMessageText(&NSString::from_str(title));
+    alert.setInformativeText(&NSString::from_str(text));
+    for button in buttons {
+        alert.addButtonWithTitle(&NSString::from_str(button));
+    }
+    let handler = RcBlock::new(move |response: NSModalResponse| {
+        done(usize::try_from(response - NSAlertFirstButtonReturn).unwrap_or(0));
+    });
+    alert.beginSheetModalForWindow_completionHandler(window, Some(&handler));
+}
+
+fn main_thread() -> MainThreadMarker {
+    MainThreadMarker::new().expect("dialogs are shown on the main thread")
+}
