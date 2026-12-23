@@ -125,6 +125,7 @@ see you as they would in a browser.
 **What the app itself keeps**
 
 - The bar, the theme, the window size and the last address in each service.
+- The domains of sites you have added yourself, also after you remove them from the bar, so that you stay signed in.
 - For Messenger: people's names and the addresses of the top 20 chats, so that the list shows at once. Never messages.
 - An error log without passwords, messages or addresses. It never leaves your computer.
 
@@ -143,7 +144,6 @@ These are in `~/Library/Application Support/SocialCentre` on macOS, `%LOCALAPPDA
 - **Unread counts depend on the services.** Messenger counts chats, not messages, and Facebook only its notifications.
   Other services show a number only if they put it in the page title.
 - **The Messenger view and some counts can break** when Facebook changes its page. The original page still works.
-- **Sites you added yourself:** on macOS, removing one from the bar can sign you out of it after a restart.
 - **A site that always redirects to another domain** goes back to its home page three times and then stays where it led.
 - **On Windows,** a separate window opened by a page is not checked again when it moves on to another address.
 - **Unsent text** survives switching and locking, but not a restart.

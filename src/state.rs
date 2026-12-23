@@ -20,6 +20,9 @@ pub struct State {
     pub order: Vec<String>,
     /// Addresses of the sites on the bar that the user has added.
     pub custom: Vec<String>,
+    /// Domains of all sites the user has ever added. Their data is kept, so that taking
+    /// one off the bar does not sign the user out.
+    pub known_sites: Vec<String>,
     pub theme: String,
     pub urls: BTreeMap<String, String>,
     pub width: f64,
@@ -32,6 +35,7 @@ impl Default for State {
             active: services::get(0).id.into(),
             order: Vec::new(),
             custom: Vec::new(),
+            known_sites: Vec::new(),
             theme: THEMES[0].into(),
             urls: BTreeMap::new(),
             width: 1440.0,
@@ -72,13 +76,14 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
 impl State {
     /// A missing or damaged file just means starting fresh.
     pub fn load(path: &Path) -> Self {
-        let state: Self = fs::read(path)
+        let mut state: Self = fs::read(path)
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default();
         for address in &state.custom {
             services::add_custom(address);
         }
+        state.learn_sites();
         state
     }
 
@@ -108,6 +113,24 @@ impl State {
         self.order = on_bar().map(|s| s.id.into()).collect();
         self.custom = on_bar().filter(|s| s.is_custom()).map(|s| s.home.into()).collect();
         self.urls.retain(|id, _| on_bar().any(|s| s.id == id));
+        self.learn_sites();
+    }
+
+    /// Adds the sites on the bar to the known ones.
+    fn learn_sites(&mut self) {
+        for index in self.order() {
+            let site = services::get(index);
+            if site.is_custom() && !self.known_sites.iter().any(|known| known == site.name) {
+                self.known_sites.push(site.name.into());
+            }
+        }
+    }
+
+    /// For a reset: forgets where the user has been. What is on the bar stays.
+    pub fn forget_places(&mut self) {
+        self.urls.clear();
+        self.known_sites.clear();
+        self.learn_sites();
     }
 
     pub fn url_for(&self, index: usize) -> &str {
@@ -174,6 +197,28 @@ mod tests {
         fs::remove_file(&path).unwrap();
         assert_eq!(services::get(state.order()[0]).home, "https://restart.example/a");
         assert_eq!(state.order().len(), 2);
+    }
+
+    #[test]
+    fn a_site_taken_off_the_bar_is_still_known() {
+        let path = std::env::temp_dir().join(format!("social-centre-known-{}.json", std::process::id()));
+        // As saved by versions that did not have `known_sites` yet.
+        let json = r#"{"order":["web:known.example","x"],"custom":["https://forum.known.example/a"]}"#;
+        fs::write(&path, json).unwrap();
+        let mut state = State::load(&path);
+        assert_eq!(state.known_sites, ["known.example"]);
+        state.set_order(&[3]);
+        assert!(state.custom.is_empty());
+        state.save(&path).unwrap();
+        let mut state = State::load(&path);
+        fs::remove_file(&path).unwrap();
+        assert!(services::is_known_domain("forum.known.example", &state.known_sites));
+        assert!(!services::is_known_domain("netflix.com", &state.known_sites));
+        state.forget_places();
+        assert!(state.known_sites.is_empty());
+        state.set_order(&[services::find("web:known.example").unwrap()]);
+        state.forget_places();
+        assert_eq!(state.known_sites, ["known.example"]);
     }
 
     #[test]

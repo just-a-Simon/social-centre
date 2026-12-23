@@ -230,7 +230,7 @@ impl App {
                         }
                         self.vault = Some(vault);
                         self.sync_shell("");
-                        platform::forget_strangers(&self.shell);
+                        platform::forget_strangers(&self.shell, self.state.known_sites.clone());
                         self.select(self.active);
                     }
                     Err(message) => {
@@ -501,7 +501,7 @@ impl App {
         }
         self.clearing = true;
         self.views.iter_mut().for_each(|view| *view = None);
-        self.state.urls.clear();
+        self.state.forget_places();
         (0..self.views.len()).for_each(|index| self.set_badge(index, ""));
         self.save();
         self.sync_shell("");

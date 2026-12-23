@@ -380,15 +380,18 @@ impl Service {
     }
 }
 
-/// Domains whose data is worth keeping: the services, signing in, and their files and pictures.
+/// Domains whose data is worth keeping: the services, `sites` that the user has added,
+/// signing in, and the files and pictures of all of them.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub fn is_known_domain(domain: &str) -> bool {
+pub fn is_known_domain(domain: &str, sites: &[String]) -> bool {
     const HELPERS: &[&str] = &[
         "google.com", "youtube.com", "apple.com", "icloud.com", "fbcdn.net", "fbsbx.com",
         "cdninstagram.com", "twimg.com", "tiktokcdn.com", "tiktokcdn-eu.com", "tiktokcdn-us.com",
         "tiktokv.com", "tiktokv.eu", "tiktokv.us", "ttwstatic.com",
     ];
-    (0..count()).any(|index| get(index).owns_host(domain)) || HELPERS.iter().any(|d| in_domain(domain, d))
+    SERVICES.iter().any(|s| s.owns_host(domain))
+        || HELPERS.iter().any(|d| in_domain(domain, d))
+        || sites.iter().any(|d| in_domain(domain, d))
 }
 
 #[derive(Debug, PartialEq)]
@@ -528,11 +531,15 @@ mod tests {
     #[test]
     fn keeps_only_data_of_known_domains() {
         for domain in ["facebook.com", "x.com", "www.tiktok.com", "google.com", "fbcdn.net"] {
-            assert!(is_known_domain(domain), "{domain}");
+            assert!(is_known_domain(domain, &[]), "{domain}");
         }
         for domain in ["coursera.org", "netflix.com", "notgoogle.com"] {
-            assert!(!is_known_domain(domain), "{domain}");
+            assert!(!is_known_domain(domain, &[]), "{domain}");
         }
+        let sites = ["example.org".to_string()];
+        assert!(is_known_domain("forum.example.org", &sites));
+        assert!(!is_known_domain("notexample.org", &sites));
+        assert!(!is_known_domain("netflix.com", &sites));
     }
 
     #[test]

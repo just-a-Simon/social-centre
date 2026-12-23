@@ -91,7 +91,7 @@ pub fn show_instead(old: Option<&WebView>, new: &WebView, covered: impl Fn() + '
     covered();
 }
 
-pub fn forget_strangers(_shell: &WebView) {}
+pub fn forget_strangers(_shell: &WebView, _sites: Vec<String>) {}
 
 /// Deletes the data of all sites.
 pub fn clear_data(shell: &WebView, done: impl Fn(std::result::Result<(), String>) + Send + 'static) {
