@@ -6,7 +6,7 @@
 //
 // Selectors rely on roles and data attributes, not on class names (which change with every
 // release) or on labels (which are translated). When Facebook changes, fix `readChats`,
-// `readHeader`, `readMessages` and `send`.
+// `readHeader`, `readMessages`, `STATES` and `send`.
 (() => {
   if (window.top !== window || window.opener || location.hostname !== 'www.facebook.com') return
 
@@ -148,6 +148,33 @@
   }
 
   const NOT_CONTENT = 'h4, h5, [role=toolbar], [role=button]'
+
+  // What the page says about our message, in Polish and English. Only here do labels matter;
+  // one that is not known shows nothing. Failures go first: "Nie wysłano" is not "Wysłano".
+  const STATES = [
+    ['failed', /^(nie (udało się )?(wysła|dostarcz)|błąd|(message )?(not (sent|delivered)|failed)|(couldn.?t|could not|can.?t|unable to) (send|deliver))/i],
+    ['sending', /^(wysyłanie|sending)/i],
+    ['read', /^(wyświetlon|odczytan|seen|read)/i],
+    ['delivered', /^(dostarczon|delivered)/i],
+    ['sent', /^(wysłano|sent)(?=$|[\s·.,:]*($|\d|przed|teraz|o |just|at |now|a ))/i],
+  ]
+  /** How far our message got, or '' when the page does not say. `bubble` is its line. */
+  const readState = (e, bubble) => {
+    const below = n => Boolean(bubble.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING) && !bubble.contains(n)
+    const words = [
+      ...all('[aria-label], [title], svg title', e).filter(n => !n.closest('h4, h5, [role=toolbar], a'))
+        .map(n => n.getAttribute('aria-label') || n.getAttribute('title') || (n.tagName === 'title' ? n.textContent : '')),
+      // The line above holds a hidden "Wysłano" ("You sent") for every message of ours.
+      ...all('*', e).filter(n => !n.children.length && below(n) && !n.closest('h4, h5, [role=toolbar]')).map(plain),
+    ].map(t => t.trim()).filter(t => t && t.length < 80)
+    const state = STATES.find(([, test]) => words.some(t => test.test(t)))?.[0]
+    // A tiny photo of everyone who has read up to here.
+    const reader = all('img, image', e).some(i => {
+      const { width } = i.getBoundingClientRect()
+      return below(i) && width >= 10 && width < 20 && !isEmoji(i)
+    })
+    return state === 'failed' ? state : reader ? 'read' : state ?? ''
+  }
   const readMessage = e => {
     // "At 12:34, Anna Nowak: see you tomorrow"
     const label = e.getAttribute('aria-label') ?? ''
@@ -171,8 +198,10 @@
     // Ours are aligned to the right.
     const box = (bodies[0]?.parentElement ?? media[0] ?? all('[role=button]', e)[0])?.getBoundingClientRect()
     const mine = /^(Ty|You)$/.test(author) || (!author && Boolean(box) && own.right - box.right < box.left - own.left)
+    const bubble = line ?? bodies[0]
     return {
       element: e, mine, time, author, summary,
+      state: mine && bubble ? readState(e, bubble) : '',
       name: avatar?.alt.trim() ?? '',
       text: bodies.map(rich),
       media: media.map(m => m.tagName === 'VIDEO'
@@ -332,6 +361,8 @@
     .mine .bubble { background: #8b3fe0; color: #fff }
     .bubble.other { font-style: italic; cursor: default }
     .media { border-radius: 16px; max-width: min(340px, 100%); max-height: 380px; display: block; background: var(--hover) }
+    .state { align-self: flex-end; color: var(--dim); font-size: 11px; padding: 1px 6px 0 }
+    .state.failed { color: var(--bad); font-weight: 600 }
     .empty { margin: auto; color: var(--dim); text-align: center; padding: 24px }
     form { display: flex; align-items: flex-end; gap: 8px; padding: 12px 16px 16px }
     textarea { flex: 1; resize: none; border: 0; border-radius: 20px; padding: 10px 16px; background: var(--field); color: inherit;
@@ -484,7 +515,12 @@
     const layer = el('div', { className: 'full', onclick: () => layer.remove() }, el('img', { src, alt: '' }))
     root.append(layer)
   }
+  const STATE_NAMES = { sending: 'Wysyłanie…', sent: 'Wysłano', delivered: 'Dostarczono', read: 'Odczytano' }
   const drawMessage = m => {
+    if (m.state === 'failed')
+      return el('button', { type: 'button', className: 'state failed', textContent: 'Nie dostarczono – pokaż oryginał',
+        title: 'Wiadomość można wysłać ponownie w oryginalnym widoku', onclick: () => setCustom(false) })
+    if (m.state) return el('div', { className: 'state', textContent: STATE_NAMES[m.state] })
     if (m.note) return el('div', { className: 'note', textContent: m.note })
     const body = el('div', { className: 'body' })
     if (m.first && m.group && !m.mine) body.append(el('div', { className: 'author', textContent: m.shownAs }))
@@ -520,7 +556,9 @@
     const box = messagesBox
     const fromEnd = box.scrollHeight - box.scrollTop
     const atEnd = moved || fromEnd - box.clientHeight < 60
-    if (messages.length) update(box, messages, ({ element, ...m }) => current + JSON.stringify(m), drawMessage)
+    // A line of its own, so that a new state does not draw the message (and its video) again.
+    const lines = messages.flatMap(({ state, ...m }) => state ? [m, { state }] : [m])
+    if (messages.length) update(box, lines, ({ element, ...m }) => current + JSON.stringify(m), drawMessage)
     else update(box, [current ? 'Wczytuję rozmowę…' : 'Wybierz rozmowę z listy.'], t => t, t => el('div', { className: 'empty', textContent: t }))
     // Older messages appear above; keep looking at the same ones.
     box.scrollTop = atEnd ? box.scrollHeight : box.scrollHeight - fromEnd
