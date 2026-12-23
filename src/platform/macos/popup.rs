@@ -30,7 +30,10 @@ define_class!(
 
     unsafe impl NSWindowDelegate for PopupDelegate {
         #[unsafe(method(windowWillClose:))]
-        fn will_close(&self, _notification: &NSNotification) {
+        fn will_close(&self, notification: &NSNotification) {
+            if let Some(window) = notification.object().and_then(|o| o.downcast::<NSWindow>().ok()) {
+                super::passkey::cancel_for(&window);
+            }
             self.ivars().closed.set(true);
             (self.ivars().on_close)();
         }
@@ -119,6 +122,7 @@ pub fn purge() {
 }
 
 pub fn close_all(_window: &Window, _shell: &WebView) {
+    super::passkey::cancel();
     let windows: Vec<_> = POPUPS.with_borrow(|p| p.iter().map(|p| p.window.clone()).collect());
     for window in windows {
         window.close();

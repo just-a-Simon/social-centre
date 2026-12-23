@@ -1,6 +1,7 @@
 //! macOS: WebKit, Touch ID and the Keychain.
 mod auth;
 mod dialog;
+mod passkey;
 mod popup;
 
 pub use super::child::Host;
@@ -14,7 +15,7 @@ use std::{process::Command, sync::OnceLock};
 use tao::{event_loop::EventLoopProxy, window::Window};
 use wry::{
     BackgroundThrottlingPolicy, NewWindowFeatures, NewWindowResponse, WebView, WebViewBuilder,
-    WebViewBuilderExtDarwin,
+    WebViewBuilderExtDarwin, WebViewExtMacOS,
 };
 
 const KEYCHAIN_SERVICE: &str = "local.socialcentre.app";
@@ -61,7 +62,12 @@ pub fn configure<'a>(
         })
 }
 
-pub fn view_created(_view: &WebView, _index: Option<usize>, _proxy: &EventLoopProxy<Msg>) {}
+pub fn view_created(view: &WebView, index: Option<usize>, _proxy: &EventLoopProxy<Msg>) {
+    // Not for the sidebar, which has no index.
+    if index.is_some() {
+        passkey::install(&view.webview());
+    }
+}
 
 pub fn open_popup(features: NewWindowFeatures, proxy: &EventLoopProxy<Msg>) -> NewWindowResponse {
     let proxy = proxy.clone();

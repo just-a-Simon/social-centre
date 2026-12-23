@@ -39,6 +39,14 @@ After changing `assets/icon.svg`, run `./scripts/icon.sh` to regenerate the othe
   from Chrome, Edge, Safari, Apple Passwords and Firefox, and keeps only logins for the supported services.
 - The lock protects the app window. It does not encrypt sessions on disk; use FileVault, BitLocker or LUKS for that.
 
+## Passkeys from a phone (macOS)
+
+"Sign in with Google" and "Sign in with Apple" can use a passkey stored on a phone: scan the QR code with the phone's camera, with Bluetooth
+on in both devices. macOS asks for Bluetooth access the first time. WebKit allows passkeys only in apps approved by
+Apple, so the app talks to the phone itself. This works only on `accounts.google.com` and `appleid.apple.com`, and
+only for signing in, not for creating passkeys or using ones stored on the Mac. The phone protocol comes from
+`vendor/webauthn-authenticator-rs`, a copy with small changes listed in its README.
+
 ## Saved state
 
 Each service has its own view that stays alive in the background once opened, so conversations, scroll positions and
