@@ -11,7 +11,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::{error::Error, path::Path};
 use url::Url;
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 // No `Debug`, so a password cannot end up in a log by accident.
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
@@ -19,6 +19,13 @@ pub struct Login {
     pub host: String,
     pub username: String,
     pub password: String,
+}
+
+/// Leaves no decrypted password behind in memory.
+impl Drop for Login {
+    fn drop(&mut self) {
+        self.password.zeroize();
+    }
 }
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -116,9 +123,9 @@ pub fn for_service<'a>(logins: &'a [Login], service: &Service) -> Vec<&'a Login>
 
 /// Script that fills the visible sign-in fields and evaluates to how many it filled.
 /// `host` is checked again inside the page in case it navigated in the meantime.
-pub fn fill_script(login: &Login, host: &str) -> String {
-    include_str!("ui/fill.js")
-        .replace("/*ARGS*/", &serde_json::json!([host, login.username, login.password]).to_string())
+pub fn fill_script(login: &Login, host: &str) -> Zeroizing<String> {
+    let args = serde_json::to_string(&[host, &login.username, &login.password]).map(Zeroizing::new);
+    Zeroizing::new(include_str!("ui/fill.js").replace("/*ARGS*/", &args.expect("text is valid JSON")))
 }
 
 #[cfg(test)]

@@ -171,6 +171,8 @@ struct App {
     state: State,
     saved: State,
     state_path: PathBuf,
+    /// The state could not be read at the start, so the file must not be overwritten.
+    state_unread: bool,
     proxy: EventLoopProxy<Msg>,
 }
 
@@ -230,7 +232,10 @@ impl App {
                         }
                         self.vault = Some(vault);
                         self.sync_shell("");
-                        platform::forget_strangers(&self.shell, self.state.known_sites.clone());
+                        // Without the old state, the user's own sites would look like strangers.
+                        if !self.state_unread && !state::broken_path(&self.state_path).exists() {
+                            platform::forget_strangers(&self.shell, self.state.known_sites.clone());
+                        }
                         self.select(self.active);
                     }
                     Err(message) => {
@@ -405,6 +410,12 @@ impl App {
         let service = services::get(self.active);
         let Some(view) = &self.views[self.active] else { return };
         let Some(vault) = &self.vault else { return };
+        if service.is_custom() {
+            return self.notify(
+                "Uzupełnianie niedostępne",
+                "Loginy można uzupełniać tylko w serwisach z katalogu, a nie na stronach dodanych po adresie.",
+            );
+        }
         let logins = match vault.load() {
             Ok(logins) => logins,
             Err(error) => return self.notify("Nie można odczytać loginów", &error.to_string()),
@@ -502,6 +513,7 @@ impl App {
         self.clearing = true;
         self.views.iter_mut().for_each(|view| *view = None);
         self.state.forget_places();
+        self.state_unread = false;
         (0..self.views.len()).for_each(|index| self.set_badge(index, ""));
         self.save();
         self.sync_shell("");
@@ -736,7 +748,7 @@ impl App {
         }
         let size: LogicalSize<f64> = self.window.inner_size().to_logical(self.window.scale_factor());
         (self.state.width, self.state.height) = (size.width, size.height);
-        if self.state != self.saved {
+        if self.state != self.saved && !self.state_unread {
             match self.state.save(&self.state_path) {
                 Ok(()) => {
                     self.saved = self.state.clone();
@@ -750,6 +762,10 @@ impl App {
             }
         }
     }
+}
+
+fn state_path() -> PathBuf {
+    state::data_dir().join("state.json")
 }
 
 fn password_vault_path() -> PathBuf {
@@ -799,7 +815,7 @@ fn after_clearing(
     forget().map_err(|error| ("remove_vault", error.to_string()))
 }
 
-/// Deletes the saved logins and what tells how the app was unlocked. The marker of the
+/// Deletes the saved logins, a damaged state file and what tells how the app was unlocked. The marker of the
 /// reset goes last, so that an interrupted one is repeated.
 fn forget_unlocking() -> Result<(), Box<dyn std::error::Error>> {
     let native = native_marker_path();
@@ -810,6 +826,11 @@ fn forget_unlocking() -> Result<(), Box<dyn std::error::Error>> {
     let password = password_vault_path();
     if password.exists() {
         std::fs::remove_file(password)?;
+    }
+    // Tells where the user has been.
+    let broken = state::broken_path(&state_path());
+    if broken.exists() {
+        std::fs::remove_file(broken)?;
     }
     std::fs::remove_file(reset_marker_path())?;
     Ok(())
@@ -861,8 +882,14 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let event_loop = EventLoopBuilder::<Msg>::with_user_event().build();
     let proxy = event_loop.create_proxy();
 
-    let state_path = state::data_dir().join("state.json");
-    let state = State::load(&state_path);
+    let state_path = state_path();
+    let (state, state_unread) = match State::load(&state_path) {
+        Ok(state) => (state, false),
+        Err(error) => {
+            log::warn("state.load.failed", json!({ "reason": "read", "error": error.to_string() }));
+            (State::default(), true)
+        }
+    };
     let window = WindowBuilder::new()
         .with_title("Social Centre")
         .with_inner_size(LogicalSize::new(state.width, state.height))
@@ -924,6 +951,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         saved: state.clone(),
         state,
         state_path,
+        state_unread,
         proxy,
     };
     app.layout();

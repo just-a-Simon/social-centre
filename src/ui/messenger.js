@@ -73,7 +73,11 @@
 
   // The list knows people by nickname only. Their real names appear inside the conversation,
   // so they are remembered, by the page, once it has been opened.
-  const NAMES = 'social-centre-names'
+  // Kept for each account, so that the next one does not get them.
+  const ACCOUNT = document.cookie.match(/(?:^|; )c_user=(\d+)/)?.[1] ?? ''
+  const NAMES = `social-centre-names-${ACCOUNT}`
+  // Older versions did not note whose names these were. They are learned again.
+  localStorage.removeItem('social-centre-names')
   let names = {}
   try { names = JSON.parse(localStorage.getItem(NAMES)) ?? {} } catch {}
   const letters = text => text.replace(/[^\p{L}\p{N}]/gu, '')
@@ -98,7 +102,7 @@
 
   // The top of the list, shown at once on the next start. Only names and addresses:
   // what people write must not end up in another place on the disk.
-  const CHATS = `social-centre-chats-${document.cookie.match(/(?:^|; )c_user=(\d+)/)?.[1] ?? ''}`
+  const CHATS = `social-centre-chats-${ACCOUNT}`
   let kept = [], keptText = ''
   try { kept = JSON.parse(localStorage.getItem(CHATS)) ?? [] } catch {}
   kept = kept.map(c => ({ ...c, snippet: '', time: '', unread: false, online: false }))
