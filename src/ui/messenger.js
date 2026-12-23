@@ -96,6 +96,17 @@
   const chatId = path => path.match(CHAT)?.[1] ?? ''
   const chatList = () => all('[role=navigation] [role=grid]').find(g => g.querySelector('a[href*="/messages/"]'))
 
+  // The top of the list, shown at once on the next start. Only names and addresses:
+  // what people write must not end up in another place on the disk.
+  const CHATS = `social-centre-chats-${document.cookie.match(/(?:^|; )c_user=(\d+)/)?.[1] ?? ''}`
+  let kept = [], keptText = ''
+  try { kept = JSON.parse(localStorage.getItem(CHATS)) ?? [] } catch {}
+  kept = kept.map(c => ({ ...c, snippet: '', time: '', unread: false, online: false }))
+  const keepChats = chats => {
+    const text = JSON.stringify(chats.slice(0, 20).map(c => ({ id: c.id, nick: c.nick, path: new URL(c.link.href, location.href).pathname })))
+    if (text !== keptText) localStorage.setItem(CHATS, keptText = text)
+  }
+
   const readChats = () => {
     const chats = new Map()
     const parse = row => all('a[href*="/messages/"]', row).flatMap(link => {
@@ -118,7 +129,8 @@
     })
     const grid = chatList()
     if (grid) for (const chat of readRows(grid, parse)) if (!chats.has(chat.id)) chats.set(chat.id, chat)
-    return [...chats.values()].map(c => ({ ...c, name: names[c.id] ?? c.nick }))
+    if (chats.size) keepChats([...chats.values()])
+    return (chats.size ? [...chats.values()] : kept).map(c => ({ ...c, name: names[c.id] ?? c.nick }))
   }
 
   const main = () => document.querySelector('[role=main]')
@@ -191,6 +203,7 @@
   // ---------------------------------------------------------------- Acting on the page
 
   const openChat = async chat => {
+    if (!chat.link) return location.assign(chat.path)
     if (!chat.link.isConnected) {
       // The row was emptied; bring it back first.
       chat.row.scrollIntoView({ block: 'center' })
@@ -390,6 +403,10 @@
     el('div', { className: 'talk' }, header, notice, messagesBox, error, filesBar, form))
   const back = el('button', { className: 'back', type: 'button', textContent: 'Wróć do mojego widoku', onclick: () => setCustom(true) })
   root.append(app, back)
+
+  // Tells the app that ⌘A should select text here.
+  for (const type of ['focusin', 'focusout'])
+    root.addEventListener(type, e => host.toggleAttribute('data-editing', type === 'focusin' && e.target.matches('input, textarea')))
 
   let custom = true, current = '', files = [], busy = false
   const drafts = new Map()

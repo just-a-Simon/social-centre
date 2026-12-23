@@ -1,7 +1,7 @@
 //! Linux: WebKitGTK. There is no unlock prompt that works on every desktop, so the
 //! app always uses its own master password here.
 use super::SecretResult;
-use crate::{Msg, SIDEBAR_WIDTH, services::Service};
+use crate::{BAR_HEIGHT, Msg, services::Service};
 use gtk::prelude::*;
 use muda::Menu;
 use std::path::PathBuf;
@@ -14,21 +14,22 @@ use wry::{
 
 /// Lets GTK do the layout. Positioning child windows by hand only works on X11.
 pub struct Host {
-    row: gtk::Box,
+    column: gtk::Box,
     shell: gtk::Box,
     content: gtk::Box,
 }
 
 impl Host {
     pub fn new(window: &Window) -> Self {
-        let new_box = || gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        let host = Self { row: new_box(), shell: new_box(), content: new_box() };
-        host.shell.set_size_request(SIDEBAR_WIDTH as i32, -1);
-        host.row.pack_start(&host.shell, false, true, 0);
-        host.row.pack_start(&host.content, true, true, 0);
+        let row = || gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let host = Self { column, shell: row(), content: row() };
+        host.shell.set_size_request(-1, BAR_HEIGHT as i32);
+        host.column.pack_start(&host.shell, false, true, 0);
+        host.column.pack_start(&host.content, true, true, 0);
         let root = window.default_vbox().expect("tao creates a default box");
-        root.pack_start(&host.row, true, true, 0);
-        host.row.show();
+        root.pack_start(&host.column, true, true, 0);
+        host.column.show();
         host.shell.show();
         host
     }
@@ -47,9 +48,11 @@ impl Host {
         _shell: &WebView,
         _views: impl Iterator<Item = &'a WebView>,
         locked: bool,
+        drawer: f64,
     ) -> Result<()> {
+        self.shell.set_size_request(-1, (BAR_HEIGHT + drawer) as i32);
         self.content.set_visible(!locked);
-        self.row.set_child_packing(&self.shell, locked, true, 0, gtk::PackType::Start);
+        self.column.set_child_packing(&self.shell, locked, true, 0, gtk::PackType::Start);
         Ok(())
     }
 }
@@ -77,6 +80,26 @@ pub fn attach_menu(menu: &Menu, window: &Window) -> muda::Result<()> {
 /// The icon theme finds the file that the package installs.
 pub fn set_window_icon(_window: &Window) {
     gtk::Window::set_default_icon_name("social-centre");
+}
+
+/// The views share one row, so the old one has to go first.
+pub fn show_instead(old: Option<&WebView>, new: &WebView, covered: impl Fn() + 'static) {
+    if let Some(old) = old {
+        crate::report(old.set_visible(false));
+    }
+    crate::report(new.set_visible(true));
+    covered();
+}
+
+pub fn forget_strangers(_shell: &WebView) {}
+
+/// Nothing to animate here; the layout makes room for the list.
+pub fn slide<'a>(_views: impl Iterator<Item = &'a WebView>, _drawer: f64) -> bool {
+    false
+}
+
+pub fn select_all(view: &WebView) {
+    view.webview().execute_editing_command("SelectAll");
 }
 
 pub fn configure<'a>(

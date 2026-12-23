@@ -1,5 +1,6 @@
-//! What survives a restart: active service, last place in each service, window size.
-use crate::services::SERVICES;
+//! What survives a restart: icons on the bar, active service, last place in each service,
+//! theme of the bar, window size.
+use crate::services::{self, DEFAULT_COUNT};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -8,10 +9,18 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// Looks of the bar; `shell.html` draws them.
+pub const THEMES: &[&str] = &["classic", "waves", "cheese"];
+
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
 pub struct State {
     pub active: String,
+    /// Ids of the services on the bar, first icon first.
+    pub order: Vec<String>,
+    /// Addresses of the sites on the bar that the user has added.
+    pub custom: Vec<String>,
+    pub theme: String,
     pub urls: BTreeMap<String, String>,
     pub width: f64,
     pub height: f64,
@@ -19,7 +28,15 @@ pub struct State {
 
 impl Default for State {
     fn default() -> Self {
-        Self { active: SERVICES[0].id.into(), urls: BTreeMap::new(), width: 1440.0, height: 920.0 }
+        Self {
+            active: services::get(0).id.into(),
+            order: Vec::new(),
+            custom: Vec::new(),
+            theme: THEMES[0].into(),
+            urls: BTreeMap::new(),
+            width: 1440.0,
+            height: 920.0,
+        }
     }
 }
 
@@ -55,10 +72,14 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
 impl State {
     /// A missing or damaged file just means starting fresh.
     pub fn load(path: &Path) -> Self {
-        fs::read(path)
+        let state: Self = fs::read(path)
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        for address in &state.custom {
+            services::add_custom(address);
+        }
+        state
     }
 
     pub fn save(&self, path: &Path) -> io::Result<()> {
@@ -66,11 +87,31 @@ impl State {
     }
 
     pub fn active_index(&self) -> usize {
-        SERVICES.iter().position(|s| s.id == self.active).unwrap_or(0)
+        let order = self.order();
+        services::find(&self.active).filter(|index| order.contains(index)).unwrap_or(order[0])
+    }
+
+    /// Services on the bar, first icon first. Never empty.
+    pub fn order(&self) -> Vec<usize> {
+        let mut order: Vec<usize> = Vec::new();
+        for index in self.order.iter().filter_map(|id| services::find(id)) {
+            if !order.contains(&index) {
+                order.push(index);
+            }
+        }
+        if order.is_empty() { (0..DEFAULT_COUNT).collect() } else { order }
+    }
+
+    /// Also forgets what is only needed for services that have left the bar.
+    pub fn set_order(&mut self, order: &[usize]) {
+        let on_bar = || order.iter().map(|&index| services::get(index));
+        self.order = on_bar().map(|s| s.id.into()).collect();
+        self.custom = on_bar().filter(|s| s.is_custom()).map(|s| s.home.into()).collect();
+        self.urls.retain(|id, _| on_bar().any(|s| s.id == id));
     }
 
     pub fn url_for(&self, index: usize) -> &str {
-        let service = &SERVICES[index];
+        let service = services::get(index);
         self.urls
             .get(service.id)
             .map(String::as_str)
@@ -79,7 +120,7 @@ impl State {
     }
 
     pub fn remember(&mut self, index: usize, url: &str) {
-        let service = &SERVICES[index];
+        let service = services::get(index);
         if service.is_restorable(url) {
             self.urls.insert(service.id.into(), url.into());
         }
@@ -101,16 +142,44 @@ mod tests {
         let loaded = State::load(&path);
         assert_eq!(loaded, state);
         assert_eq!(loaded.url_for(0), "https://www.facebook.com/messages/t/42");
-        assert_eq!(loaded.url_for(1), SERVICES[1].home);
+        assert_eq!(loaded.url_for(1), services::get(1).home);
         fs::write(&path, "{broken").unwrap();
         assert_eq!(State::load(&path), State::default());
         fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
+    fn bar_can_hold_any_services() {
+        let mut state = State::default();
+        assert_eq!(state.order(), [0, 1, 2, 3, 4]);
+        state.remember(1, "https://www.facebook.com/groups/");
+        state.set_order(&[7, 0]);
+        assert_eq!(state.order(), [7, 0]);
+        assert!(state.urls.is_empty());
+        assert_eq!(state.active_index(), 0);
+        state.active = "facebook".into();
+        assert_eq!(state.active_index(), 7);
+        state.order = ["x", "gone", "x", "messenger"].map(String::from).into();
+        assert_eq!(state.order(), [3, 0]);
+        state.order = vec!["gone".into()];
+        assert_eq!(state.order(), [0, 1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn added_sites_survive_a_restart() {
+        let path = std::env::temp_dir().join(format!("social-centre-custom-{}.json", std::process::id()));
+        let json = r#"{"order":["web:restart.example","x"],"custom":["https://restart.example/a"]}"#;
+        fs::write(&path, json).unwrap();
+        let state = State::load(&path);
+        fs::remove_file(&path).unwrap();
+        assert_eq!(services::get(state.order()[0]).home, "https://restart.example/a");
+        assert_eq!(state.order().len(), 2);
+    }
+
+    #[test]
     fn ignores_a_tampered_url() {
         let mut state = State::default();
         state.urls.insert("x".into(), "https://evil.test/".into());
-        assert_eq!(state.url_for(3), SERVICES[3].home);
+        assert_eq!(state.url_for(3), services::get(3).home);
     }
 }

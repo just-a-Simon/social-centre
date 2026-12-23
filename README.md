@@ -1,8 +1,8 @@
-<img src="assets/icon.png" width="128" alt="Social Centre icon: a person with a Pac-Man head">
+<img src="assets/icon.png" width="128" alt="Social Centre icon: a person in front of others who fade into the distance">
 
 # Social Centre
 
-One window for Messenger, Facebook, Instagram, X and TikTok. Built with Rust and the browser engine that comes with
+One window for Messenger, Facebook, Instagram, X, TikTok and any other site you add. Built with Rust and the browser engine that comes with
 the system.
 
 | System | ARM64 | x86-64 | Requirements |
@@ -63,23 +63,40 @@ plain text that can be copied. Files from chats are saved to Downloads. The rule
 
 On Windows, a window that a page has already opened is not checked again when it moves on.
 
+## Top bar
+
+- **List of apps:** the "+" on the left or ⌘A (Ctrl+A) opens it; while text is being edited, ⌘A selects text as usual.
+  Arrow keys choose, Enter opens the app and puts it on the bar if needed, Delete removes it from the bar. Apps can
+  also be dragged from the list onto the bar. For a site that is not listed, type its address.
+- **Order:** drag the icons, or focus one and press Alt/⌥ with an arrow key. The shortcuts and the menu follow.
+- **Themes:** classic, waves and cheese, chosen in the list. They are drawn only inside the bar.
+- **Unread counts:** after unlocking, the services on the bar open in the background one after another, so counts appear
+  without opening them. Messenger counts chats with unread messages; Facebook counts only its notifications.
+
+Removing an app from the bar closes it but does not sign you out.
+
 ## Saved state
 
-Each service has its own view that stays alive in the background once opened, so conversations, scroll positions and
-unsent text are kept. After a restart the last address comes back, but unsent text does not.
+Each service has its own view that stays alive in the background, so conversations, scroll positions and unsent text are
+kept. After a restart the last address comes back, but unsent text does not.
+
+The app itself saves only which icons are on the bar, the theme, the active service, the last addresses and the window
+size. The
+Messenger view also keeps the theme, people's names and the top 20 chats (names and addresses, never messages), so the
+list shows at once. On macOS, data left by sites other than the services is deleted after unlocking.
 
 ## Shortcuts
 
-Use ⌘ on macOS and Ctrl elsewhere: `1`–`5` services, `L` lock, `R` reload, `[` `]` back / forward, `Shift+H` service
+Use ⌘ on macOS and Ctrl elsewhere: `1`–`9` services, `A` list of apps, `L` lock, `R` reload, `[` `]` back / forward, `Shift+H` service
 home page, `Shift+L` fill in login, `Shift+K` next account.
 
 ## Code
 
-- `src/services.rs`: list of services and address rules (add another service here)
+- `src/services.rs`: catalogue of services, added sites and address rules
 - `src/main.rs`, `src/menu.rs`: window, switching, menu
 - `src/platform/`: everything that depends on the system
 - `src/password.rs`, `src/vault.rs`: master password, login import and storage
 - `src/state.rs`: saved state
-- `src/ui/`: sidebar, lock screen, form filling, passkeys, Messenger view
+- `src/ui/`: top bar, unread counts, lock screen, form filling, passkeys, Messenger view
 
 Service icons: simple-icons (CC0).

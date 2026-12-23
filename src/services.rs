@@ -1,4 +1,5 @@
-//! Catalogue of supported services and the URL rules that go with them.
+//! Catalogue of services, sites added by the user, and the URL rules that go with them.
+use std::sync::RwLock;
 use url::Url;
 
 pub struct Service {
@@ -13,6 +14,9 @@ pub struct Service {
     pub keep_alive: bool,
     /// Runs on the service's pages; Messenger uses it to draw its own view.
     script: Option<&'static str>,
+    /// Reads the unread count from the page: text, or null when the page does not say.
+    /// Without it the count comes from the page title.
+    pub unread: Option<&'static str>,
 }
 
 pub const SERVICES: &[Service] = &[
@@ -26,6 +30,7 @@ pub const SERVICES: &[Service] = &[
         color: "#a855f7",
         keep_alive: true,
         script: Some(include_str!("ui/messenger.js")),
+        unread: Some(include_str!("ui/unread-messenger.js")),
     },
     Service {
         id: "facebook",
@@ -36,6 +41,8 @@ pub const SERVICES: &[Service] = &[
         color: "#1877f2",
         keep_alive: false,
         script: None,
+        // The title counts chats too, and those belong to Messenger.
+        unread: Some(include_str!("ui/unread-facebook.js")),
     },
     Service {
         id: "instagram",
@@ -46,6 +53,7 @@ pub const SERVICES: &[Service] = &[
         color: "#e1306c",
         keep_alive: false,
         script: None,
+        unread: None,
     },
     Service {
         id: "x",
@@ -56,6 +64,7 @@ pub const SERVICES: &[Service] = &[
         color: "#3f4550",
         keep_alive: false,
         script: None,
+        unread: None,
     },
     Service {
         id: "tiktok",
@@ -66,8 +75,225 @@ pub const SERVICES: &[Service] = &[
         color: "#fe2c55",
         keep_alive: false,
         script: None,
+        unread: None,
+    },
+    Service {
+        id: "whatsapp",
+        name: "WhatsApp",
+        home: "https://web.whatsapp.com/",
+        domains: &["whatsapp.com"],
+        icon: include_str!("ui/icons/whatsapp.svg"),
+        color: "#1fa855",
+        keep_alive: true,
+        script: None,
+        unread: None,
+    },
+    Service {
+        id: "telegram",
+        name: "Telegram",
+        home: "https://web.telegram.org/",
+        domains: &["telegram.org"],
+        icon: include_str!("ui/icons/telegram.svg"),
+        color: "#26a5e4",
+        keep_alive: true,
+        script: None,
+        unread: None,
+    },
+    Service {
+        id: "discord",
+        name: "Discord",
+        home: "https://discord.com/channels/@me",
+        domains: &["discord.com"],
+        icon: include_str!("ui/icons/discord.svg"),
+        color: "#5865f2",
+        keep_alive: true,
+        script: None,
+        unread: None,
+    },
+    Service {
+        id: "threads",
+        name: "Threads",
+        home: "https://www.threads.com/",
+        domains: &["threads.com", "threads.net"],
+        icon: include_str!("ui/icons/threads.svg"),
+        color: "#52525b",
+        keep_alive: false,
+        script: None,
+        unread: None,
+    },
+    Service {
+        id: "linkedin",
+        name: "LinkedIn",
+        home: "https://www.linkedin.com/feed/",
+        domains: &["linkedin.com"],
+        icon: include_str!("ui/icons/linkedin.svg"),
+        color: "#0a66c2",
+        keep_alive: false,
+        script: None,
+        unread: None,
+    },
+    Service {
+        id: "reddit",
+        name: "Reddit",
+        home: "https://www.reddit.com/",
+        domains: &["reddit.com"],
+        icon: include_str!("ui/icons/reddit.svg"),
+        color: "#ff4500",
+        keep_alive: false,
+        script: None,
+        unread: None,
+    },
+    Service {
+        id: "youtube",
+        name: "YouTube",
+        home: "https://www.youtube.com/",
+        domains: &["youtube.com"],
+        icon: include_str!("ui/icons/youtube.svg"),
+        color: "#e00000",
+        keep_alive: false,
+        script: None,
+        unread: None,
+    },
+    Service {
+        id: "pinterest",
+        name: "Pinterest",
+        home: "https://www.pinterest.com/",
+        domains: &["pinterest.com"],
+        icon: include_str!("ui/icons/pinterest.svg"),
+        color: "#bd081c",
+        keep_alive: false,
+        script: None,
+        unread: None,
+    },
+    Service {
+        id: "twitch",
+        name: "Twitch",
+        home: "https://www.twitch.tv/",
+        domains: &["twitch.tv"],
+        icon: include_str!("ui/icons/twitch.svg"),
+        color: "#9146ff",
+        keep_alive: false,
+        script: None,
+        unread: None,
+    },
+    Service {
+        id: "bluesky",
+        name: "Bluesky",
+        home: "https://bsky.app/",
+        domains: &["bsky.app", "bsky.social"],
+        icon: include_str!("ui/icons/bluesky.svg"),
+        color: "#0285ff",
+        keep_alive: false,
+        script: None,
+        unread: None,
+    },
+    Service {
+        id: "snapchat",
+        name: "Snapchat",
+        home: "https://www.snapchat.com/web",
+        domains: &["snapchat.com"],
+        icon: include_str!("ui/icons/snapchat.svg"),
+        color: "#c9a800",
+        keep_alive: false,
+        script: None,
+        unread: None,
+    },
+    Service {
+        id: "tumblr",
+        name: "Tumblr",
+        home: "https://www.tumblr.com/",
+        domains: &["tumblr.com"],
+        icon: include_str!("ui/icons/tumblr.svg"),
+        color: "#36465d",
+        keep_alive: false,
+        script: None,
+        unread: None,
+    },
+    Service {
+        id: "wykop",
+        name: "Wykop",
+        home: "https://wykop.pl/",
+        domains: &["wykop.pl"],
+        icon: include_str!("ui/icons/wykop.svg"),
+        color: "#367da9",
+        keep_alive: false,
+        script: None,
+        unread: None,
     },
 ];
+
+/// How many services from the start of the list are on the bar at first.
+pub const DEFAULT_COUNT: usize = 5;
+
+/// Sites the user has added by address. They follow `SERVICES` and only ever grow, so an
+/// index always means the same service while the app runs.
+static CUSTOM: RwLock<Vec<&'static Service>> = RwLock::new(Vec::new());
+
+pub fn count() -> usize {
+    SERVICES.len() + CUSTOM.read().unwrap().len()
+}
+
+/// Panics when `index` is not below `count()`.
+pub fn get(index: usize) -> &'static Service {
+    match SERVICES.get(index) {
+        Some(service) => service,
+        None => CUSTOM.read().unwrap()[index - SERVICES.len()],
+    }
+}
+
+pub fn find(id: &str) -> Option<usize> {
+    (0..count()).find(|&index| get(index).id == id)
+}
+
+/// The site for an address typed by the user, with "https://" added if needed.
+/// An address of a known service gives that service.
+pub fn add_custom(address: &str) -> Option<usize> {
+    let address = address.trim();
+    let rest = address.strip_prefix("https://").or(address.strip_prefix("http://"));
+    let url = Url::parse(&format!("https://{}", rest.unwrap_or(address))).ok()?;
+    if url.port().is_some() || !url.username().is_empty() {
+        return None;
+    }
+    let host = url.domain().filter(|host| host.contains('.'))?;
+    let known = |s: &&Service| s.id != "messenger" && s.owns_host(host);
+    if let Some(index) = SERVICES.iter().position(|s| known(&s)) {
+        return Some(index);
+    }
+    let domain = site_of(host);
+    let id = format!("web:{domain}");
+    if let Some(index) = find(&id) {
+        return Some(index);
+    }
+    const COLORS: &[&str] = &["#7c5cff", "#0f9d8a", "#c2410c", "#be185d", "#4d7c0f", "#1d6fd1"];
+    let color = COLORS[domain.bytes().map(usize::from).sum::<usize>() % COLORS.len()];
+    let leak = |text: String| -> &'static str { Box::leak(text.into_boxed_str()) };
+    let name = leak(domain);
+    // Lives as long as the app, like the built-in ones; there are only ever a few.
+    let service = Box::leak(Box::new(Service {
+        id: leak(id),
+        name,
+        home: leak(url.to_string()),
+        domains: Box::leak(Box::new([name])),
+        icon: "",
+        color,
+        keep_alive: false,
+        script: None,
+        unread: None,
+    }));
+    CUSTOM.write().unwrap().push(service);
+    Some(count() - 1)
+}
+
+/// The part of a host name that one owner has: "example.com" of "forum.example.com", so
+/// that signing in on "login.example.com" works too.
+fn site_of(host: &str) -> String {
+    let labels: Vec<&str> = host.split('.').collect();
+    // "co.uk" or "com.pl" is not a site yet.
+    let shared = labels.len() > 2
+        && labels[labels.len() - 1].len() == 2
+        && ["co", "com", "net", "org", "edu", "gov", "ac", "info"].contains(&labels[labels.len() - 2]);
+    labels[labels.len().saturating_sub(if shared { 3 } else { 2 })..].join(".")
+}
 
 /// Hosts of other companies that sign-in flows lead through.
 const AUTH_HOSTS: &[&str] = &["accounts.google.com", "appleid.apple.com"];
@@ -101,6 +327,11 @@ fn in_domain(host: &str, domain: &str) -> bool {
 }
 
 impl Service {
+    /// Added by the user, not part of the catalogue.
+    pub fn is_custom(&self) -> bool {
+        self.id.starts_with("web:")
+    }
+
     pub fn owns_host(&self, host: &str) -> bool {
         self.domains.iter().any(|d| in_domain(host, d))
     }
@@ -169,6 +400,17 @@ impl Service {
         let paths: Vec<_> = TRANSIENT_PATHS.iter().chain(CALL_PATHS).collect();
         self.script.map(|script| script.replace("/*PATHS*/[]", &serde_json::json!(paths).to_string()))
     }
+}
+
+/// Domains whose data is worth keeping: the services, signing in, and their files and pictures.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn is_known_domain(domain: &str) -> bool {
+    const HELPERS: &[&str] = &[
+        "google.com", "youtube.com", "apple.com", "icloud.com", "fbcdn.net", "fbsbx.com",
+        "cdninstagram.com", "twimg.com", "tiktokcdn.com", "tiktokcdn-eu.com", "tiktokcdn-us.com",
+        "tiktokv.com", "tiktokv.eu", "tiktokv.us", "ttwstatic.com",
+    ];
+    (0..count()).any(|index| get(index).owns_host(domain)) || HELPERS.iter().any(|d| in_domain(domain, d))
 }
 
 #[derive(Debug, PartialEq)]
@@ -277,9 +519,49 @@ mod tests {
     }
 
     #[test]
+    fn adds_sites_by_address() {
+        let forum = add_custom("forum.example.org/start").unwrap();
+        let service = get(forum);
+        assert_eq!((service.id, service.name), ("web:example.org", "example.org"));
+        assert_eq!(service.home, "https://forum.example.org/start");
+        assert!(service.is_custom() && service.is_restorable(service.home));
+        assert!(service.allows("https://login.example.org/"));
+        assert!(service.allows("https://accounts.google.com/"));
+        assert!(!service.allows("https://example.com/"));
+        assert_eq!(service.new_window("https://evil.test/"), NewWindow::Block);
+        // The same site again, and one that is in the catalogue.
+        assert_eq!(add_custom(" http://www.example.org "), Some(forum));
+        assert_eq!(get(add_custom("www.facebook.com").unwrap()).id, "facebook");
+        assert_eq!(get(add_custom("reddit.com/r/polska").unwrap()).id, "reddit");
+        for bad in ["", "abc", "localhost", "javascript:alert(1)", "a b.com", "1.2.3.4", "x.org:8080", "u@x.org"] {
+            assert!(add_custom(bad).is_none(), "{bad}");
+        }
+        assert_eq!(site_of("a.b.co.uk"), "b.co.uk");
+        assert_eq!(site_of("wiadomosci.onet.pl"), "onet.pl");
+    }
+
+    #[test]
+    fn ids_are_unique() {
+        for (index, service) in SERVICES.iter().enumerate() {
+            assert_eq!(find(service.id), Some(index));
+        }
+    }
+
+    #[test]
+    fn keeps_only_data_of_known_domains() {
+        for domain in ["facebook.com", "x.com", "www.tiktok.com", "google.com", "fbcdn.net"] {
+            assert!(is_known_domain(domain), "{domain}");
+        }
+        for domain in ["coursera.org", "netflix.com", "notgoogle.com"] {
+            assert!(!is_known_domain(domain), "{domain}");
+        }
+    }
+
+    #[test]
     fn reads_unread_count() {
         assert_eq!(unread_from_title("(3) Messenger"), Some("3"));
         assert_eq!(unread_from_title("(20+) Facebook"), Some("20+"));
+        assert_eq!(unread_from_title("(7)TikTok"), Some("7"));
         assert_eq!(unread_from_title("(0) X"), None);
         assert_eq!(unread_from_title("(new) post"), None);
         assert_eq!(unread_from_title("Instagram"), None);

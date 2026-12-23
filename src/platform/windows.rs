@@ -127,6 +127,23 @@ pub fn set_window_icon(window: &Window) {
     window.set_window_icon(Icon::from_resource(1, None).ok());
 }
 
+/// The old view goes only after the new one is there, so nothing flashes in between.
+pub fn show_instead(_old: Option<&WebView>, new: &WebView, covered: impl Fn() + 'static) {
+    crate::report(new.set_visible(true));
+    covered();
+}
+
+pub fn forget_strangers(_shell: &WebView) {}
+
+/// Nothing to animate here; the layout makes room for the list.
+pub fn slide<'a>(_views: impl Iterator<Item = &'a WebView>, _drawer: f64) -> bool {
+    false
+}
+
+pub fn select_all(view: &WebView) {
+    crate::report(view.evaluate_script("document.execCommand('selectAll')"));
+}
+
 pub fn configure<'a>(
     builder: WebViewBuilder<'a>,
     _index: usize,
@@ -169,7 +186,8 @@ pub fn view_created(view: &WebView, _index: Option<usize>, proxy: &EventLoopProx
 /// Must match the accelerators in `menu.rs`. Keys are Windows virtual-key codes.
 fn shortcut(key: u32, shift: bool) -> Option<String> {
     let command = match (key, shift) {
-        (0x31..=0x39, false) => return Some(format!("select:{}", key - 0x31)),
+        (0x31..=0x39, false) => return Some(format!("slot:{}", key - 0x31)),
+        (0x41, false) => "list",         // A
         (0x4C, false) => "lock",         // L
         (0x4C, true) => "fill",          // L
         (0x4B, true) => "switch-login",  // K
@@ -277,7 +295,7 @@ mod tests {
         for key in 0..=0xFF {
             for shift in [false, true] {
                 if let Some(command) = shortcut(key, shift)
-                    && !command.starts_with("select:")
+                    && !command.starts_with("slot:")
                 {
                     assert!(Msg::parse(&command).is_some(), "{command}");
                 }

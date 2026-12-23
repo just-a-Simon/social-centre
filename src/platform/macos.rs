@@ -3,6 +3,7 @@ mod auth;
 mod dialog;
 mod passkey;
 mod popup;
+mod views;
 
 pub use super::child::Host;
 use super::SecretResult;
@@ -11,6 +12,7 @@ pub use auth::{native_unlock_available, verify_user};
 pub use dialog::{ask, pick_csv};
 use muda::Menu;
 pub use popup::{close_all as close_popups, purge as purge_popups};
+pub use views::{forget_strangers, select_all, show_instead, slide};
 use std::{process::Command, sync::OnceLock};
 use tao::{event_loop::EventLoopProxy, window::Window};
 use wry::{
@@ -63,7 +65,7 @@ pub fn configure<'a>(
 }
 
 pub fn view_created(view: &WebView, index: Option<usize>, _proxy: &EventLoopProxy<Msg>) {
-    // Not for the sidebar, which has no index.
+    // Not for the top bar, which has no index.
     if index.is_some() {
         passkey::install(&view.webview());
     }

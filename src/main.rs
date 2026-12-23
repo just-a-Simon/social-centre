@@ -8,11 +8,11 @@ mod services;
 mod state;
 mod vault;
 
-use muda::MenuEvent;
+use muda::{MenuEvent, Submenu};
 use password::PasswordVault;
 use serde_json::json;
-use services::{NewWindow, SERVICES, unread_from_title};
-use state::State;
+use services::{NewWindow, unread_from_title};
+use state::{State, THEMES};
 use std::{
     path::PathBuf,
     sync::Arc,
@@ -29,15 +29,40 @@ use vault::Vault;
 use wry::{NewWindowResponse, PageLoadEvent, PermissionResponse, WebContext, WebView, WebViewBuilder};
 use zeroize::Zeroizing;
 
-const SIDEBAR_WIDTH: f64 = 72.0;
+const BAR_HEIGHT: f64 = 60.0;
 /// Single-page apps change their address without a navigation event, so it is polled.
 const SAVE_INTERVAL: Duration = Duration::from_secs(5);
 const PAUSE_MEDIA: &str = "document.querySelectorAll('video,audio').forEach(m => m.pause())";
+/// Whether the page has a text cursor, so that ⌘A should select text. Nobody can look into
+/// a frame or a closed shadow root from outside; `messenger.js` marks its own.
+const IS_EDITING: &str = "(() => {
+  const e = document.activeElement
+  return Boolean(e) && (e.isContentEditable || e.matches('textarea, iframe, [data-editing], '
+    + 'input:not([type=button], [type=checkbox], [type=radio], [type=submit], [type=range], [type=file])'))
+})()";
+/// Feeds must not start playing before anyone looks at them.
+const QUIET_WHEN_HIDDEN: &str =
+    "addEventListener('play', e => { if (document.hidden) e.target.pause() }, true)";
 
 // No `Debug`: some messages carry the master password.
 pub enum Msg {
     ShellReady,
+    /// A service, by its index in `services`. Joins the bar if it is not there yet.
     Select(usize),
+    /// A service, by the position of its icon.
+    Slot(usize),
+    /// The services on the bar, after icons were moved, added or removed.
+    Order(Vec<usize>),
+    AddSite(String),
+    Theme(&'static str),
+    /// Show the list of apps, unless ⌘A is needed to select text.
+    List,
+    ListUnlessEditing(bool),
+    SelectAll,
+    /// The list below the bar now takes this much height.
+    Drawer(f64),
+    /// The view of this service is covered by another one.
+    Covered(usize),
     Unlock,
     Password(Zeroizing<String>),
     UnlockFinished(Result<Vault, String>),
@@ -49,6 +74,8 @@ pub enum Msg {
     Forward,
     Home,
     Title(usize, String),
+    Unread(usize, String),
+    Loaded,
     /// The page of this service went somewhere outside it.
     Strayed(usize),
     Download(usize, String),
@@ -68,7 +95,7 @@ pub enum Msg {
 }
 
 impl Msg {
-    /// Commands shared by the sidebar and the menu.
+    /// Commands shared by the top bar and the menu.
     pub fn parse(command: &str) -> Option<Self> {
         Some(match command {
             "ready" => Msg::ShellReady,
@@ -80,13 +107,31 @@ impl Msg {
             "back" => Msg::Back,
             "forward" => Msg::Forward,
             "home" => Msg::Home,
+            "list" => Msg::List,
+            "select-all" => Msg::SelectAll,
             "fill" => Msg::FillLogin,
             "switch-login" => Msg::FillNextLogin,
             "import" => Msg::PickImport,
             "forget" => Msg::AskForgetLogins,
             _ => {
-                let index = command.strip_prefix("select:")?.parse().ok()?;
-                (index < SERVICES.len()).then_some(Msg::Select(index))?
+                let (name, value) = command.split_once(':')?;
+                let index = || value.parse().ok().filter(|&index| index < services::count());
+                match name {
+                    "select" => Msg::Select(index()?),
+                    "slot" => Msg::Slot(value.parse().ok()?),
+                    "site" => Msg::AddSite(value.into()),
+                    "theme" => Msg::Theme(THEMES.iter().find(|&&theme| theme == value)?),
+                    "drawer" => Msg::Drawer(value.parse().ok().filter(|h| (0.0..=600.0).contains(h))?),
+                    "order" => {
+                        let order: Vec<usize> =
+                            value.split(',').map(str::parse).collect::<Result<_, _>>().ok()?;
+                        let unique = |(at, index)| !order[..at].contains(index);
+                        let valid = order.iter().all(|&index| index < services::count())
+                            && order.iter().enumerate().all(unique);
+                        valid.then_some(Msg::Order(order))?
+                    }
+                    _ => return None,
+                }
             }
         })
     }
@@ -95,12 +140,18 @@ impl Msg {
 struct App {
     // Fields are dropped in order: web views before the context and the window.
     shell: WebView,
-    /// Created on first use and then kept alive: switching only toggles visibility,
+    /// Created after unlocking, one after another, and then kept alive: switching only toggles visibility,
     /// so open chats, scroll positions and half-written messages stay as they were.
     views: Vec<Option<WebView>>,
     host: platform::Host,
     web_context: WebContext,
     window: Window,
+    /// Menu of the services, in the order of the icons.
+    apps_menu: Submenu,
+    /// Height of the open list below the bar, or zero.
+    drawer: f64,
+    /// When services were last brought back home, to notice when that does not help.
+    strays: Vec<(usize, Instant)>,
     active: usize,
     /// Present only while unlocked.
     vault: Option<Vault>,
@@ -143,20 +194,34 @@ impl App {
             }
             Msg::Reset if self.locked() => self.reset(),
             Msg::Quit => self.quit = true,
+            Msg::SelectAll => platform::select_all(self.focused_view()),
+            Msg::List if self.locked() || !self.window.is_focused() => {
+                platform::select_all(self.focused_view());
+            }
             Msg::UnlockFinished(result) => {
                 self.unlocking = false;
                 match result {
                     Ok(vault) => {
                         self.vault = Some(vault);
                         self.sync_shell("");
+                        platform::forget_strangers(&self.shell);
                         self.select(self.active);
                     }
                     Err(message) => self.sync_shell(&message),
                 }
             }
             Msg::Title(index, title) => {
-                let count = unread_from_title(&title).unwrap_or_default();
-                self.run_shell(&format!("setBadge({index}, {})", json!(count)));
+                if services::get(index).unread.is_some() {
+                    self.read_unread(index);
+                } else {
+                    self.set_badge(index, unread_from_title(&title).unwrap_or_default());
+                }
+            }
+            Msg::Unread(index, count) => self.set_badge(index, &count),
+            Msg::Covered(index) => {
+                if index != self.active || self.locked() {
+                    self.hide(index);
+                }
             }
             Msg::Crashed(index) => {
                 if let Some(view) = &self.views[index] {
@@ -164,8 +229,15 @@ impl App {
                 }
             }
             Msg::Strayed(index) => {
-                if let Some(view) = &self.views[index] {
-                    report(view.load_url(SERVICES[index].home));
+                const RECENT: Duration = Duration::from_secs(30);
+                self.strays.retain(|(_, when)| when.elapsed() < RECENT);
+                // A home page that always leads elsewhere would go round in circles.
+                let again = self.strays.iter().filter(|(stray, _)| *stray == index).count();
+                if let Some(view) = &self.views[index]
+                    && again < 3
+                {
+                    self.strays.push((index, Instant::now()));
+                    report(view.load_url(services::get(index).home));
                 }
             }
             // An attachment is saved to Downloads and the page stays where it is.
@@ -183,13 +255,50 @@ impl App {
             // Everything below acts on unlocked content only.
             _ if self.locked() => {}
             Msg::AskReset | Msg::Reset => {}
-            Msg::Select(index) => self.select(index),
+            Msg::Select(index) => self.activate(index),
+            Msg::Slot(slot) => {
+                if let Some(&index) = self.state.order().get(slot) {
+                    self.select(index);
+                }
+            }
+            Msg::Order(order) => self.set_order(&order),
+            Msg::AddSite(address) => match services::add_custom(&address) {
+                Some(index) => self.activate(index),
+                None => self.notify("To nie wygląda na adres strony", "Wpisz na przykład: forum.pl"),
+            },
+            Msg::Theme(theme) => {
+                self.state.theme = theme.into();
+                self.save();
+            }
+            Msg::List => match &self.views[self.active] {
+                Some(view) if self.drawer == 0.0 => {
+                    let proxy = self.proxy.clone();
+                    report(view.evaluate_script_with_callback(IS_EDITING, move |editing| {
+                        let _ = proxy.send_event(Msg::ListUnlessEditing(editing == "true"));
+                    }));
+                }
+                _ => self.run_shell("toggleList()"),
+            },
+            Msg::ListUnlessEditing(true) => platform::select_all(self.focused_view()),
+            Msg::ListUnlessEditing(false) => self.run_shell("toggleList()"),
+            Msg::Drawer(height) => {
+                self.drawer = height;
+                if !platform::slide(self.views.iter().flatten(), height) {
+                    self.layout();
+                }
+                if height > 0.0 {
+                    report(self.shell.focus());
+                } else {
+                    self.with_active(|v| v.focus());
+                }
+            }
+            Msg::Loaded => self.load_next(),
             Msg::Lock => self.lock(),
             Msg::Reload => self.with_active(|v| v.reload()),
             Msg::Back => self.with_active(|v| v.go_back()),
             Msg::Forward => self.with_active(|v| v.go_forward()),
             Msg::Home => {
-                let home = SERVICES[self.active].home;
+                let home = services::get(self.active).home;
                 self.with_active(|v| v.load_url(home));
             }
             Msg::FillLogin => self.fill_login(),
@@ -264,7 +373,7 @@ impl App {
 
     /// Fills the sign-in form only when asked to, and only on the service's own pages.
     fn fill_login(&mut self) {
-        let service = &SERVICES[self.active];
+        let service = services::get(self.active);
         let Some(view) = &self.views[self.active] else { return };
         let Some(vault) = &self.vault else { return };
         let logins = match vault.load() {
@@ -343,6 +452,7 @@ impl App {
         self.views.iter_mut().for_each(|view| *view = None);
         report(self.shell.clear_all_browsing_data());
         self.state.urls.clear();
+        (0..self.views.len()).for_each(|index| self.set_badge(index, ""));
         self.save();
         let message = match std::fs::remove_file(password_vault_path()) {
             Ok(()) => String::new(),
@@ -354,6 +464,7 @@ impl App {
     fn lock(&mut self) {
         self.save();
         self.vault = None;
+        self.drawer = 0.0;
         platform::close_popups(&self.window, &self.shell);
         for index in 0..self.views.len() {
             self.hide(index);
@@ -363,46 +474,130 @@ impl App {
         report(self.shell.focus());
     }
 
+    /// Where ⌘A should select text.
+    fn focused_view(&self) -> &WebView {
+        match &self.views[self.active] {
+            Some(view) if !self.locked() && self.drawer == 0.0 => view,
+            _ => &self.shell,
+        }
+    }
+
+    /// Opens a service, adding it to the bar first if needed.
+    fn activate(&mut self, index: usize) {
+        let mut order = self.state.order();
+        if !order.contains(&index) {
+            order.push(index);
+            self.set_order(&order);
+            self.run_shell(&format!("setBar({})", bar(&self.state)));
+        }
+        self.select(index);
+    }
+
+    fn set_order(&mut self, order: &[usize]) {
+        let old = self.state.order();
+        self.views.resize_with(services::count(), || None);
+        self.state.set_order(order);
+        // An empty bar goes back to the default one.
+        let order = self.state.order();
+        if !order.contains(&self.active) {
+            let slot = old.iter().position(|&index| index == self.active).unwrap_or(0);
+            self.select(order[slot.min(order.len() - 1)]);
+        }
+        for index in old.into_iter().filter(|index| !order.contains(index)) {
+            self.views[index] = None;
+            self.set_badge(index, "");
+        }
+        if let Err(error) = menu::fill(&self.apps_menu, &order) {
+            eprintln!("Cannot update the menu: {error}");
+        }
+        self.load_next();
+        self.save();
+    }
+
     fn select(&mut self, index: usize) {
-        if index != self.active {
-            self.hide(self.active);
+        let previous = self.active;
+        if index != previous {
+            self.pause(previous);
             self.next_login = 0;
         }
         self.active = index;
-        self.state.active = SERVICES[index].id.into();
+        self.state.active = services::get(index).id.into();
         if self.views[index].is_none() {
-            match self.create_view(index) {
-                Ok(view) => self.views[index] = Some(view),
-                Err(error) => eprintln!("Cannot open {}: {error}", SERVICES[index].name),
-            }
+            self.open(index);
         }
         self.layout();
         if let Some(view) = &self.views[index] {
-            report(view.set_visible(true));
+            let old = self.views[previous].as_ref().filter(|_| index != previous);
+            let proxy = self.proxy.clone();
+            platform::show_instead(old, view, move || {
+                let _ = proxy.send_event(Msg::Covered(previous));
+            });
             report(view.focus());
         }
-        self.window.set_title(SERVICES[index].name);
+        self.window.set_title(services::get(index).name);
         self.run_shell(&format!("setActive({index})"));
         self.save();
     }
 
     fn hide(&self, index: usize) {
+        self.pause(index);
         if let Some(view) = &self.views[index] {
-            if !SERVICES[index].keep_alive {
-                report(view.evaluate_script(PAUSE_MEDIA));
-            }
             report(view.set_visible(false));
         }
     }
 
+    fn pause(&self, index: usize) {
+        if let Some(view) = &self.views[index]
+            && !services::get(index).keep_alive
+        {
+            report(view.evaluate_script(PAUSE_MEDIA));
+        }
+    }
+
+    fn open(&mut self, index: usize) {
+        match self.create_view(index) {
+            Ok(view) => self.views[index] = Some(view),
+            Err(error) => eprintln!("Cannot open {}: {error}", services::get(index).name),
+        }
+    }
+
+    /// Opens the remaining services in the background, one at a time, so that their unread
+    /// counts are known and switching to them is instant.
+    fn load_next(&mut self) {
+        let next = self.state.order().into_iter().find(|&index| self.views[index].is_none());
+        if let Some(index) = next.filter(|_| !self.locked()) {
+            self.open(index);
+            self.layout();
+        }
+    }
+
+    fn set_badge(&self, index: usize, count: &str) {
+        self.run_shell(&format!("setBadge({index}, {})", json!(count)));
+    }
+
+    fn read_unread(&self, index: usize) {
+        if let (Some(script), Some(view)) = (services::get(index).unread, &self.views[index]) {
+            let proxy = self.proxy.clone();
+            report(view.evaluate_script_with_callback(script, move |result| {
+                // Null means that the page is still loading: keep the last count.
+                if let Ok(count) = serde_json::from_str::<String>(&result) {
+                    let _ = proxy.send_event(Msg::Unread(index, count));
+                }
+            }));
+        }
+    }
+
     fn create_view(&mut self, index: usize) -> wry::Result<WebView> {
-        let service = &SERVICES[index];
+        let service = services::get(index);
+        let visible = index == self.active;
         let (title, load, popup) = (self.proxy.clone(), self.proxy.clone(), self.proxy.clone());
         // No IPC handler here: web pages get no way to talk to the app.
         let builder = WebViewBuilder::new_with_web_context(&mut self.web_context)
             .with_url(self.state.url_for(index))
             .with_back_forward_navigation_gestures(true)
             .with_accept_first_mouse(true)
+            .with_visible(visible)
+            .with_focused(visible)
             .with_permission_handler(|_| PermissionResponse::Default)
             .with_document_title_changed_handler(move |text| {
                 let _ = title.send_event(Msg::Title(index, text));
@@ -410,9 +605,12 @@ impl App {
             // A navigation handler would also see frames inside the page, such as captchas,
             // so this waits to see where the page itself ends up.
             .with_on_page_load_handler(move |event, url| {
-                if matches!(event, PageLoadEvent::Started) && !service.allows(&url) {
-                    let _ = load.send_event(Msg::Strayed(index));
-                }
+                let msg = match event {
+                    PageLoadEvent::Started if service.allows(&url) => return,
+                    PageLoadEvent::Started => Msg::Strayed(index),
+                    PageLoadEvent::Finished => Msg::Loaded,
+                };
+                let _ = load.send_event(msg);
             })
             .with_new_window_req_handler(move |url, features| match service.new_window(&url) {
                 NewWindow::Popup => platform::open_popup(features, service, &popup),
@@ -426,6 +624,11 @@ impl App {
             Some(script) => builder.with_initialization_script_for_main_only(script, true),
             None => builder,
         };
+        let builder = if service.keep_alive {
+            builder
+        } else {
+            builder.with_initialization_script(QUIET_WHEN_HIDDEN)
+        };
         let builder = platform::configure(builder, index, service, &self.proxy);
         let view = self.host.build_content(&self.window, builder)?;
         platform::view_created(&view, Some(index), &self.proxy);
@@ -434,7 +637,7 @@ impl App {
 
     fn layout(&self) {
         let views = self.views.iter().flatten();
-        report(self.host.layout(&self.window, &self.shell, views, self.locked()));
+        report(self.host.layout(&self.window, &self.shell, views, self.locked(), self.drawer));
     }
 
     fn sync_shell(&self, message: &str) {
@@ -457,8 +660,8 @@ impl App {
     }
 
     fn save(&mut self) {
-        for (index, view) in self.views.iter().enumerate() {
-            if let Some(url) = view.as_ref().and_then(|v| v.url().ok()) {
+        for index in self.state.order() {
+            if let Some(url) = self.views[index].as_ref().and_then(|v| v.url().ok()) {
                 self.state.remember(index, &url);
             }
         }
@@ -483,15 +686,21 @@ fn report<T>(result: wry::Result<T>) {
     }
 }
 
-fn shell_html() -> String {
-    let services: Vec<_> = SERVICES
-        .iter()
-        .map(|s| json!({ "name": s.name, "icon": s.icon, "color": s.color }))
+/// What the bar and its list show, as JSON.
+fn bar(state: &State) -> String {
+    let services: Vec<_> = (0..services::count())
+        .map(services::get)
+        .map(|s| json!({ "name": s.name, "icon": s.icon, "color": s.color, "home": s.home }))
         .collect();
+    json!({ "services": services, "order": state.order(), "theme": state.theme }).to_string()
+}
+
+fn shell_html(state: &State) -> String {
     // "</" would end the script element early.
-    let services = json!(services).to_string().replace("</", "<\\/");
+    let bar = bar(state).replace("</", "<\\/");
     include_str!("ui/shell.html")
-        .replace("/*SERVICES*/[]", &services)
+        .replace("/*BAR*/{}", &bar)
+        .replace("/*HEIGHT*/0", &BAR_HEIGHT.to_string())
         .replace("/*MIN*/0", &password::MIN_LENGTH.to_string())
         .replace("/*MOD*/", if cfg!(target_os = "macos") { "⌘" } else { "Ctrl+" })
 }
@@ -508,7 +717,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_min_inner_size(LogicalSize::new(640.0, 480.0))
         .build(&event_loop)?;
 
-    let menu = menu::build()?;
+    let (menu, apps_menu) = menu::build(&state.order())?;
     platform::attach_menu(&menu, &window)?;
     platform::set_window_icon(&window);
     let menu_proxy = proxy.clone();
@@ -528,7 +737,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let host = platform::Host::new(&window);
     let shell_proxy = proxy.clone();
     let shell = WebViewBuilder::new_with_web_context(&mut web_context)
-        .with_html(shell_html())
+        .with_html(shell_html(&state))
         .with_accept_first_mouse(true)
         .with_ipc_handler(move |request| {
             let body = request.body();
@@ -545,7 +754,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut app = App {
         shell,
-        views: SERVICES.iter().map(|_| None).collect(),
+        views: (0..services::count()).map(|_| None).collect(),
         active: state.active_index(),
         vault: None,
         native_unlock: platform::native_unlock_available(),
@@ -553,6 +762,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         host,
         web_context,
         window,
+        apps_menu,
+        drawer: 0.0,
+        strays: Vec::new(),
         unlocking: false,
         next_login: 0,
         saved: state.clone(),
@@ -571,6 +783,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             Event::NewEvents(StartCause::ResumeTimeReached { .. }) => {
                 app.save();
+                (0..app.views.len()).for_each(|index| app.read_unread(index));
+                // In case a page never finishes loading.
+                app.load_next();
                 *control_flow = ControlFlow::WaitUntil(Instant::now() + SAVE_INTERVAL);
             }
             Event::UserEvent(msg) => {
@@ -592,4 +807,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             _ => {}
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_commands_from_the_bar() {
+        assert!(matches!(Msg::parse("order:9,0,1"), Some(Msg::Order(o)) if o == [9, 0, 1]));
+        for bad in ["order:", "order:0,0", "order:0,99999", "order:a", "select:99999", "theme:x",
+                    "drawer:-1", "drawer:NaN", "drawer:9999", "nonsense"] {
+            assert!(Msg::parse(bad).is_none(), "{bad}");
+        }
+        assert!(matches!(Msg::parse("slot:4"), Some(Msg::Slot(4))));
+        assert!(matches!(Msg::parse("theme:cheese"), Some(Msg::Theme("cheese"))));
+        assert!(matches!(Msg::parse("drawer:300"), Some(Msg::Drawer(300.0))));
+        assert!(matches!(Msg::parse("site:https://a.pl/b:c"), Some(Msg::AddSite(a)) if a == "https://a.pl/b:c"));
+    }
 }
