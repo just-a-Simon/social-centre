@@ -1,56 +1,59 @@
-#[cfg(not(target_os = "macos"))]
-compile_error!("Social Centre currently supports macOS only");
+// No console window next to the app on Windows.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod auth;
-mod dialog;
-mod popup;
+mod menu;
+mod password;
+mod platform;
 mod services;
 mod state;
 mod vault;
 
-use muda::{
-    Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu,
-    accelerator::{Accelerator, Code, Modifiers},
-};
+use muda::MenuEvent;
+use password::PasswordVault;
 use serde_json::json;
 use services::{NewWindow, SERVICES, classify_new_window, unread_from_title};
 use state::State;
 use std::{
     path::PathBuf,
-    process::Command,
     sync::Arc,
+    thread,
     time::{Duration, Instant},
 };
 use tao::{
-    dpi::{LogicalPosition, LogicalSize},
+    dpi::LogicalSize,
     event::{Event, StartCause, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy},
     window::{Window, WindowBuilder},
 };
-use wry::{
-    BackgroundThrottlingPolicy, NewWindowResponse, PermissionResponse, Rect, WebView,
-    WebViewBuilder, WebViewBuilderExtDarwin, WebViewExtMacOS,
-};
+use vault::Vault;
+use wry::{NewWindowResponse, PermissionResponse, WebContext, WebView, WebViewBuilder};
+use zeroize::Zeroizing;
 
 const SIDEBAR_WIDTH: f64 = 72.0;
 /// Single-page apps change their address without a navigation event, so it is polled.
 const SAVE_INTERVAL: Duration = Duration::from_secs(5);
 const PAUSE_MEDIA: &str = "document.querySelectorAll('video,audio').forEach(m => m.pause())";
 
-#[derive(Debug)]
-enum Msg {
+// No `Debug`: some messages carry the master password.
+pub enum Msg {
     ShellReady,
     Select(usize),
     Unlock,
-    UnlockFinished(Result<(), String>),
+    Password(Zeroizing<String>),
+    UnlockFinished(Result<Vault, String>),
+    AskReset,
+    Reset,
     Lock,
     Reload,
     Back,
     Forward,
     Home,
     Title(usize, String),
+    #[cfg_attr(windows, allow(dead_code))]
     Crashed(usize),
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     PopupClosed,
+    Quit,
     FillLogin,
     FillNextLogin,
     LoginFilled(bool),
@@ -63,10 +66,12 @@ enum Msg {
 
 impl Msg {
     /// Commands shared by the sidebar and the menu.
-    fn parse(command: &str) -> Option<Self> {
+    pub fn parse(command: &str) -> Option<Self> {
         Some(match command {
             "ready" => Msg::ShellReady,
             "unlock" => Msg::Unlock,
+            "reset" => Msg::AskReset,
+            "quit" => Msg::Quit,
             "lock" => Msg::Lock,
             "reload" => Msg::Reload,
             "back" => Msg::Back,
@@ -85,20 +90,25 @@ impl Msg {
 }
 
 struct App {
-    window: Window,
+    // Fields are dropped in order: web views before the context and the window.
     shell: WebView,
     /// Created on first use and then kept alive: switching only toggles visibility,
     /// so open chats, scroll positions and half-written messages stay as they were.
     views: Vec<Option<WebView>>,
+    host: platform::Host,
+    web_context: WebContext,
+    window: Window,
     active: usize,
-    locked: bool,
+    /// Present only while unlocked.
+    vault: Option<Vault>,
+    native_unlock: bool,
+    quit: bool,
     unlocking: bool,
     /// Which saved login to use next, for services with several accounts.
     next_login: usize,
     state: State,
     saved: State,
     state_path: PathBuf,
-    user_agent: String,
     proxy: EventLoopProxy<Msg>,
 }
 
@@ -107,16 +117,34 @@ impl App {
         match msg {
             Msg::ShellReady => {
                 self.sync_shell("");
-                if self.locked {
+                if self.locked() && self.lock_mode() == "native" {
                     self.unlock();
                 }
             }
             Msg::Unlock => self.unlock(),
+            Msg::Password(password) => self.unlock_with_password(password),
+            Msg::AskReset if self.locked() => {
+                let proxy = self.proxy.clone();
+                platform::ask(
+                    &self.window,
+                    "Zacząć od nowa?",
+                    "Hasła głównego nie da się odzyskać. Zaimportowane loginy zostaną usunięte, \
+                     a wszystkie serwisy wylogowane na tym komputerze. Kontynuować?",
+                    &["Anuluj", "Zacznij od nowa"],
+                    move |button| {
+                        if button == 1 {
+                            let _ = proxy.send_event(Msg::Reset);
+                        }
+                    },
+                );
+            }
+            Msg::Reset if self.locked() => self.reset(),
+            Msg::Quit => self.quit = true,
             Msg::UnlockFinished(result) => {
                 self.unlocking = false;
                 match result {
-                    Ok(()) => {
-                        self.locked = false;
+                    Ok(vault) => {
+                        self.vault = Some(vault);
                         self.sync_shell("");
                         self.select(self.active);
                     }
@@ -132,14 +160,15 @@ impl App {
                     report(view.load_url(self.state.url_for(index)));
                 }
             }
-            Msg::PopupClosed => popup::purge(),
+            Msg::PopupClosed => platform::purge_popups(),
             Msg::DeleteImportFile(path) => {
                 if let Err(error) = std::fs::remove_file(&path) {
                     self.notify("Nie udało się usunąć pliku", &error.to_string());
                 }
             }
             // Everything below acts on unlocked content only.
-            _ if self.locked => {}
+            _ if self.locked() => {}
+            Msg::AskReset | Msg::Reset => {}
             Msg::Select(index) => self.select(index),
             Msg::Lock => self.lock(),
             Msg::Reload => self.with_active(|v| v.reload()),
@@ -162,17 +191,17 @@ impl App {
             ),
             Msg::PickImport => {
                 let proxy = self.proxy.clone();
-                dialog::pick_csv(move |path| {
+                platform::pick_csv(&self.window, move |path| {
                     let _ = proxy.send_event(Msg::Import(path));
                 });
             }
             Msg::Import(path) => self.import_logins(path),
             Msg::AskForgetLogins => {
                 let proxy = self.proxy.clone();
-                dialog::show(
-                    &self.shell.ns_window(),
+                platform::ask(
+                    &self.window,
                     "Usunąć zaimportowane loginy?",
-                    "Znikną z Pęku kluczy. Pozostaniesz zalogowany(-a) w serwisach.",
+                    "Sesje w serwisach pozostaną aktywne. Usunąć loginy?",
                     &["Anuluj", "Usuń"],
                     move |button| {
                         if button == 1 {
@@ -182,7 +211,7 @@ impl App {
                 );
             }
             Msg::ForgetLogins => {
-                if let Err(error) = vault::clear() {
+                if let Some(Err(error)) = self.vault.as_ref().map(Vault::clear) {
                     self.notify("Nie udało się usunąć loginów", &error.to_string());
                 }
             }
@@ -190,21 +219,22 @@ impl App {
     }
 
     fn notify(&self, title: &str, text: &str) {
-        dialog::show(&self.shell.ns_window(), title, text, &["OK"], |_| {});
+        platform::ask(&self.window, title, text, &["OK"], |_| {});
     }
 
     fn import_logins(&self, path: PathBuf) {
-        match vault::import(&path) {
+        let Some(vault) = &self.vault else { return };
+        match vault.import(&path) {
             Ok(0) => self.notify(
                 "Brak pasujących loginów",
                 "W pliku nie ma haseł do żadnego z obsługiwanych serwisów.",
             ),
             Ok(count) => {
                 let proxy = self.proxy.clone();
-                dialog::show(
-                    &self.shell.ns_window(),
+                platform::ask(
+                    &self.window,
                     &format!("Zaimportowane loginy: {count}"),
-                    "Są zaszyfrowane w Pęku kluczy. Wybrany plik CSV nadal zawiera wszystkie \
+                    "Są zapisane w zaszyfrowanej postaci. Wybrany plik CSV nadal zawiera wszystkie \
                      hasła jawnym tekstem. Usunąć go trwale?",
                     &["Zachowaj plik", "Usuń plik"],
                     move |button| {
@@ -222,7 +252,8 @@ impl App {
     fn fill_login(&mut self) {
         let service = &SERVICES[self.active];
         let Some(view) = &self.views[self.active] else { return };
-        let logins = match vault::load() {
+        let Some(vault) = &self.vault else { return };
+        let logins = match vault.load() {
             Ok(logins) => logins,
             Err(error) => return self.notify("Nie można odczytać loginów", &error.to_string()),
         };
@@ -249,20 +280,67 @@ impl App {
     }
 
     fn unlock(&mut self) {
-        if !self.locked || self.unlocking {
+        if !self.locked() || self.unlocking || self.lock_mode() != "native" {
             return;
         }
         self.unlocking = true;
         let proxy = self.proxy.clone();
-        auth::verify_user(move |result| {
-            let _ = proxy.send_event(Msg::UnlockFinished(result));
+        platform::verify_user(&self.window, move |result| {
+            let _ = proxy.send_event(Msg::UnlockFinished(result.map(|()| Vault::System)));
         });
+    }
+
+    /// Hashing takes a moment by design, so it runs on its own thread.
+    fn unlock_with_password(&mut self, password: Zeroizing<String>) {
+        let mode = self.lock_mode();
+        if !self.locked() || self.unlocking || mode == "native" {
+            return;
+        }
+        self.unlocking = true;
+        let proxy = self.proxy.clone();
+        thread::spawn(move || {
+            let vault = if mode == "create" {
+                PasswordVault::create(password_vault_path(), &password)
+            } else {
+                PasswordVault::open(password_vault_path(), &password)
+            };
+            let _ = proxy.send_event(Msg::UnlockFinished(vault.map(Vault::Password)));
+        });
+    }
+
+    fn locked(&self) -> bool {
+        self.vault.is_none()
+    }
+
+    /// Which form the lock screen shows.
+    fn lock_mode(&self) -> &'static str {
+        if password_vault_path().exists() {
+            "password"
+        } else if self.native_unlock {
+            "native"
+        } else {
+            "create"
+        }
+    }
+
+    /// For a forgotten master password. Signs out everywhere, so that a reset is not
+    /// a way around the lock screen.
+    fn reset(&mut self) {
+        self.views.iter_mut().for_each(|view| *view = None);
+        report(self.shell.clear_all_browsing_data());
+        self.state.urls.clear();
+        self.save();
+        let message = match std::fs::remove_file(password_vault_path()) {
+            Ok(()) => String::new(),
+            Err(error) => error.to_string(),
+        };
+        self.sync_shell(&message);
     }
 
     fn lock(&mut self) {
         self.save();
-        self.locked = true;
-        popup::close_all();
+        self.vault = None;
+        platform::close_popups(&self.window, &self.shell);
         for index in 0..self.views.len() {
             self.hide(index);
         }
@@ -303,66 +381,44 @@ impl App {
         }
     }
 
-    fn create_view(&self, index: usize) -> wry::Result<WebView> {
+    fn create_view(&mut self, index: usize) -> wry::Result<WebView> {
         let service = &SERVICES[index];
-        let (title, crash, popup) = (self.proxy.clone(), self.proxy.clone(), self.proxy.clone());
-        let user_agent = self.user_agent.clone();
+        let (title, popup) = (self.proxy.clone(), self.proxy.clone());
         // No IPC handler here: web pages get no way to talk to the app.
-        WebViewBuilder::new()
+        let builder = WebViewBuilder::new_with_web_context(&mut self.web_context)
             .with_url(self.state.url_for(index))
-            .with_user_agent(&self.user_agent)
-            .with_bounds(self.content_bounds())
             .with_back_forward_navigation_gestures(true)
             .with_accept_first_mouse(true)
-            .with_background_throttling(if service.keep_alive {
-                BackgroundThrottlingPolicy::Disabled
-            } else {
-                BackgroundThrottlingPolicy::Throttle
-            })
             .with_permission_handler(|_| PermissionResponse::Default)
             .with_document_title_changed_handler(move |text| {
                 let _ = title.send_event(Msg::Title(index, text));
             })
-            .with_on_web_content_process_terminate_handler(move || {
-                let _ = crash.send_event(Msg::Crashed(index));
-            })
             .with_new_window_req_handler(move |url, features| match classify_new_window(&url) {
-                NewWindow::Popup => {
-                    let proxy = popup.clone();
-                    let webview = popup::open(features, &user_agent, move || {
-                        let _ = proxy.send_event(Msg::PopupClosed);
-                    });
-                    NewWindowResponse::Create { webview }
-                }
+                NewWindow::Popup => platform::open_popup(features, &popup),
                 NewWindow::Browser => {
-                    open_in_browser(&url);
+                    platform::open_in_browser(&url);
                     NewWindowResponse::Deny
                 }
                 NewWindow::Block => NewWindowResponse::Deny,
-            })
-            .build_as_child(&self.window)
-    }
-
-    fn size(&self) -> LogicalSize<f64> {
-        self.window.inner_size().to_logical(self.window.scale_factor())
-    }
-
-    fn content_bounds(&self) -> Rect {
-        let size = self.size();
-        rect(SIDEBAR_WIDTH, (size.width - SIDEBAR_WIDTH).max(1.0), size.height)
+            });
+        let builder = platform::configure(builder, index, service, &self.proxy);
+        let view = self.host.build_content(&self.window, builder)?;
+        platform::view_created(&view, Some(index), &self.proxy);
+        Ok(view)
     }
 
     fn layout(&self) {
-        let size = self.size();
-        let shell_width = if self.locked { size.width } else { SIDEBAR_WIDTH };
-        report(self.shell.set_bounds(rect(0.0, shell_width, size.height)));
-        for view in self.views.iter().flatten() {
-            report(view.set_bounds(self.content_bounds()));
-        }
+        let views = self.views.iter().flatten();
+        report(self.host.layout(&self.window, &self.shell, views, self.locked()));
     }
 
     fn sync_shell(&self, message: &str) {
-        self.run_shell(&format!("setLocked({}, {})", self.locked, json!(message)));
+        self.run_shell(&format!(
+            "setLocked({}, {}, {})",
+            self.locked(),
+            json!(message),
+            json!(self.lock_mode()),
+        ));
     }
 
     fn run_shell(&self, script: &str) {
@@ -381,7 +437,7 @@ impl App {
                 self.state.remember(index, &url);
             }
         }
-        let size = self.size();
+        let size: LogicalSize<f64> = self.window.inner_size().to_logical(self.window.scale_factor());
         (self.state.width, self.state.height) = (size.width, size.height);
         if self.state != self.saved {
             match self.state.save(&self.state_path) {
@@ -392,42 +448,14 @@ impl App {
     }
 }
 
-fn rect(x: f64, width: f64, height: f64) -> Rect {
-    Rect {
-        position: LogicalPosition::new(x, 0.0).into(),
-        size: LogicalSize::new(width, height).into(),
-    }
+fn password_vault_path() -> PathBuf {
+    state::data_dir().join("vault.bin")
 }
 
 fn report<T>(result: wry::Result<T>) {
     if let Err(error) = result {
         eprintln!("WebView error: {error}");
     }
-}
-
-fn open_in_browser(url: &str) {
-    match Command::new("/usr/bin/open").arg(url).spawn() {
-        // Reap the short-lived helper so it does not linger as a zombie.
-        Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
-        Err(error) => eprintln!("Cannot open the browser: {error}"),
-    }
-}
-
-/// The bare WebKit user agent has no browser version, so sites treat it as unsupported.
-/// This is the same engine as Safari; report the version installed on this Mac.
-fn user_agent() -> String {
-    let version = Command::new("/usr/bin/defaults")
-        .args(["read", "/Applications/Safari.app/Contents/Info", "CFBundleShortVersionString"])
-        .output()
-        .ok()
-        .filter(|out| out.status.success())
-        .and_then(|out| String::from_utf8(out.stdout).ok())
-        .map(|v| v.trim().to_owned())
-        .unwrap_or_else(|| "26.0".into());
-    format!(
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 \
-         (KHTML, like Gecko) Version/{version} Safari/605.1.15"
-    )
 }
 
 fn shell_html() -> String {
@@ -437,83 +465,17 @@ fn shell_html() -> String {
         .collect();
     // "</" would end the script element early.
     let services = json!(services).to_string().replace("</", "<\\/");
-    include_str!("ui/shell.html").replace("/*SERVICES*/[]", &services)
-}
-
-fn build_menu() -> muda::Result<Menu> {
-    let item = |id: &str, text: &str, modifiers: Modifiers, key: Code| {
-        MenuItem::with_id(id, text, true, Some(Accelerator::new(modifiers, key)))
-    };
-    let cmd = Modifiers::META;
-    let app = Submenu::with_items(
-        "Social Centre",
-        true,
-        &[
-            &PredefinedMenuItem::about(None, None),
-            &PredefinedMenuItem::separator(),
-            &item("lock", "Zablokuj", cmd, Code::KeyL),
-            &PredefinedMenuItem::separator(),
-            &PredefinedMenuItem::hide(None),
-            &PredefinedMenuItem::hide_others(None),
-            &PredefinedMenuItem::quit(None),
-        ],
-    )?;
-    // Without this menu macOS does not deliver ⌘C / ⌘V to web pages.
-    let edit = Submenu::with_items(
-        "Edycja",
-        true,
-        &[
-            &PredefinedMenuItem::undo(None),
-            &PredefinedMenuItem::redo(None),
-            &PredefinedMenuItem::separator(),
-            &PredefinedMenuItem::cut(None),
-            &PredefinedMenuItem::copy(None),
-            &PredefinedMenuItem::paste(None),
-            &PredefinedMenuItem::select_all(None),
-        ],
-    )?;
-    let go = Submenu::with_items(
-        "Nawigacja",
-        true,
-        &[
-            &item("back", "Wstecz", cmd, Code::BracketLeft),
-            &item("forward", "Dalej", cmd, Code::BracketRight),
-            &item("reload", "Odśwież", cmd, Code::KeyR),
-            &item("home", "Strona główna", cmd | Modifiers::SHIFT, Code::KeyH),
-        ],
-    )?;
-    let accounts = Submenu::with_items(
-        "Konta",
-        true,
-        &[
-            &item("fill", "Uzupełnij login", cmd | Modifiers::SHIFT, Code::KeyL),
-            &item("switch-login", "Uzupełnij następnym kontem", cmd | Modifiers::ALT, Code::KeyL),
-            &PredefinedMenuItem::separator(),
-            &MenuItem::with_id("import", "Importuj loginy z pliku CSV…", true, None),
-            &MenuItem::with_id("forget", "Usuń zaimportowane loginy…", true, None),
-        ],
-    )?;
-    let apps = Submenu::new("Aplikacje", true);
-    let digits = [
-        Code::Digit1, Code::Digit2, Code::Digit3, Code::Digit4, Code::Digit5, Code::Digit6,
-        Code::Digit7, Code::Digit8, Code::Digit9,
-    ];
-    for (index, (service, key)) in SERVICES.iter().zip(digits).enumerate() {
-        apps.append(&item(&format!("select:{index}"), service.name, cmd, key))?;
-    }
-    let window = Submenu::with_items(
-        "Okno",
-        true,
-        &[&PredefinedMenuItem::minimize(None), &PredefinedMenuItem::fullscreen(None)],
-    )?;
-    Menu::with_items(&[&app, &edit, &go, &apps, &accounts, &window])
+    include_str!("ui/shell.html")
+        .replace("/*SERVICES*/[]", &services)
+        .replace("/*MIN*/0", &password::MIN_LENGTH.to_string())
+        .replace("/*MOD*/", if cfg!(target_os = "macos") { "⌘" } else { "Ctrl+" })
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let event_loop = EventLoopBuilder::<Msg>::with_user_event().build();
     let proxy = event_loop.create_proxy();
 
-    let state_path = State::path();
+    let state_path = state::data_dir().join("state.json");
     let state = State::load(&state_path);
     let window = WindowBuilder::new()
         .with_title("Social Centre")
@@ -521,8 +483,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_min_inner_size(LogicalSize::new(640.0, 480.0))
         .build(&event_loop)?;
 
-    let menu = build_menu()?;
-    menu.init_for_nsapp();
+    let menu = menu::build()?;
+    platform::attach_menu(&menu, &window)?;
     let menu_proxy = proxy.clone();
     MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
         if let Some(msg) = Msg::parse(event.id.as_ref()) {
@@ -530,29 +492,46 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     })));
 
+    // Cookies and other site data. macOS manages the location itself.
+    let web_dir = state::data_dir().join("web");
+    if !cfg!(target_os = "macos") {
+        state::create_private_dir(&web_dir)?;
+    }
+    let mut web_context = WebContext::new((!cfg!(target_os = "macos")).then_some(web_dir));
+
+    let host = platform::Host::new(&window);
     let shell_proxy = proxy.clone();
-    let shell = WebViewBuilder::new()
+    let shell = WebViewBuilder::new_with_web_context(&mut web_context)
         .with_html(shell_html())
         .with_accept_first_mouse(true)
         .with_ipc_handler(move |request| {
-            if let Some(msg) = Msg::parse(request.body()) {
+            let body = request.body();
+            let msg = match body.strip_prefix("password:") {
+                Some(password) => Some(Msg::Password(Zeroizing::new(password.into()))),
+                None => Msg::parse(body),
+            };
+            if let Some(msg) = msg {
                 let _ = shell_proxy.send_event(msg);
             }
-        })
-        .build_as_child(&window)?;
+        });
+    let shell = host.build_shell(&window, shell)?;
+    platform::view_created(&shell, None, &proxy);
 
     let mut app = App {
-        window,
         shell,
         views: SERVICES.iter().map(|_| None).collect(),
         active: state.active_index(),
-        locked: true,
+        vault: None,
+        native_unlock: platform::native_unlock_available(),
+        quit: false,
+        host,
+        web_context,
+        window,
         unlocking: false,
         next_login: 0,
         saved: state.clone(),
         state,
         state_path,
-        user_agent: user_agent(),
         proxy,
     };
     app.layout();
@@ -568,7 +547,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 app.save();
                 *control_flow = ControlFlow::WaitUntil(Instant::now() + SAVE_INTERVAL);
             }
-            Event::UserEvent(msg) => app.handle(msg),
+            Event::UserEvent(msg) => {
+                app.handle(msg);
+                if app.quit {
+                    *control_flow = ControlFlow::Exit;
+                }
+            }
             Event::WindowEvent { window_id, event, .. } if window_id == app.window.id() => {
                 match event {
                     WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {

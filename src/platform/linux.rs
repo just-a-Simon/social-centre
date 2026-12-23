@@ -1,0 +1,192 @@
+//! Linux: WebKitGTK. There is no unlock prompt that works on every desktop, so the
+//! app always uses its own master password here.
+use super::SecretResult;
+use crate::{Msg, SIDEBAR_WIDTH, services::Service};
+use gtk::prelude::*;
+use muda::Menu;
+use std::{path::PathBuf, process::Command};
+use tao::{event_loop::EventLoopProxy, platform::unix::WindowExtUnix, window::Window};
+use webkit2gtk::WebViewExt;
+use wry::{
+    NewWindowFeatures, NewWindowResponse, Result, WebView, WebViewBuilder, WebViewBuilderExtUnix,
+    WebViewExtUnix,
+};
+
+/// Lets GTK do the layout. Positioning child windows by hand only works on X11.
+pub struct Host {
+    row: gtk::Box,
+    shell: gtk::Box,
+    content: gtk::Box,
+}
+
+impl Host {
+    pub fn new(window: &Window) -> Self {
+        let new_box = || gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let host = Self { row: new_box(), shell: new_box(), content: new_box() };
+        host.shell.set_size_request(SIDEBAR_WIDTH as i32, -1);
+        host.row.pack_start(&host.shell, false, true, 0);
+        host.row.pack_start(&host.content, true, true, 0);
+        let root = window.default_vbox().expect("tao creates a default box");
+        root.pack_start(&host.row, true, true, 0);
+        host.row.show();
+        host.shell.show();
+        host
+    }
+
+    pub fn build_shell(&self, _window: &Window, builder: WebViewBuilder) -> Result<WebView> {
+        builder.build_gtk(&self.shell)
+    }
+
+    pub fn build_content(&self, _window: &Window, builder: WebViewBuilder) -> Result<WebView> {
+        builder.build_gtk(&self.content)
+    }
+
+    pub fn layout<'a>(
+        &self,
+        _window: &Window,
+        _shell: &WebView,
+        _views: impl Iterator<Item = &'a WebView>,
+        locked: bool,
+    ) -> Result<()> {
+        self.content.set_visible(!locked);
+        self.row.set_child_packing(&self.shell, locked, true, 0, gtk::PackType::Start);
+        Ok(())
+    }
+}
+
+pub fn native_unlock_available() -> bool {
+    false
+}
+
+pub fn verify_user(_window: &Window, done: impl Fn(std::result::Result<(), String>) + Send + 'static) {
+    done(Err("Ten system używa hasła głównego".into()));
+}
+
+pub fn load_secret() -> SecretResult<Option<Vec<u8>>> {
+    Err("Ten system używa hasła głównego".into())
+}
+
+pub fn store_secret(_bytes: &[u8]) -> SecretResult<()> {
+    Err("Ten system używa hasła głównego".into())
+}
+
+pub fn attach_menu(menu: &Menu, window: &Window) -> muda::Result<()> {
+    menu.init_for_gtk_window(window.gtk_window(), window.default_vbox())
+}
+
+pub fn configure<'a>(
+    builder: WebViewBuilder<'a>,
+    _index: usize,
+    _service: &Service,
+    _proxy: &EventLoopProxy<Msg>,
+) -> WebViewBuilder<'a> {
+    builder
+}
+
+pub fn view_created(view: &WebView, index: Option<usize>, proxy: &EventLoopProxy<Msg>) {
+    let Some(index) = index else { return };
+    let proxy = proxy.clone();
+    view.webview().connect_web_process_terminated(move |_, _| {
+        let _ = proxy.send_event(Msg::Crashed(index));
+    });
+}
+
+/// wry can open popups by itself, but leaves an empty window behind when the page calls
+/// `window.close()`, which is how "Sign in with…" windows finish.
+pub fn open_popup(features: NewWindowFeatures, _proxy: &EventLoopProxy<Msg>) -> NewWindowResponse {
+    let opener = features.opener.webview;
+    let webview = webkit2gtk::WebView::builder().related_view(&opener).build();
+    if let Some(settings) = WebViewExt::settings(&opener) {
+        webview.set_settings(&settings);
+    }
+    let window = gtk::Window::new(gtk::WindowType::Toplevel);
+    window.set_title("Social Centre");
+    window.set_default_size(600, 720);
+    // Lets `close_popups` find it.
+    if let Some(main) = opener.toplevel().and_then(|w| w.downcast::<gtk::Window>().ok()) {
+        window.set_application(main.application().as_ref());
+    }
+    window.add(&webview);
+    let weak = window.downgrade();
+    webview.connect_close(move |_| {
+        if let Some(window) = weak.upgrade() {
+            window.close();
+        }
+    });
+    window.show_all();
+    NewWindowResponse::Create { webview }
+}
+
+pub fn purge_popups() {}
+
+pub fn close_popups(window: &Window, _shell: &WebView) {
+    let main = window.gtk_window();
+    let Some(app) = main.application() else { return };
+    for other in app.windows() {
+        if other != *main.upcast_ref::<gtk::Window>() {
+            other.close();
+        }
+    }
+}
+
+pub fn open_in_browser(url: &str) {
+    match Command::new("xdg-open").arg(url).spawn() {
+        // Reap the short-lived helper so it does not linger as a zombie.
+        Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
+        Err(error) => eprintln!("Cannot open the browser: {error}"),
+    }
+}
+
+pub fn pick_csv(window: &Window, done: impl Fn(PathBuf) + Send + 'static) {
+    let dialog = gtk::FileChooserDialog::with_buttons(
+        Some("Wybierz plik CSV z hasłami wyeksportowany z przeglądarki"),
+        Some(window.gtk_window()),
+        gtk::FileChooserAction::Open,
+        &[("Anuluj", gtk::ResponseType::Cancel), ("Otwórz", gtk::ResponseType::Accept)],
+    );
+    dialog.set_modal(true);
+    let filter = gtk::FileFilter::new();
+    filter.set_name(Some("CSV"));
+    filter.add_pattern("*.csv");
+    dialog.add_filter(filter);
+    dialog.connect_response(move |dialog, response| {
+        let path = dialog.filename();
+        dialog.close();
+        if response == gtk::ResponseType::Accept
+            && let Some(path) = path
+        {
+            done(path);
+        }
+    });
+    dialog.show();
+}
+
+/// Shows a message. `done` receives the index of the chosen button; the first is the default.
+pub fn ask(
+    window: &Window,
+    title: &str,
+    text: &str,
+    buttons: &[&str],
+    done: impl Fn(usize) + Send + 'static,
+) {
+    let dialog = gtk::MessageDialog::new(
+        Some(window.gtk_window()),
+        gtk::DialogFlags::MODAL,
+        gtk::MessageType::Info,
+        gtk::ButtonsType::None,
+        title,
+    );
+    dialog.set_secondary_text(Some(text));
+    for (index, button) in buttons.iter().enumerate() {
+        dialog.add_button(button, gtk::ResponseType::Other(index as u16));
+    }
+    dialog.set_default_response(gtk::ResponseType::Other(0));
+    dialog.connect_response(move |dialog, response| {
+        dialog.close();
+        done(match response {
+            gtk::ResponseType::Other(index) => index.into(),
+            _ => 0,
+        });
+    });
+    dialog.show();
+}

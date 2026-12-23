@@ -4,7 +4,7 @@
 <style>
   * { box-sizing: border-box; margin: 0 }
   html, body { height: 100% }
-  body { background: #15171c; color: #eceef2; font: 14px -apple-system, sans-serif;
+  body { background: #15171c; color: #eceef2; font: 14px system-ui, -apple-system, sans-serif;
          overflow: hidden; user-select: none; -webkit-user-select: none; cursor: default }
   button { font: inherit; color: inherit; border: 0; background: none }
   button:focus-visible { outline: 2px solid #8ab4ff; outline-offset: 2px }
@@ -34,7 +34,15 @@
   main svg { width: 44px; height: 44px; color: #a3a9b6 }
   h1 { font-size: 24px; font-weight: 600 }
   p { color: #a3a9b6; max-width: 40ch; line-height: 1.5 }
-  #unlock { margin-top: 8px; padding: 11px 26px; border-radius: 10px; background: #2f6fed;
+  form { display: flex; flex-direction: column; gap: 10px; margin-top: 8px }
+  input { width: 260px; padding: 11px 14px; border-radius: 10px; border: 1px solid #3a3f4b;
+          background: #1e2128; color: inherit; font: inherit }
+  input:focus { outline: 2px solid #8ab4ff; border-color: transparent }
+  .native input, .password #repeat { display: none }
+  #reset { color: #a3a9b6; font-size: 13px; text-decoration: underline }
+  #reset[hidden] { display: none }
+  #unlock:disabled { opacity: .6 }
+  #unlock { padding: 11px 26px; border-radius: 10px; background: #2f6fed;
             color: #fff; font-weight: 600 }
   #unlock:hover { background: #4480f5 }
   #error { color: #ff8a8a; min-height: 21px }
@@ -43,16 +51,21 @@
 <nav aria-label="Aplikacje">
   <div id="apps"></div>
   <div id="tools">
-    <button id="fill" title="Uzupełnij login  ⇧⌘L" aria-label="Uzupełnij login"><svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3"/></svg></button>
-    <button id="lock" title="Zablokuj  ⌘L" aria-label="Zablokuj"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
+    <button id="fill" title="Uzupełnij login  /*MOD*/Shift+L" aria-label="Uzupełnij login"><svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3"/></svg></button>
+    <button id="lock" title="Zablokuj  /*MOD*/L" aria-label="Zablokuj"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
   </div>
 </nav>
 <main>
   <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
   <h1>Social Centre</h1>
-  <p>Odblokuj raz, a wszystkie podpięte konta będą gotowe.</p>
-  <button id="unlock">Odblokuj</button>
+  <p id="hint"></p>
+  <form id="form">
+    <input id="password" type="password" placeholder="Hasło główne" aria-label="Hasło główne">
+    <input id="repeat" type="password" placeholder="Powtórz hasło" aria-label="Powtórz hasło">
+    <button id="unlock"></button>
+  </form>
   <p id="error" role="alert"></p>
+  <button id="reset" type="button">Nie pamiętam hasła</button>
 </main>
 <script>
   const send = m => window.ipc.postMessage(m)
@@ -60,7 +73,7 @@
   const services = /*SERVICES*/[]
   services.forEach((s, i) => {
     const b = document.createElement('button')
-    b.title = `${s.name}  ⌘${i + 1}`
+    b.title = `${s.name}  /*MOD*/${i + 1}`
     b.setAttribute('aria-label', s.name)
     b.style.setProperty('--c', s.color)
     b.innerHTML = s.icon + '<span class="badge"></span>'
@@ -69,11 +82,36 @@
   })
   for (const id of ['fill', 'lock']) document.getElementById(id).onclick = () => send(id)
   const error = document.getElementById('error')
-  document.getElementById('unlock').onclick = () => { error.textContent = ''; send('unlock') }
+  const [form, password, repeat, unlock, reset, hint] =
+    ['form', 'password', 'repeat', 'unlock', 'reset', 'hint'].map(id => document.getElementById(id))
+  let mode = ''
+  reset.onclick = () => send('reset')
+  form.onsubmit = e => {
+    e.preventDefault()
+    error.textContent = ''
+    if (mode === 'native') return send('unlock')
+    if (mode === 'create' && password.value.length < /*MIN*/0)
+      return error.textContent = 'Hasło musi mieć co najmniej /*MIN*/0 znaków'
+    if (mode === 'create' && password.value !== repeat.value)
+      return error.textContent = 'Hasła nie są takie same'
+    unlock.disabled = true
+    send('password:' + password.value)
+  }
   // Called from Rust.
-  const setLocked = (locked, message) => {
+  const setLocked = (locked, message, newMode) => {
+    mode = newMode
+    form.className = mode
+    reset.hidden = mode !== 'password'
+    hint.textContent = mode === 'create'
+      ? 'Ustaw hasło główne. Zaszyfruje zapisane loginy i będzie odblokowywać aplikację.'
+      : 'Odblokuj raz, a wszystkie podpięte konta będą gotowe.'
+    unlock.textContent = mode === 'create' ? 'Ustaw hasło' : 'Odblokuj'
+    unlock.disabled = false
+    password.value = repeat.value = ''
     document.body.classList.toggle('unlocked', !locked)
     error.textContent = message
+    // Only works once the form is visible.
+    if (locked) (mode === 'native' ? unlock : password).focus()
   }
   const setActive = i => services.forEach((_, n) => apps.children[n].classList.toggle('active', n === i))
   const setBadge = (i, text) => apps.children[i].querySelector('.badge').textContent = text

@@ -1,12 +1,20 @@
 #!/bin/sh
-# Builds dist/Social Centre.app
+# Usage: scripts/macos.sh [arm64|x86_64]    (default: this Mac)
+# Builds dist/macos-<cpu>/Social Centre.app and a zip of it.
+# Building for the other CPU needs rustup: brew install rustup
 set -eu
 cd "$(dirname "$0")/.."
-cargo build --release "$@"
-app="dist/Social Centre.app"
+cpu=${1:-$(uname -m)}
+case $cpu in
+  arm64) target=aarch64-apple-darwin ;;
+  x86_64) target=x86_64-apple-darwin ;;
+  *) echo "Unknown CPU: $cpu" >&2; exit 1 ;;
+esac
+cargo build --release --locked --target "$target"
+app="dist/macos-$cpu/Social Centre.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
-cp target/release/social-centre "$app/Contents/MacOS/"
+cp "target/$target/release/social-centre" "$app/Contents/MacOS/"
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -24,4 +32,5 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 codesign --force --sign - "$app"
-echo "Gotowe: $PWD/$app"
+ditto -c -k --keepParent "$app" "dist/social-centre-macos-$cpu.zip"
+echo "Built $app"

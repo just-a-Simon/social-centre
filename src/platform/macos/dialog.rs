@@ -4,8 +4,9 @@ use objc2::MainThreadMarker;
 use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSModalResponse, NSModalResponseOK, NSOpenPanel, NSWindow};
 use objc2_foundation::{NSArray, NSString};
 use std::path::PathBuf;
+use tao::{platform::macos::WindowExtMacOS, window::Window};
 
-pub fn pick_csv(done: impl Fn(PathBuf) + 'static) {
+pub fn pick_csv(_window: &Window, done: impl Fn(PathBuf) + Send + 'static) {
     let panel = NSOpenPanel::openPanel(main_thread());
     panel.setMessage(Some(&NSString::from_str(
         "Wybierz plik CSV z hasłami wyeksportowany z przeglądarki lub aplikacji Hasła",
@@ -24,12 +25,12 @@ pub fn pick_csv(done: impl Fn(PathBuf) + 'static) {
 }
 
 /// Shows a sheet. `done` receives the index of the chosen button; the first is the default.
-pub fn show(
-    window: &NSWindow,
+pub fn ask(
+    window: &Window,
     title: &str,
     text: &str,
     buttons: &[&str],
-    done: impl Fn(usize) + 'static,
+    done: impl Fn(usize) + Send + 'static,
 ) {
     let alert = NSAlert::new(main_thread());
     alert.setMessageText(&NSString::from_str(title));
@@ -40,6 +41,8 @@ pub fn show(
     let handler = RcBlock::new(move |response: NSModalResponse| {
         done(usize::try_from(response - NSAlertFirstButtonReturn).unwrap_or(0));
     });
+    // SAFETY: tao returns its own live NSWindow.
+    let window = unsafe { &*window.ns_window().cast::<NSWindow>() };
     alert.beginSheetModalForWindow_completionHandler(window, Some(&handler));
 }
 

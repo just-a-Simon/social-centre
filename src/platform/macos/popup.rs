@@ -12,7 +12,8 @@ use objc2_foundation::{
 };
 use objc2_web_kit::{WKUIDelegate, WKWebView};
 use std::cell::{Cell, RefCell};
-use wry::NewWindowFeatures;
+use tao::window::Window;
+use wry::{NewWindowFeatures, WebView};
 
 struct Ivars {
     closed: Cell<bool>,
@@ -117,7 +118,7 @@ pub fn purge() {
     }
 }
 
-pub fn close_all() {
+pub fn close_all(_window: &Window, _shell: &WebView) {
     let windows: Vec<_> = POPUPS.with_borrow(|p| p.iter().map(|p| p.window.clone()).collect());
     for window in windows {
         window.close();

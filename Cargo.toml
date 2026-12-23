@@ -2,19 +2,51 @@
 name = "social-centre"
 version = "0.1.0"
 edition = "2024"
+description = "Messenger, Facebook, Instagram, X and TikTok in one window"
 
 [dependencies]
-block2 = "0.6.2"
-csv = "1.4.0"
+argon2 = "0.5"
+chacha20poly1305 = "0.10"
+csv = "1.4"
+dirs = "7"
+getrandom = "0.3"
 muda = "0.22.3"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+tao = "0.38.0"
+url = "2.5.9"
+wry = "0.58.2"
+zeroize = "1.8"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6.2"
 objc2 = "0.6.5"
 objc2-app-kit = "0.3.2"
 objc2-foundation = "0.3.2"
 objc2-local-authentication = "0.3.2"
 objc2-web-kit = "0.3.2"
 security-framework = "3.7.0"
-serde = { version = "1.0.230", features = ["derive"] }
-serde_json = "1.0.157"
-tao = "0.38.0"
-url = "2.5.9"
-wry = "0.58.2"
+
+# Same versions as wry uses, so that the types match.
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
+webkit2gtk = "3"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+webview2-com = "0.39"
+windows-future = "0.3"
+windows = { version = "0.62", features = [
+    "Foundation",
+    "Security_Credentials_UI",
+    "Win32_Foundation",
+    "Win32_Security_Cryptography",
+    "Win32_System_WinRT",
+    "Win32_UI_Controls_Dialogs",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+lto = "thin"
+strip = true

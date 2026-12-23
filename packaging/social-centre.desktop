@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Social Centre
+Comment=Messenger, Facebook, Instagram, X i TikTok w jednym oknie
+Exec=social-centre
+Icon=internet-chat
+Categories=Network;InstantMessaging;

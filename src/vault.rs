@@ -1,16 +1,17 @@
-//! Imported logins. They are kept as a single encrypted macOS Keychain item and are
-//! never written to disk by the app itself.
+//! Imported logins, always encrypted at rest: by the operating system where the app
+//! unlocks natively (Keychain, DPAPI), otherwise with the master password.
 //!
 //! Encrypted rather than hashed: a hash cannot be turned back into the password
 //! that a sign-in form needs.
-use crate::services::{SERVICES, Service};
+use crate::{
+    password::PasswordVault,
+    platform,
+    services::{SERVICES, Service},
+};
 use serde::{Deserialize, Serialize};
 use std::{error::Error, path::Path};
 use url::Url;
-
-const KEYCHAIN_SERVICE: &str = "local.socialcentre.app";
-const KEYCHAIN_ACCOUNT: &str = "imported-logins";
-const ITEM_NOT_FOUND: i32 = -25300;
+use zeroize::Zeroizing;
 
 // No `Debug`, so a password cannot end up in a log by accident.
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
@@ -22,37 +23,47 @@ pub struct Login {
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
-pub fn load() -> Result<Vec<Login>> {
-    match security_framework::passwords::get_generic_password(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT) {
-        Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
-        Err(error) if error.code() == ITEM_NOT_FOUND => Ok(Vec::new()),
-        Err(error) => Err(error.into()),
-    }
+/// Exists only while the app is unlocked.
+pub enum Vault {
+    System,
+    Password(PasswordVault),
 }
 
-fn store(logins: &[Login]) -> Result<()> {
-    let bytes = serde_json::to_vec(logins)?;
-    security_framework::passwords::set_generic_password(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT, &bytes)?;
-    Ok(())
-}
-
-pub fn clear() -> Result<()> {
-    match security_framework::passwords::delete_generic_password(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT)
-    {
-        Err(error) if error.code() != ITEM_NOT_FOUND => Err(error.into()),
-        _ => Ok(()),
+impl Vault {
+    pub fn load(&self) -> Result<Vec<Login>> {
+        let bytes = match self {
+            Vault::System => platform::load_secret()?.map(Zeroizing::new),
+            Vault::Password(vault) => Some(vault.read()?),
+        };
+        Ok(match bytes {
+            Some(bytes) => serde_json::from_slice(&bytes)?,
+            None => Vec::new(),
+        })
     }
-}
 
-/// Imports logins for supported services and returns how many the file contained.
-pub fn import(path: &Path) -> Result<usize> {
-    let imported = parse_csv(&std::fs::read(path)?)?;
-    if !imported.is_empty() {
-        let mut logins = load()?;
-        merge(&mut logins, &imported);
-        store(&logins)?;
+    fn store(&self, logins: &[Login]) -> Result<()> {
+        let bytes = Zeroizing::new(serde_json::to_vec(logins)?);
+        match self {
+            Vault::System => platform::store_secret(&bytes)?,
+            Vault::Password(vault) => vault.write(&bytes)?,
+        }
+        Ok(())
     }
-    Ok(imported.len())
+
+    pub fn clear(&self) -> Result<()> {
+        self.store(&[])
+    }
+
+    /// Imports logins for supported services and returns how many the file contained.
+    pub fn import(&self, path: &Path) -> Result<usize> {
+        let imported = parse_csv(&Zeroizing::new(std::fs::read(path)?))?;
+        if !imported.is_empty() {
+            let mut logins = self.load()?;
+            merge(&mut logins, &imported);
+            self.store(&logins)?;
+        }
+        Ok(imported.len())
+    }
 }
 
 /// Reads exports from Chrome, Edge, Safari, Apple Passwords and Firefox.

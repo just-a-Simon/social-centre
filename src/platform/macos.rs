@@ -1,0 +1,97 @@
+//! macOS: WebKit, Touch ID and the Keychain.
+mod auth;
+mod dialog;
+mod popup;
+
+pub use super::child::Host;
+use super::SecretResult;
+use crate::{Msg, services::Service};
+pub use auth::{native_unlock_available, verify_user};
+pub use dialog::{ask, pick_csv};
+use muda::Menu;
+pub use popup::{close_all as close_popups, purge as purge_popups};
+use std::{process::Command, sync::OnceLock};
+use tao::{event_loop::EventLoopProxy, window::Window};
+use wry::{
+    BackgroundThrottlingPolicy, NewWindowFeatures, NewWindowResponse, WebView, WebViewBuilder,
+    WebViewBuilderExtDarwin,
+};
+
+const KEYCHAIN_SERVICE: &str = "local.socialcentre.app";
+const KEYCHAIN_ACCOUNT: &str = "imported-logins";
+const ITEM_NOT_FOUND: i32 = -25300;
+
+pub fn load_secret() -> SecretResult<Option<Vec<u8>>> {
+    match security_framework::passwords::get_generic_password(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.code() == ITEM_NOT_FOUND => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+pub fn store_secret(bytes: &[u8]) -> SecretResult<()> {
+    security_framework::passwords::set_generic_password(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT, bytes)?;
+    Ok(())
+}
+
+pub fn attach_menu(menu: &Menu, _window: &Window) -> muda::Result<()> {
+    menu.init_for_nsapp();
+    Ok(())
+}
+
+pub fn configure<'a>(
+    builder: WebViewBuilder<'a>,
+    index: usize,
+    service: &Service,
+    proxy: &EventLoopProxy<Msg>,
+) -> WebViewBuilder<'a> {
+    let proxy = proxy.clone();
+    builder
+        .with_user_agent(user_agent())
+        .with_background_throttling(if service.keep_alive {
+            BackgroundThrottlingPolicy::Disabled
+        } else {
+            BackgroundThrottlingPolicy::Throttle
+        })
+        .with_on_web_content_process_terminate_handler(move || {
+            let _ = proxy.send_event(Msg::Crashed(index));
+        })
+}
+
+pub fn view_created(_view: &WebView, _index: Option<usize>, _proxy: &EventLoopProxy<Msg>) {}
+
+pub fn open_popup(features: NewWindowFeatures, proxy: &EventLoopProxy<Msg>) -> NewWindowResponse {
+    let proxy = proxy.clone();
+    let webview = popup::open(features, user_agent(), move || {
+        let _ = proxy.send_event(Msg::PopupClosed);
+    });
+    NewWindowResponse::Create { webview }
+}
+
+pub fn open_in_browser(url: &str) {
+    match Command::new("/usr/bin/open").arg(url).spawn() {
+        // Reap the short-lived helper so it does not linger as a zombie.
+        Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
+        Err(error) => eprintln!("Cannot open the browser: {error}"),
+    }
+}
+
+/// The bare WebKit user agent has no browser version, so sites treat it as unsupported.
+/// This is the same engine as Safari; report the version installed on this Mac.
+fn user_agent() -> &'static str {
+    static USER_AGENT: OnceLock<String> = OnceLock::new();
+    USER_AGENT.get_or_init(|| {
+        let version = Command::new("/usr/bin/defaults")
+            .args(["read", "/Applications/Safari.app/Contents/Info", "CFBundleShortVersionString"])
+            .output()
+            .ok()
+            .filter(|out| out.status.success())
+            .and_then(|out| String::from_utf8(out.stdout).ok())
+            .map(|v| v.trim().to_owned())
+            .unwrap_or_else(|| "26.0".into());
+        format!(
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 \
+             (KHTML, like Gecko) Version/{version} Safari/605.1.15"
+        )
+    })
+}

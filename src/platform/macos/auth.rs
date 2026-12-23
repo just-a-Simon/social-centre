@@ -3,9 +3,16 @@ use block2::RcBlock;
 use objc2::runtime::Bool;
 use objc2_foundation::{NSError, NSString};
 use objc2_local_authentication::{LAContext, LAPolicy};
+use tao::window::Window;
+
+/// False when the Mac account has no password.
+pub fn native_unlock_available() -> bool {
+    let policy = LAPolicy::DeviceOwnerAuthentication;
+    unsafe { LAContext::new().canEvaluatePolicy_error(policy) }.is_ok()
+}
 
 /// Asks the system to verify the user. `done` may run on any thread.
-pub fn verify_user(done: impl Fn(Result<(), String>) + Send + 'static) {
+pub fn verify_user(_window: &Window, done: impl Fn(Result<(), String>) + Send + 'static) {
     // Touch ID or Apple Watch, falling back to the account password.
     let policy = LAPolicy::DeviceOwnerAuthentication;
     let context = unsafe { LAContext::new() };

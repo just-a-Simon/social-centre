@@ -1,0 +1,285 @@
+//! Windows: WebView2, Windows Hello and DPAPI.
+pub use super::child::Host;
+use super::SecretResult;
+use crate::{Msg, services::Service, state};
+use muda::Menu;
+use std::{
+    os::windows::ffi::OsStringExt,
+    path::PathBuf,
+    ptr, thread,
+};
+use tao::{event_loop::EventLoopProxy, platform::windows::WindowExtWindows, window::Window};
+use webview2_com::{
+    AcceleratorKeyPressedEventHandler,
+    Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN,
+    },
+};
+use windows::{
+    Security::Credentials::UI::{
+        UserConsentVerificationResult, UserConsentVerifier, UserConsentVerifierAvailability,
+    },
+    Win32::{
+        Foundation::{HLOCAL, HWND, LPARAM, LocalFree, WPARAM},
+        Security::Cryptography::{
+            CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData,
+        },
+        System::WinRT::IUserConsentVerifierInterop,
+        UI::{
+            Controls::Dialogs::{
+                GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_HIDEREADONLY, OFN_NOCHANGEDIR,
+                OPENFILENAMEW,
+            },
+            Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT},
+            Shell::ShellExecuteW,
+            WindowsAndMessaging::{
+                EnumWindows, GetWindowThreadProcessId, IDYES, IsWindowVisible, MB_DEFBUTTON2,
+                MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, MB_YESNO, MessageBoxW, PostMessageW,
+                SW_SHOWNORMAL, WM_CLOSE,
+            },
+        },
+    },
+    core::{BOOL, HSTRING, PCWSTR, PWSTR, factory, w},
+};
+use windows_future::IAsyncOperation;
+use wry::{
+    NewWindowFeatures, NewWindowResponse, WebView, WebViewBuilder, WebViewBuilderExtWindows,
+    WebViewExtWindows,
+};
+
+/// Runs on its own thread, because waiting would block the window's message loop.
+pub fn native_unlock_available() -> bool {
+    thread::spawn(|| {
+        let availability = UserConsentVerifier::CheckAvailabilityAsync()?.join()?;
+        windows::core::Result::Ok(availability == UserConsentVerifierAvailability::Available)
+    })
+    .join()
+    .is_ok_and(|result| result.unwrap_or(false))
+}
+
+/// Windows Hello: face, fingerprint or PIN.
+pub fn verify_user(window: &Window, done: impl Fn(Result<(), String>) + Send + 'static) {
+    let hwnd = window.hwnd();
+    thread::spawn(move || {
+        let verify = || -> windows::core::Result<UserConsentVerificationResult> {
+            let interop = factory::<UserConsentVerifier, IUserConsentVerifierInterop>()?;
+            let message = HSTRING::from("Odblokuj swoje konta społecznościowe");
+            // SAFETY: the main window lives as long as the app.
+            let operation: IAsyncOperation<UserConsentVerificationResult> = unsafe {
+                interop.RequestVerificationForWindowAsync(HWND(hwnd as _), &message)?
+            };
+            operation.join()
+        };
+        done(match verify() {
+            Ok(UserConsentVerificationResult::Verified) => Ok(()),
+            Ok(_) => Err("Nie udało się potwierdzić tożsamości".into()),
+            Err(error) => Err(error.message()),
+        });
+    });
+}
+
+fn secret_path() -> PathBuf {
+    state::data_dir().join("logins.dpapi")
+}
+
+/// DPAPI ties the data to this Windows account on this computer.
+fn dpapi(input: &[u8], encrypt: bool) -> windows::core::Result<Vec<u8>> {
+    let input = CRYPT_INTEGER_BLOB {
+        cbData: u32::try_from(input.len()).expect("the login list is small"),
+        pbData: input.as_ptr().cast_mut(),
+    };
+    let mut output = CRYPT_INTEGER_BLOB::default();
+    // SAFETY: the system does not modify the input; it allocates the output, which is
+    // copied, wiped and released below.
+    unsafe {
+        let flags = CRYPTPROTECT_UI_FORBIDDEN;
+        if encrypt {
+            CryptProtectData(&input, PCWSTR::null(), None, None, None, flags, &mut output)?;
+        } else {
+            CryptUnprotectData(&input, None, None, None, None, flags, &mut output)?;
+        }
+        let slice = std::slice::from_raw_parts_mut(output.pbData, output.cbData as usize);
+        let bytes = slice.to_vec();
+        zeroize::Zeroize::zeroize(slice);
+        LocalFree(Some(HLOCAL(output.pbData.cast())));
+        Ok(bytes)
+    }
+}
+
+pub fn load_secret() -> SecretResult<Option<Vec<u8>>> {
+    match std::fs::read(secret_path()) {
+        Ok(bytes) => Ok(Some(dpapi(&bytes, false)?)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+pub fn store_secret(bytes: &[u8]) -> SecretResult<()> {
+    Ok(state::write_private(&secret_path(), &dpapi(bytes, true)?)?)
+}
+
+pub fn attach_menu(menu: &Menu, window: &Window) -> muda::Result<()> {
+    // SAFETY: the handle belongs to a window that lives as long as the app.
+    unsafe { menu.init_for_hwnd(window.hwnd()) }
+}
+
+pub fn configure<'a>(
+    builder: WebViewBuilder<'a>,
+    _index: usize,
+    _service: &Service,
+    _proxy: &EventLoopProxy<Msg>,
+) -> WebViewBuilder<'a> {
+    // Keep Edge's own ⟨Ctrl+P⟩, ⟨F5⟩ and similar shortcuts.
+    builder.with_browser_accelerator_keys(true)
+}
+
+/// WebView2 receives the keyboard directly, so menu shortcuts have to be caught here.
+pub fn view_created(view: &WebView, _index: Option<usize>, proxy: &EventLoopProxy<Msg>) {
+    let proxy = proxy.clone();
+    let handler = AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
+        let Some(args) = args else { return Ok(()) };
+        let mut kind = COREWEBVIEW2_KEY_EVENT_KIND::default();
+        let mut key = 0;
+        // SAFETY: plain getters writing to local variables.
+        unsafe {
+            args.KeyEventKind(&mut kind)?;
+            args.VirtualKey(&mut key)?;
+        }
+        let down = |key: u16| unsafe { GetKeyState(key.into()) } < 0;
+        // AltGr reports Ctrl+Alt. Ignoring it keeps letters such as "ł" working.
+        if kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && down(VK_CONTROL.0) && !down(VK_MENU.0)
+            && let Some(msg) = shortcut(key, down(VK_SHIFT.0)).and_then(|c| Msg::parse(&c))
+        {
+            unsafe { args.SetHandled(true)? };
+            let _ = proxy.send_event(msg);
+        }
+        Ok(())
+    }));
+    let mut token = 0;
+    // SAFETY: called on the thread that owns the controller.
+    if let Err(error) = unsafe { view.controller().add_AcceleratorKeyPressed(&handler, &mut token) } {
+        eprintln!("Keyboard shortcuts are unavailable: {error}");
+    }
+}
+
+/// Must match the accelerators in `menu.rs`. Keys are Windows virtual-key codes.
+fn shortcut(key: u32, shift: bool) -> Option<String> {
+    let command = match (key, shift) {
+        (0x31..=0x39, false) => return Some(format!("select:{}", key - 0x31)),
+        (0x4C, false) => "lock",         // L
+        (0x4C, true) => "fill",          // L
+        (0x4B, true) => "switch-login",  // K
+        (0x48, true) => "home",          // H
+        (0x51, false) => "quit",         // Q
+        (0x52, false) => "reload",       // R
+        (0xDB, false) => "back",         // [
+        (0xDD, false) => "forward",      // ]
+        _ => return None,
+    };
+    Some(command.into())
+}
+
+pub fn open_popup(_features: NewWindowFeatures, _proxy: &EventLoopProxy<Msg>) -> NewWindowResponse {
+    NewWindowResponse::Allow
+}
+
+pub fn purge_popups() {}
+
+/// Popups belong to the WebView2 browser process, which serves only this app.
+pub fn close_popups(_window: &Window, shell: &WebView) {
+    unsafe extern "system" fn close(hwnd: HWND, browser: LPARAM) -> BOOL {
+        let mut process = 0;
+        unsafe {
+            GetWindowThreadProcessId(hwnd, Some(&mut process));
+            if process as isize == browser.0 && IsWindowVisible(hwnd).as_bool() {
+                let _ = PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
+            }
+        }
+        true.into()
+    }
+    let mut browser = 0;
+    // SAFETY: the callback only uses its arguments and does not outlive the call.
+    unsafe {
+        if shell.webview().BrowserProcessId(&mut browser).is_ok() && browser != 0 {
+            let _ = EnumWindows(Some(close), LPARAM(browser as isize));
+        }
+    }
+}
+
+pub fn open_in_browser(url: &str) {
+    // SAFETY: both strings outlive the call. `url` was checked to be http(s).
+    unsafe {
+        ShellExecuteW(None, w!("open"), &HSTRING::from(url), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);
+    }
+}
+
+pub fn pick_csv(window: &Window, done: impl Fn(PathBuf) + Send + 'static) {
+    let hwnd = window.hwnd();
+    thread::spawn(move || {
+        let mut path = vec![0u16; 32768];
+        let mut dialog = OPENFILENAMEW {
+            lStructSize: size_of::<OPENFILENAMEW>() as u32,
+            hwndOwner: HWND(hwnd as _),
+            lpstrFilter: w!("CSV\0*.csv\0"),
+            lpstrTitle: w!("Wybierz plik CSV z hasłami wyeksportowany z przeglądarki"),
+            lpstrFile: PWSTR(path.as_mut_ptr()),
+            nMaxFile: path.len() as u32,
+            Flags: OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR,
+            ..Default::default()
+        };
+        // SAFETY: `path` outlives the call and its length is passed along.
+        if unsafe { GetOpenFileNameW(ptr::from_mut(&mut dialog)) }.as_bool() {
+            let end = path.iter().position(|&c| c == 0).unwrap_or(path.len());
+            done(PathBuf::from(std::ffi::OsString::from_wide(&path[..end])));
+        }
+    });
+}
+
+/// Shows a message. `done` receives the index of the chosen button; the first is the default.
+/// Windows message boxes have fixed labels, so two buttons become "No" and "Yes".
+pub fn ask(
+    window: &Window,
+    title: &str,
+    text: &str,
+    buttons: &[&str],
+    done: impl Fn(usize) + Send + 'static,
+) {
+    let hwnd = window.hwnd();
+    let style = if buttons.len() > 1 {
+        MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING
+    } else {
+        MB_OK | MB_ICONINFORMATION
+    };
+    let (title, text) = (HSTRING::from(title), HSTRING::from(text));
+    thread::spawn(move || {
+        // SAFETY: the strings outlive the call.
+        let answer = unsafe { MessageBoxW(Some(HWND(hwnd as _)), &text, &title, style) };
+        done(usize::from(answer == IDYES));
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dpapi_round_trip() {
+        let secret = b"hunter2 hunter2";
+        let encrypted = dpapi(secret, true).unwrap();
+        assert!(!encrypted.windows(7).any(|w| w == b"hunter2"));
+        assert_eq!(dpapi(&encrypted, false).unwrap(), secret);
+    }
+
+    #[test]
+    fn every_shortcut_is_a_known_command() {
+        for key in 0..=0xFF {
+            for shift in [false, true] {
+                if let Some(command) = shortcut(key, shift)
+                    && !command.starts_with("select:")
+                {
+                    assert!(Msg::parse(&command).is_some(), "{command}");
+                }
+            }
+        }
+    }
+}

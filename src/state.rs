@@ -3,7 +3,8 @@ use crate::services::SERVICES;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
-    fs, io,
+    fs,
+    io::{self, Write},
     path::{Path, PathBuf},
 };
 
@@ -22,12 +23,36 @@ impl Default for State {
     }
 }
 
-impl State {
-    pub fn path() -> PathBuf {
-        PathBuf::from(std::env::var_os("HOME").expect("HOME is not set"))
-            .join("Library/Application Support/SocialCentre/state.json")
-    }
+/// Per-user data that stays on this computer.
+pub fn data_dir() -> PathBuf {
+    dirs::data_local_dir().expect("the user has a home folder").join("SocialCentre")
+}
 
+pub fn create_private_dir(path: &Path) -> io::Result<()> {
+    let mut builder = fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(path)
+}
+
+/// Readable by the user only. Written to a temporary file first, so a crash cannot
+/// leave a half-written one. Windows already keeps the folder private to the user.
+pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    create_private_dir(path.parent().expect("the path has a parent"))?;
+    let tmp = path.with_extension("tmp");
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(&tmp)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(tmp, path)
+}
+
+impl State {
     /// A missing or damaged file just means starting fresh.
     pub fn load(path: &Path) -> Self {
         fs::read(path)
@@ -36,14 +61,8 @@ impl State {
             .unwrap_or_default()
     }
 
-    /// Written to a temporary file first, so a crash cannot leave a half-written state.
     pub fn save(&self, path: &Path) -> io::Result<()> {
-        use std::os::unix::fs::PermissionsExt;
-        fs::create_dir_all(path.parent().expect("state path has a parent"))?;
-        let tmp = path.with_extension("tmp");
-        fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
-        fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600))?;
-        fs::rename(tmp, path)
+        write_private(path, &serde_json::to_vec_pretty(self)?)
     }
 
     pub fn active_index(&self) -> usize {
