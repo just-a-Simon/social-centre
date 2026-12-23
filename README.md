@@ -1,22 +1,21 @@
-<p align="center">
-  <img src="assets/icon.png" width="128" alt="Social Centre icon: a person in front of others who fade into the distance">
-</p>
+<div align="center">
 
-<h1 align="center">Social Centre</h1>
+<img src="assets/icon.png" width="128" alt="Social Centre icon: a person in front of others who fade into the distance">
 
-<p align="center">
-  All your social apps in one window, behind one lock.<br>
-  macOS · Windows · Linux
-</p>
+# Social Centre
+
+**All your social apps in one window, behind one lock. Runs on macOS, Windows and Linux.**
+
+[![Rust 2024](https://img.shields.io/badge/Rust-2024-dea584?logo=rust&logoColor=white)](Cargo.toml) [![UI: wry](https://img.shields.io/badge/UI-wry-b7410e)](https://github.com/tauri-apps/wry) [![Platform: macOS, Windows, Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-444444)](#install) [![License: MIT](https://img.shields.io/badge/license-MIT-4c9a4c)](LICENSE) [![Build status](https://github.com/just-a-Simon/social-centre/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/just-a-Simon/social-centre/actions/workflows/build.yml)
+
+[Install](#install) · [Features](#features) · [First steps](#first-steps) · [Shortcuts](#shortcuts) · [Privacy](#privacy-and-security) · [Troubleshooting](#troubleshooting) · [Development](#development)
+
+</div>
 
 Social Centre keeps Messenger, Facebook, Instagram, X, TikTok and other services side by side in a single desktop app.
 Switch between them with a click or a shortcut, see at a glance where something new is waiting, and lock them all at once.
 
 It is small because it uses the browser engine that comes with your system. The interface of the app is in Polish.
-
-**Contents:** [Features](#features) · [Install](#install) · [First steps](#first-steps) · [Shortcuts](#shortcuts) ·
-[Privacy and security](#privacy-and-security) · [Good to know](#good-to-know) · [Troubleshooting](#troubleshooting) ·
-[Development](#development) · [License](#license)
 
 ## Features
 
