@@ -68,6 +68,7 @@ pub fn view_created(view: &WebView, index: Option<usize>, _proxy: &EventLoopProx
     // Not for the top bar, which has no index.
     if index.is_some() {
         passkey::install(&view.webview());
+        views::round(&view.webview());
     }
 }
 

@@ -858,6 +858,7 @@ fn shell_html(state: &State) -> String {
         .replace("/*BAR*/{}", &bar)
         .replace("/*HEIGHT*/0", &BAR_HEIGHT.to_string())
         .replace("/*MIN*/0", &password::MIN_LENGTH.to_string())
+        .replace("/*FRAMED*/false", &cfg!(target_os = "macos").to_string())
         .replace("/*SOLID*/false", &platform::reduce_transparency().to_string())
         .replace("/*MOD*/", if cfg!(target_os = "macos") { "⌘" } else { "Ctrl+" })
 }
