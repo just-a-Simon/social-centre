@@ -15,6 +15,7 @@ use serde_json::json;
 use services::{NewWindow, unread_from_title};
 use state::{State, THEMES};
 use std::{
+    collections::HashSet,
     path::PathBuf,
     process::ExitCode,
     sync::Arc,
@@ -171,6 +172,29 @@ impl Account {
     }
 }
 
+/// When services were last brought back, to notice when that does not help.
+#[derive(Default)]
+struct Attempts(Vec<(usize, Instant)>);
+
+impl Attempts {
+    const MAX: usize = 3;
+    const RECENT: Duration = Duration::from_secs(30);
+
+    /// The number of the next attempt, or `None` after too many.
+    fn next(&mut self, index: usize, now: Instant) -> Option<usize> {
+        self.0.retain(|(_, when)| now.duration_since(*when) < Self::RECENT);
+        let made = self.0.iter().filter(|(other, _)| *other == index).count();
+        (made < Self::MAX).then(|| {
+            self.0.push((index, now));
+            made + 1
+        })
+    }
+
+    fn forget(&mut self, index: usize) {
+        self.0.retain(|(other, _)| *other != index);
+    }
+}
+
 struct App {
     // Fields are dropped in order: web views before the context and the window.
     shell: WebView,
@@ -180,6 +204,9 @@ struct App {
     views: Vec<Option<WebView>>,
     /// As long as `views`.
     accounts: Vec<Account>,
+    /// Services that did not open or kept crashing. They wait until they are chosen,
+    /// so that the others can load.
+    failed: HashSet<usize>,
     host: platform::Host,
     web_context: WebContext,
     window: Window,
@@ -187,8 +214,8 @@ struct App {
     apps_menu: Submenu,
     /// Height of the open list below the bar, or zero.
     drawer: f64,
-    /// When services were last brought back home, to notice when that does not help.
-    strays: Vec<(usize, Instant)>,
+    strays: Attempts,
+    crashes: Attempts,
     active: usize,
     /// Present only while unlocked.
     vault: Option<Vault>,
@@ -292,20 +319,12 @@ impl App {
                 }
             }
             Msg::SignedOut(index, signed_out) => self.note_account(index, signed_out),
-            Msg::Crashed(index) => {
-                if let Some(view) = &self.views[index] {
-                    report(view.load_url(self.state.url_for(index)));
-                }
-            }
+            Msg::Crashed(index) => self.recover(index),
             Msg::Strayed(index) => {
-                const RECENT: Duration = Duration::from_secs(30);
-                self.strays.retain(|(_, when)| when.elapsed() < RECENT);
                 // A home page that always leads elsewhere would go round in circles.
-                let again = self.strays.iter().filter(|(stray, _)| *stray == index).count();
                 if let Some(view) = &self.views[index]
-                    && again < 3
+                    && self.strays.next(index, Instant::now()).is_some()
                 {
-                    self.strays.push((index, Instant::now()));
                     report(view.load_url(services::get(index).home));
                 }
             }
@@ -363,6 +382,8 @@ impl App {
             }
             Msg::Loaded => self.load_next(),
             Msg::Lock => self.lock(),
+            // It could not be opened, or kept crashing.
+            Msg::Reload if self.views[self.active].is_none() => self.select(self.active),
             Msg::Reload => self.with_active(|v| v.reload()),
             Msg::Back => self.with_active(|v| v.go_back()),
             Msg::Forward => self.with_active(|v| v.go_forward()),
@@ -548,6 +569,7 @@ impl App {
         self.clearing = true;
         self.views.iter_mut().for_each(|view| *view = None);
         self.accounts.fill(Account::default());
+        self.failed.clear();
         self.state.forget_places();
         self.state_unread = false;
         (0..self.views.len()).for_each(|index| self.set_badge(index, ""));
@@ -621,6 +643,7 @@ impl App {
         for index in old.into_iter().filter(|index| !order.contains(index)) {
             self.close(index);
             self.accounts[index] = Account::default();
+            self.failed.remove(&index);
         }
         if let Err(error) = menu::fill(&self.apps_menu, &order) {
             log::warn("menu.update.failed", json!({ "error": error.to_string() }));
@@ -638,6 +661,7 @@ impl App {
         self.active = index;
         self.state.active = services::get(index).id.into();
         if self.views[index].is_none() {
+            self.crashes.forget(index);
             self.open(index);
         }
         self.layout();
@@ -648,6 +672,13 @@ impl App {
                 let _ = proxy.send_event(Msg::Covered(previous));
             });
             report(view.focus());
+        } else {
+            // Otherwise the old page would stay under the new icon.
+            self.hide(previous);
+            self.notify(
+                &format!("Nie udało się otworzyć: {}", services::get(index).name),
+                "Wybierz ikonę jeszcze raz, żeby spróbować ponownie.",
+            );
         }
         self.window.set_title(services::get(index).name);
         self.run_shell(&format!("setActive({index})"));
@@ -715,20 +746,45 @@ impl App {
     fn open(&mut self, index: usize) {
         self.accounts[index] = Account::default();
         match self.create_view(index) {
-            Ok(view) => self.views[index] = Some(view),
-            Err(error) => log::error(
-                "webview.open.failed",
-                json!({ "service": services::get(index).id, "error": error.to_string() }),
-            ),
+            Ok(view) => {
+                self.views[index] = Some(view);
+                self.failed.remove(&index);
+            }
+            Err(error) => {
+                self.failed.insert(index);
+                log::error(
+                    "webview.open.failed",
+                    json!({ "service": services::get(index).id, "error": error.to_string() }),
+                );
+            }
+        }
+    }
+
+    /// Loads a page again after its process has crashed. One that keeps crashing is closed.
+    fn recover(&mut self, index: usize) {
+        let Some(view) = &self.views[index] else { return };
+        let service = services::get(index);
+        if let Some(attempt) = self.crashes.next(index, Instant::now()) {
+            log::warn("webview.crashed", json!({ "service": service.id, "attempt": attempt }));
+            return report(view.load_url(self.state.url_for(index)));
+        }
+        log::error("webview.crash_limit", json!({ "service": service.id }));
+        self.failed.insert(index);
+        self.close(index);
+        self.load_next();
+        if index == self.active && !self.locked() {
+            self.notify(
+                &format!("{} przestaje działać", service.name),
+                "Strona zamknęła się kilka razy z rzędu. Wybierz jej ikonę, żeby spróbować ponownie.",
+            );
         }
     }
 
     /// Opens the remaining services in the background, one at a time, so that their unread
-    /// counts are known and switching to them is instant. Not those closed for want of
-    /// anyone signed in: they wait until they are chosen.
+    /// counts are known and switching to them is instant.
     fn load_next(&mut self) {
-        let waiting = |&index: &usize| self.views[index].is_none() && !self.accounts[index].is_signed_out();
-        let next = self.state.order().into_iter().find(waiting);
+        let open = |index: usize| self.views[index].is_some();
+        let next = next_to_open(&self.state.order(), open, &self.accounts, &self.failed);
         if let Some(index) = next.filter(|_| !self.locked()) {
             self.open(index);
             self.layout();
@@ -879,6 +935,18 @@ fn lock_mode(resetting: bool, has_password: bool, native: bool, native_before: b
     }
 }
 
+/// The first service that is not open. Those that failed or were closed for want of anyone
+/// signed in are left out: they wait until they are chosen.
+fn next_to_open(
+    order: &[usize],
+    open: impl Fn(usize) -> bool,
+    accounts: &[Account],
+    failed: &HashSet<usize>,
+) -> Option<usize> {
+    let waiting = |&index: &usize| !open(index) && !accounts[index].is_signed_out() && !failed.contains(&index);
+    order.iter().copied().find(waiting)
+}
+
 fn check_native_unlock() -> bool {
     let result = platform::native_unlock_available();
     if let Err(reason) = &result
@@ -1020,6 +1088,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         shell,
         views: (0..services::count()).map(|_| None).collect(),
         accounts: vec![Account::default(); services::count()],
+        failed: HashSet::new(),
         active: state.active_index(),
         vault: None,
         native_unlock: check_native_unlock(),
@@ -1030,7 +1099,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         window,
         apps_menu,
         drawer: 0.0,
-        strays: Vec::new(),
+        strays: Attempts::default(),
+        crashes: Attempts::default(),
         unlocking: false,
         clearing: false,
         next_login: 0,
@@ -1103,6 +1173,42 @@ mod tests {
         assert_eq!(kept, Err(("clear_data", "busy".into())));
         assert_eq!(after_clearing(Ok(()), || Err("denied".into())), Err(("remove_vault", "denied".into())));
         assert_eq!(after_clearing(Ok(()), || Ok(())), Ok(()));
+    }
+
+    #[test]
+    fn a_service_that_failed_does_not_hold_up_the_others() {
+        let mut accounts = vec![Account::default(); 4];
+        let mut failed = HashSet::new();
+        let next = |open: &[usize], accounts: &[Account], failed: &HashSet<usize>| {
+            next_to_open(&[2, 0, 3], |index| open.contains(&index), accounts, failed)
+        };
+        assert_eq!(next(&[2], &accounts, &failed), Some(0));
+        failed.insert(0);
+        assert_eq!(next(&[2], &accounts, &failed), Some(3));
+        accounts[3].note(true);
+        accounts[3].note(true);
+        assert_eq!(next(&[2], &accounts, &failed), None);
+        failed.clear();
+        assert_eq!(next(&[2], &accounts, &failed), Some(0));
+    }
+
+    #[test]
+    fn gives_up_after_three_attempts_in_a_row() {
+        let mut attempts = Attempts::default();
+        let start = Instant::now();
+        let after = |seconds| start + Duration::from_secs(seconds);
+        assert_eq!(attempts.next(1, start), Some(1));
+        assert_eq!(attempts.next(1, after(10)), Some(2));
+        assert_eq!(attempts.next(1, after(20)), Some(3));
+        assert_eq!(attempts.next(1, after(29)), None);
+        // Others have their own count.
+        assert_eq!(attempts.next(2, after(29)), Some(1));
+        // The first attempt no longer counts, and neither did the refused one.
+        assert_eq!(attempts.next(1, after(30)), Some(3));
+        assert_eq!(attempts.next(1, after(31)), None);
+        attempts.forget(1);
+        assert_eq!(attempts.next(1, after(31)), Some(1));
+        assert_eq!(attempts.next(2, after(31)), Some(2));
     }
 
     #[test]

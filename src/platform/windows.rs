@@ -12,9 +12,10 @@ use std::{
 };
 use tao::{event_loop::EventLoopProxy, platform::windows::{IconExtWindows, WindowExtWindows}, window::{Icon, Window}};
 use webview2_com::{
-    AcceleratorKeyPressedEventHandler, ClearBrowsingDataCompletedHandler,
+    AcceleratorKeyPressedEventHandler, ClearBrowsingDataCompletedHandler, ProcessFailedEventHandler,
     Microsoft::Web::WebView2::Win32::{
         COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN,
+        COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED,
         ICoreWebView2_13, ICoreWebView2Profile2,
     },
 };
@@ -193,7 +194,10 @@ pub fn configure<'a>(
 }
 
 /// WebView2 receives the keyboard directly, so menu shortcuts have to be caught here.
-pub fn view_created(view: &WebView, _index: Option<usize>, proxy: &EventLoopProxy<Msg>) {
+pub fn view_created(view: &WebView, index: Option<usize>, proxy: &EventLoopProxy<Msg>) {
+    if let Some(index) = index {
+        watch_for_crashes(view, index, proxy.clone());
+    }
     let proxy = proxy.clone();
     let handler = AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
         let Some(args) = args else { return Ok(()) };
@@ -218,6 +222,25 @@ pub fn view_created(view: &WebView, _index: Option<usize>, proxy: &EventLoopProx
     // SAFETY: called on the thread that owns the controller.
     if let Err(error) = unsafe { view.controller().add_AcceleratorKeyPressed(&handler, &mut token) } {
         crate::log::warn("shortcuts.unavailable", serde_json::json!({ "error": error.message() }));
+    }
+}
+
+fn watch_for_crashes(view: &WebView, index: usize, proxy: EventLoopProxy<Msg>) {
+    let handler = ProcessFailedEventHandler::create(Box::new(move |_, args| {
+        let Some(args) = args else { return Ok(()) };
+        let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+        // SAFETY: a plain getter writing to a local variable.
+        unsafe { args.ProcessFailedKind(&mut kind)? };
+        // Other processes, such as the one for graphics, are restarted by WebView2.
+        if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED {
+            let _ = proxy.send_event(Msg::Crashed(index));
+        }
+        Ok(())
+    }));
+    let mut token = 0;
+    // SAFETY: called on the thread that owns the web view.
+    if let Err(error) = unsafe { view.webview().add_ProcessFailed(&handler, &mut token) } {
+        crate::log::warn("crashes.unwatched", serde_json::json!({ "error": error.message() }));
     }
 }
 
