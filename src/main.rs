@@ -47,7 +47,7 @@ const IS_EDITING: &str = "(() => {
 const IS_SIGNED_OUT: &str = include_str!("ui/signed-out.js");
 /// Services out of sight are closed after a while, unless something there would be lost.
 const MAY_SLEEP: &str = include_str!("ui/may-sleep.js");
-const PLAYING: &str = include_str!("ui/playing.js");
+const KEEPS_AWAKE: &str = include_str!("ui/keeps-awake.js");
 const LOADING: &str = include_str!("ui/loading.js");
 /// Feeds must not start playing before anyone looks at them.
 const QUIET_WHEN_HIDDEN: &str =
@@ -86,13 +86,15 @@ pub enum Msg {
     Home,
     Title(usize, String),
     Unread(usize, String),
-    /// Whether the page of this service can be closed for now.
-    MaySleep(usize, bool),
+    /// What keeps the page of this service from being closed for now, if anything.
+    MaySleep(usize, Option<&'static str>),
     /// A window for signing in, for example, was opened by this service and depends on it.
     PopupOpened(usize),
     Downloading(usize),
     /// A file was saved, or not. Has only the host of its address.
     Downloaded(usize, Option<String>, bool),
+    /// A link to a file led to a page with an error, so no download has begun.
+    DownloadExpired(usize, Option<String>),
     /// The regular look at the page found no place to read the count from.
     UnreadMissing(usize),
     /// Whether the page of this service says that nobody is signed in.
@@ -232,19 +234,69 @@ impl Misses {
 
 /// When to close services that nobody looks at.
 #[derive(Default)]
-struct Sleep(HashMap<usize, Instant>);
+struct Sleep {
+    /// When each may be asked.
+    due: HashMap<usize, Instant>,
+    /// Why each stayed awake when it was last due.
+    refused: HashMap<usize, &'static str>,
+    /// How many files each is downloading.
+    downloads: HashMap<usize, usize>,
+}
 
 impl Sleep {
     const AFTER: Duration = Duration::from_secs(10 * 60);
     /// For a page that has something to lose.
     const AGAIN: Duration = Duration::from_secs(60);
+    /// All that `may-sleep.js` answers. Anything else came from the page and must not reach the log.
+    const REASONS: [&str; 7] = ["loading", "media", "text", "file", "frame", "window", "objects"];
 
-    fn wait(&mut self, index: usize, now: Instant, time: Duration) {
-        self.0.insert(index, now + time);
+    /// The answer of `may-sleep.js`: why the page has to stay, if it has to.
+    fn reason(answer: &str) -> Option<&'static str> {
+        match serde_json::from_str::<String>(answer) {
+            Ok(word) if word.is_empty() => None,
+            Ok(word) => Some(Self::REASONS.into_iter().find(|&reason| reason == word).unwrap_or("unknown")),
+            Err(_) => Some("unknown"),
+        }
     }
 
-    fn is_due(&self, index: usize, now: Instant) -> bool {
-        self.0.get(&index).is_some_and(|&when| now >= when)
+    /// The user has just looked at it, or it has just been opened.
+    fn start(&mut self, index: usize, now: Instant) {
+        self.due.insert(index, now + Self::AFTER);
+        self.refused.remove(&index);
+    }
+
+    /// Asks again later. Returns whether the reason is new and so worth a line in the log.
+    fn refuse(&mut self, index: usize, reason: &'static str, now: Instant) -> bool {
+        self.due.insert(index, now + Self::AGAIN);
+        self.refused.insert(index, reason) != Some(reason)
+    }
+
+    /// Whether the user has not looked at this service for long enough. Chats stay awake to receive messages.
+    fn is_due(&self, index: usize, active: usize, keep_alive: bool, now: Instant) -> bool {
+        index != active && !keep_alive && self.due.get(&index).is_some_and(|&when| now >= when)
+    }
+
+    fn is_downloading(&self, index: usize) -> bool {
+        self.downloads.contains_key(&index)
+    }
+
+    fn download_started(&mut self, index: usize) {
+        *self.downloads.entry(index).or_default() += 1;
+    }
+
+    fn download_ended(&mut self, index: usize) {
+        if let Some(count) = self.downloads.get_mut(&index) {
+            *count -= 1;
+            if *count == 0 {
+                self.downloads.remove(&index);
+            }
+        }
+    }
+
+    fn forget(&mut self, index: usize) {
+        self.due.remove(&index);
+        self.refused.remove(&index);
+        self.downloads.remove(&index);
     }
 }
 
@@ -261,8 +313,6 @@ struct App {
     /// so that the others can load.
     dormant: HashSet<usize>,
     sleep: Sleep,
-    /// How many files each service is downloading.
-    downloads: HashMap<usize, usize>,
     unread_misses: Misses,
     host: platform::Host,
     web_context: WebContext,
@@ -390,28 +440,20 @@ impl App {
             Msg::SignedOut(index, signed_out) => self.note_account(index, signed_out),
             Msg::Crashed(index) => self.recover(index),
             Msg::Strayed(index, host) => self.come_back(index, host),
-            Msg::MaySleep(index, true) => self.fall_asleep(index),
-            Msg::MaySleep(index, false) => self.sleep.wait(index, Instant::now(), Sleep::AGAIN),
-            Msg::PopupOpened(index) => self.sleep.wait(index, Instant::now(), Sleep::AFTER),
-            Msg::Downloading(index) => *self.downloads.entry(index).or_default() += 1,
+            Msg::MaySleep(index, None) => self.fall_asleep(index),
+            Msg::MaySleep(index, Some(reason)) => self.stay_awake(index, reason),
+            Msg::PopupOpened(index) => self.sleep.start(index, Instant::now()),
+            Msg::Downloading(index) => self.sleep.download_started(index),
             Msg::Downloaded(index, host, true) => {
-                self.download_ended(index);
+                self.sleep.download_ended(index);
                 log::info("download.completed", json!({ "service": services::get(index).id, "host": host }));
                 self.run_shell(&format!("setDownloaded({index})"));
             }
             Msg::Downloaded(index, host, false) => {
-                self.download_ended(index);
-                let service = services::get(index);
-                log::warn("download.failed", json!({ "service": service.id, "host": host }));
-                self.notify(
-                    "Nie udało się pobrać pliku",
-                    &format!(
-                        "{}: plik nie został zapisany albo jest niepełny. Sprawdź połączenie, wolne miejsce na dysku \
-                         i folder Pobrane. Odnośnik mógł też wygasnąć: odśwież stronę i spróbuj ponownie.",
-                        service.name
-                    ),
-                );
+                self.sleep.download_ended(index);
+                self.download_failed(index, host);
             }
+            Msg::DownloadExpired(index, host) => self.download_failed(index, host),
             // An attachment is saved to Downloads and the page stays where it is.
             Msg::Download(index, url) => {
                 if let Some(view) = &self.views[index] {
@@ -654,6 +696,7 @@ impl App {
         self.views.iter_mut().for_each(|view| *view = None);
         self.accounts.fill(Account::default());
         self.dormant.clear();
+        self.sleep = Sleep::default();
         self.unread_misses = Misses::default();
         self.state.forget_places();
         self.state_unread = false;
@@ -740,7 +783,7 @@ impl App {
     fn select(&mut self, index: usize) {
         let previous = self.active;
         if index != previous {
-            self.sleep.wait(previous, Instant::now(), Sleep::AFTER);
+            self.sleep.start(previous, Instant::now());
             self.pause(previous);
             self.next_login = 0;
         }
@@ -790,33 +833,42 @@ impl App {
     fn close(&mut self, index: usize) {
         self.views[index] = None;
         self.unread_misses.forget(index);
-        self.downloads.remove(&index);
+        self.sleep.forget(index);
         self.set_badge(index, "");
     }
 
-    /// Whether the user has not looked at this service for long enough. Chats stay awake to receive messages.
     fn is_sleepy(&self, index: usize) -> bool {
-        index != self.active
-            && self.views[index].is_some()
-            && !services::get(index).keep_alive
-            && !self.downloads.contains_key(&index)
-            && self.sleep.is_due(index, Instant::now())
+        let keep_alive = services::get(index).keep_alive;
+        self.views[index].is_some() && self.sleep.is_due(index, self.active, keep_alive, Instant::now())
     }
 
-    fn check_sleepy(&self) {
-        for index in (0..self.views.len()).filter(|&index| self.is_sleepy(index)) {
-            let Some(view) = &self.views[index] else { continue };
-            let proxy = self.proxy.clone();
-            report(view.evaluate_script_with_callback(MAY_SLEEP, move |result| {
-                let _ = proxy.send_event(Msg::MaySleep(index, result == "true"));
-            }));
+    fn check_sleepy(&mut self) {
+        for index in 0..self.views.len() {
+            if !self.is_sleepy(index) {
+                continue;
+            }
+            if self.sleep.is_downloading(index) {
+                self.stay_awake(index, "download");
+            } else if let Some(view) = &self.views[index] {
+                let proxy = self.proxy.clone();
+                report(view.evaluate_script_with_callback(MAY_SLEEP, move |answer| {
+                    let _ = proxy.send_event(Msg::MaySleep(index, Sleep::reason(&answer)));
+                }));
+            }
         }
     }
 
-    /// Closes a page to free its memory. Choosing the service opens it again at the same address.
-    fn fall_asleep(&mut self, index: usize) {
+    fn stay_awake(&mut self, index: usize, reason: &'static str) {
         // The user may have come back while the page was answering.
-        if !self.is_sleepy(index) {
+        if self.is_sleepy(index) && self.sleep.refuse(index, reason, Instant::now()) {
+            log::info("webview.sleep.refused", json!({ "service": services::get(index).id, "reason": reason }));
+        }
+    }
+
+    /// Closes a page to free its memory. Choosing the service opens it again at the last address.
+    fn fall_asleep(&mut self, index: usize) {
+        // The user may have come back, or a download begun, while the page was answering.
+        if !self.is_sleepy(index) || self.sleep.is_downloading(index) {
             return;
         }
         log::info("webview.closed", json!({ "service": services::get(index).id, "reason": "idle" }));
@@ -827,13 +879,17 @@ impl App {
         self.unread_misses.forget(index);
     }
 
-    fn download_ended(&mut self, index: usize) {
-        if let Some(count) = self.downloads.get_mut(&index) {
-            *count -= 1;
-            if *count == 0 {
-                self.downloads.remove(&index);
-            }
-        }
+    fn download_failed(&self, index: usize, host: Option<String>) {
+        let service = services::get(index);
+        log::warn("download.failed", json!({ "service": service.id, "host": host }));
+        self.notify(
+            "Nie udało się pobrać pliku",
+            &format!(
+                "{}: plik nie został zapisany albo jest niepełny. Sprawdź połączenie, wolne miejsce na dysku \
+                 i folder Pobrane. Odnośnik mógł też wygasnąć: odśwież stronę i spróbuj ponownie.",
+                service.name
+            ),
+        );
     }
 
     fn check_account(&self, index: usize) {
@@ -876,7 +932,7 @@ impl App {
 
     fn open(&mut self, index: usize) {
         self.accounts[index] = Account::default();
-        self.sleep.wait(index, Instant::now(), Sleep::AFTER);
+        self.sleep.start(index, Instant::now());
         match self.create_view(index) {
             Ok(view) => {
                 self.views[index] = Some(view);
@@ -992,7 +1048,7 @@ impl App {
                     PageLoadEvent::Started => {
                         // The link has expired, for example.
                         if services::is_chat_file(&url) {
-                            let _ = load.send_event(Msg::Downloaded(index, services::host_of(&url), false));
+                            let _ = load.send_event(Msg::DownloadExpired(index, services::host_of(&url)));
                         }
                         Msg::Strayed(index, services::host_of(&url))
                     }
@@ -1025,8 +1081,8 @@ impl App {
         } else {
             builder
                 .with_initialization_script(QUIET_WHEN_HIDDEN)
-                // Also in frames, which may have players of their own.
-                .with_initialization_script_for_main_only(PLAYING, false)
+                // Also in frames, which may have players and windows of their own.
+                .with_initialization_script_for_main_only(KEEPS_AWAKE, false)
         };
         let builder = platform::configure(builder, index, service, &self.proxy);
         let view = self.host.build_content(&self.window, builder)?;
@@ -1269,7 +1325,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         accounts: vec![Account::default(); services::count()],
         dormant: HashSet::new(),
         sleep: Sleep::default(),
-        downloads: HashMap::new(),
         unread_misses: Misses::default(),
         active: state.active_index(),
         vault: None,
@@ -1380,19 +1435,65 @@ mod tests {
         let mut sleep = Sleep::default();
         let start = Instant::now();
         let after = |seconds| start + Duration::from_secs(seconds);
+        let is_due = |sleep: &Sleep, index, seconds| sleep.is_due(index, 0, false, after(seconds));
         // Never opened.
-        assert!(!sleep.is_due(1, after(9999)));
-        sleep.wait(1, start, Sleep::AFTER);
-        assert!(!sleep.is_due(1, after(599)));
-        assert!(sleep.is_due(1, after(600)));
-        assert!(!sleep.is_due(2, after(600)));
+        assert!(!is_due(&sleep, 1, 9999));
+        sleep.start(1, start);
+        assert!(!is_due(&sleep, 1, 599));
+        assert!(is_due(&sleep, 1, 600));
+        assert!(!is_due(&sleep, 2, 600));
+        // The one that the user looks at, and a chat.
+        assert!(!sleep.is_due(1, 1, false, after(600)));
+        assert!(!sleep.is_due(1, 0, true, after(600)));
         // It had something to lose.
-        sleep.wait(1, after(600), Sleep::AGAIN);
-        assert!(!sleep.is_due(1, after(659)));
-        assert!(sleep.is_due(1, after(660)));
+        sleep.refuse(1, "text", after(600));
+        assert!(!is_due(&sleep, 1, 659));
+        assert!(is_due(&sleep, 1, 660));
         // Looked at in the meantime.
-        sleep.wait(1, after(660), Sleep::AFTER);
-        assert!(!sleep.is_due(1, after(1259)));
+        sleep.start(1, after(660));
+        assert!(!is_due(&sleep, 1, 1259));
+    }
+
+    #[test]
+    fn a_reason_to_stay_awake_is_logged_once() {
+        let (mut sleep, now) = (Sleep::default(), Instant::now());
+        let logged = (0..10).filter(|_| sleep.refuse(1, "text", now)).count();
+        assert_eq!(logged, 1);
+        assert!(sleep.refuse(1, "media", now));
+        assert!(sleep.refuse(2, "media", now));
+        // Opened or looked at again.
+        sleep.start(1, now);
+        assert!(sleep.refuse(1, "media", now));
+    }
+
+    #[test]
+    fn a_page_sleeps_only_if_it_plainly_agrees() {
+        assert_eq!(Sleep::reason("\"\""), None);
+        assert_eq!(Sleep::reason("\"text\""), Some("text"));
+        for answer in ["", "null", "true", "{}", "\"anything a page made up\""] {
+            assert_eq!(Sleep::reason(answer), Some("unknown"), "{answer}");
+        }
+        for reason in Sleep::REASONS {
+            assert!(MAY_SLEEP.contains(&format!("'{reason}'")) || KEEPS_AWAKE.contains(&format!("'{reason}'")), "{reason}");
+        }
+    }
+
+    #[test]
+    fn downloads_are_counted() {
+        let mut sleep = Sleep::default();
+        // It began before the data was cleared, for example.
+        sleep.download_ended(1);
+        assert!(!sleep.is_downloading(1));
+        sleep.download_started(1);
+        sleep.download_started(1);
+        sleep.download_ended(1);
+        assert!(sleep.is_downloading(1));
+        assert!(!sleep.is_downloading(2));
+        sleep.download_ended(1);
+        assert!(!sleep.is_downloading(1));
+        sleep.download_started(1);
+        sleep.forget(1);
+        assert!(!sleep.is_downloading(1));
     }
 
     #[test]

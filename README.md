@@ -25,8 +25,9 @@ It is small because it uses the browser engine that comes with your system. The 
 - **Unread counts on the icons**, also for services you have not opened yet.
 - **Nothing gets lost when you switch.** Conversations, scroll positions and unsent text stay as they were.
 - **No memory spent on services you do not use.** A page where nobody is signed in is closed when you switch away.
-  Others sleep after 10 minutes out of sight and open again at the same address. Messenger, WhatsApp and Discord stay
-  awake, and so does a page with unsent text or a chosen photo, a call, something playing or a download.
+  Others sleep after 10 minutes out of sight and open again at the last address. Messenger, WhatsApp and Discord stay
+  awake, and so does a page with unsent text or a chosen photo, a call, something playing, a download or an open
+  sign-in window.
 - **A calmer Messenger.** Only chats, names and the conversation, in a dark or light look.
 - **Sign-in help.** Import passwords from your browser and fill them in with a shortcut. On macOS you can also use a
   passkey from your phone for Google and Apple.

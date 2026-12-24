@@ -1,4 +1,5 @@
 // Covers a service that has just been opened until its page is ready, and shows how far it got.
+// Clicks stop here too: nobody should press what they cannot see.
 (() => {
   // This also runs on every page visited later, which needs no cover.
   if (Date.now() - /*OPENED*/0 > 15000) return
@@ -12,10 +13,10 @@
   const root = host.attachShadow({ mode: 'closed' })
   const sheet = new CSSStyleSheet()
   sheet.replaceSync(`
-    :host { all: initial; position: fixed; inset: 0; z-index: 2147483647; pointer-events: none; transition: opacity .25s;
+    :host { all: initial; position: fixed; inset: 0; z-index: 2147483647; transition: opacity .25s;
             --bg: #000; --text: #f1f3f7; --track: #ffffff2e }
     @media (prefers-color-scheme: light) { :host { --bg: #eeeef1; --text: #191c22; --track: #1b1d2226 } }
-    :host(.done) { opacity: 0 }
+    :host(.done) { opacity: 0; pointer-events: none }
     .cover { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px;
              background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, -apple-system, sans-serif }
     .spinner { width: 38px; height: 38px; box-sizing: border-box; border-radius: 50%; border: 3px solid var(--track);
