@@ -24,6 +24,7 @@ It is small because it uses the browser engine that comes with your system. The 
 - **One lock for everything.** Touch ID, Windows Hello or a master password.
 - **Unread counts on the icons**, also for services you have not opened yet.
 - **Nothing gets lost when you switch.** Conversations, scroll positions and unsent text stay as they were.
+- **No memory spent on services you do not use.** A page where nobody is signed in is closed when you switch away.
 - **A calmer Messenger.** Only chats, names and the conversation, in a dark or light look.
 - **Sign-in help.** Import passwords from your browser and fill them in with a shortcut. On macOS you can also use a
   passkey from your phone for Google and Apple.
@@ -152,6 +153,8 @@ These are in `~/Library/Application Support/SocialCentre` on macOS, `%LOCALAPPDA
 - **The Messenger view and some counts can break** when Facebook changes its page. The original page still works.
 - **A site that always redirects to another domain** goes back to its home page three times and then stays where it led.
 - **On Windows,** a separate window opened by a page is not checked again when it moves on to another address.
+- **A service you are not signed in to** is closed within seconds of leaving it and loads again when you choose it. That
+  also goes for sites you only browse as a guest. A step such as typing a code from a message is not interrupted.
 - **Unsent text** survives switching and locking, but not a restart.
 
 ## Troubleshooting
@@ -195,7 +198,7 @@ After changing `assets/icon.svg`, run `./scripts/icon.sh` to regenerate the othe
 | `src/platform/` | everything that depends on the system |
 | `src/password.rs`, `src/vault.rs` | master password, importing and storing logins |
 | `src/state.rs`, `src/log.rs` | saved state, error log |
-| `src/ui/` | bar, lock screen, Messenger view, unread counts, filling in logins, passkeys |
+| `src/ui/` | bar, lock screen, Messenger view, unread counts, noticing who is signed out, filling in logins, passkeys |
 | `vendor/webauthn-authenticator-rs/` | phone passkey protocol, a copy with [small changes](vendor/webauthn-authenticator-rs/README.md) |
 
 - **To add a service,** add an entry to `SERVICES` in `src/services.rs` and its icon to `src/ui/icons/`.

@@ -342,6 +342,11 @@ impl Service {
         self.domains.iter().any(|d| in_domain(host, d))
     }
 
+    /// Whether signing in to one of the two signs in to the other.
+    pub fn shares_account(&self, other: &Service) -> bool {
+        self.id != other.id && self.domains.iter().any(|d| other.domains.contains(d))
+    }
+
     /// Whether `url` is a place inside the service the user would want to come back to.
     pub fn is_restorable(&self, url: &str) -> bool {
         let Ok(url) = Url::parse(url) else { return false };
@@ -557,6 +562,17 @@ mod tests {
         }
         assert_eq!(site_of("a.b.co.uk"), "b.co.uk");
         assert_eq!(site_of("wiadomosci.onet.pl"), "onet.pl");
+    }
+
+    #[test]
+    fn only_facebook_and_messenger_share_an_account() {
+        for a in SERVICES {
+            for b in SERVICES {
+                let both = [a.id, b.id];
+                let expected = both == ["messenger", "facebook"] || both == ["facebook", "messenger"];
+                assert_eq!(a.shares_account(b), expected, "{both:?}");
+            }
+        }
     }
 
     #[test]
