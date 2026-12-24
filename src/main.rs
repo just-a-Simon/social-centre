@@ -846,9 +846,9 @@ fn report<T>(result: wry::Result<T>) {
 fn bar(state: &State) -> String {
     let services: Vec<_> = (0..services::count())
         .map(services::get)
-        .map(|s| json!({ "name": s.name, "icon": s.icon, "color": s.color, "home": s.home }))
+        .map(|s| json!({ "name": s.name, "icon": s.icon, "color": s.color, "home": s.home, "category": s.category }))
         .collect();
-    json!({ "services": services, "order": state.order(), "theme": state.theme }).to_string()
+    json!({ "services": services, "categories": services::CATEGORIES, "order": state.order(), "theme": state.theme }).to_string()
 }
 
 fn shell_html(state: &State) -> String {

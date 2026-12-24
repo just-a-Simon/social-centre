@@ -6,6 +6,8 @@ use url::Url;
 pub struct Service {
     pub id: &'static str,
     pub name: &'static str,
+    /// Heading in the list of apps.
+    pub category: &'static str,
     pub home: &'static str,
     /// Domains (including subdomains) that belong to the service.
     domains: &'static [&'static str],
@@ -20,10 +22,19 @@ pub struct Service {
     pub unread: Option<&'static str>,
 }
 
+const CHATS: &str = "Komunikatory";
+const SOCIAL: &str = "Społeczności";
+const VIDEO: &str = "Wideo";
+const ADDED: &str = "Dodane strony";
+
+/// In the order in which the list of apps shows them.
+pub const CATEGORIES: &[&str] = &[CHATS, SOCIAL, VIDEO, ADDED];
+
 pub const SERVICES: &[Service] = &[
     Service {
         id: "messenger",
         name: "Messenger",
+        category: CHATS,
         // messenger.com was retired in April 2026; web chat lives on facebook.com.
         home: "https://www.facebook.com/messages/",
         domains: &["facebook.com", "messenger.com"],
@@ -36,6 +47,7 @@ pub const SERVICES: &[Service] = &[
     Service {
         id: "facebook",
         name: "Facebook",
+        category: SOCIAL,
         home: "https://www.facebook.com/",
         domains: &["facebook.com"],
         icon: include_str!("ui/icons/facebook.svg"),
@@ -48,6 +60,7 @@ pub const SERVICES: &[Service] = &[
     Service {
         id: "instagram",
         name: "Instagram",
+        category: SOCIAL,
         home: "https://www.instagram.com/",
         domains: &["instagram.com"],
         icon: include_str!("ui/icons/instagram.svg"),
@@ -59,6 +72,7 @@ pub const SERVICES: &[Service] = &[
     Service {
         id: "x",
         name: "X (Twitter)",
+        category: SOCIAL,
         home: "https://x.com/home",
         domains: &["x.com", "twitter.com"],
         icon: include_str!("ui/icons/x.svg"),
@@ -70,6 +84,7 @@ pub const SERVICES: &[Service] = &[
     Service {
         id: "tiktok",
         name: "TikTok",
+        category: VIDEO,
         home: "https://www.tiktok.com/",
         domains: &["tiktok.com"],
         icon: include_str!("ui/icons/tiktok.svg"),
@@ -81,6 +96,7 @@ pub const SERVICES: &[Service] = &[
     Service {
         id: "whatsapp",
         name: "WhatsApp",
+        category: CHATS,
         home: "https://web.whatsapp.com/",
         domains: &["whatsapp.com"],
         icon: include_str!("ui/icons/whatsapp.svg"),
@@ -92,6 +108,7 @@ pub const SERVICES: &[Service] = &[
     Service {
         id: "discord",
         name: "Discord",
+        category: CHATS,
         home: "https://discord.com/channels/@me",
         domains: &["discord.com"],
         icon: include_str!("ui/icons/discord.svg"),
@@ -103,6 +120,7 @@ pub const SERVICES: &[Service] = &[
     Service {
         id: "threads",
         name: "Threads",
+        category: SOCIAL,
         home: "https://www.threads.com/",
         domains: &["threads.com", "threads.net"],
         icon: include_str!("ui/icons/threads.svg"),
@@ -114,6 +132,7 @@ pub const SERVICES: &[Service] = &[
     Service {
         id: "linkedin",
         name: "LinkedIn",
+        category: SOCIAL,
         home: "https://www.linkedin.com/feed/",
         domains: &["linkedin.com"],
         icon: include_str!("ui/icons/linkedin.svg"),
@@ -125,6 +144,7 @@ pub const SERVICES: &[Service] = &[
     Service {
         id: "reddit",
         name: "Reddit",
+        category: SOCIAL,
         home: "https://www.reddit.com/",
         domains: &["reddit.com"],
         icon: include_str!("ui/icons/reddit.svg"),
@@ -136,6 +156,7 @@ pub const SERVICES: &[Service] = &[
     Service {
         id: "youtube",
         name: "YouTube",
+        category: VIDEO,
         home: "https://www.youtube.com/",
         domains: &["youtube.com"],
         icon: include_str!("ui/icons/youtube.svg"),
@@ -147,6 +168,7 @@ pub const SERVICES: &[Service] = &[
     Service {
         id: "pinterest",
         name: "Pinterest",
+        category: SOCIAL,
         home: "https://www.pinterest.com/",
         domains: &["pinterest.com"],
         icon: include_str!("ui/icons/pinterest.svg"),
@@ -158,6 +180,7 @@ pub const SERVICES: &[Service] = &[
     Service {
         id: "twitch",
         name: "Twitch",
+        category: VIDEO,
         home: "https://www.twitch.tv/",
         domains: &["twitch.tv"],
         icon: include_str!("ui/icons/twitch.svg"),
@@ -169,6 +192,7 @@ pub const SERVICES: &[Service] = &[
     Service {
         id: "bluesky",
         name: "Bluesky",
+        category: SOCIAL,
         home: "https://bsky.app/",
         domains: &["bsky.app", "bsky.social"],
         icon: include_str!("ui/icons/bluesky.svg"),
@@ -180,6 +204,7 @@ pub const SERVICES: &[Service] = &[
     Service {
         id: "snapchat",
         name: "Snapchat",
+        category: CHATS,
         home: "https://www.snapchat.com/web",
         domains: &["snapchat.com"],
         icon: include_str!("ui/icons/snapchat.svg"),
@@ -191,6 +216,7 @@ pub const SERVICES: &[Service] = &[
     Service {
         id: "tumblr",
         name: "Tumblr",
+        category: SOCIAL,
         home: "https://www.tumblr.com/",
         domains: &["tumblr.com"],
         icon: include_str!("ui/icons/tumblr.svg"),
@@ -251,6 +277,7 @@ pub fn add_custom(address: &str) -> Option<usize> {
     let service = Box::leak(Box::new(Service {
         id: leak(id),
         name,
+        category: ADDED,
         home: leak(url.to_string()),
         domains: Box::leak(Box::new([name])),
         icon: "",
@@ -423,6 +450,12 @@ mod tests {
 
     fn service(id: &str) -> &'static Service {
         SERVICES.iter().find(|s| s.id == id).unwrap()
+    }
+
+    #[test]
+    fn every_service_has_a_heading() {
+        assert!(SERVICES.iter().all(|s| CATEGORIES.contains(&s.category) && s.category != ADDED));
+        assert_eq!(get(add_custom("heading.example").unwrap()).category, ADDED);
     }
 
     #[test]
