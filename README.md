@@ -55,8 +55,8 @@ the Windows package holds only `social-centre.exe`.
 
 1. **Unlock.** Confirm with Touch ID or Windows Hello. If your system has neither, set a master password of at least
    8 characters.
-2. **Choose your services.** Click **+** on the left of the bar or press ⌘A / Ctrl+A. Pick an app from the list, or type
-   the address of any other site.
+2. **Choose your services.** Click **+** on the left of the bar or press ⌘A / Ctrl+A. Pick an app from the list,
+   which is grouped into chats, social networks and video, or type the address of any other site.
 3. **Sign in** to each service as you would in a browser. You stay signed in after a restart.
 4. **Lock** with ⌘L / Ctrl+L whenever you leave the computer. The app does not lock by itself.
 
