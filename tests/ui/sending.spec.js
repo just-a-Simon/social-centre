@@ -105,3 +105,25 @@ test('a message on its way stays in its own conversation', async ({ page }) => {
   await expect(mine(page)).toHaveCount(0)
   await expect(page.locator('.message')).toHaveText('Siema')
 })
+
+test('older messages drawn anew are not taken for the one on its way', async ({ page }) => {
+  await start(page)
+  const texts = () => page.locator('.message').allTextContents()
+  const show = (...rows) => page.evaluate(rows => window.showMessages(...rows.map(text => window.row('Ty', text))), rows)
+  await show('Pierwsza', 'Tak')
+  await expect.poll(texts).toEqual(['Pierwsza', 'Tak'])
+  await page.evaluate(() => { window.facebook.delay = 2500 })
+  await write(page, 'Tak')
+  await expect.poll(texts).toEqual(['Pierwsza', 'Tak', 'Tak'])
+  await entered(page)
+  // All of them, then with an older one loaded above.
+  for (const older of [[], ['Dawna']]) {
+    await show(...older, 'Pierwsza', 'Tak')
+    await page.waitForTimeout(400)
+    expect(await texts()).toEqual([...older, 'Pierwsza', 'Tak', 'Tak'])
+    await expect(page.locator('.message[data-outgoing]')).toHaveCount(1)
+  }
+  await show('Dawna', 'Pierwsza', 'Tak', 'Tak')
+  await expect(page.locator('.message[data-outgoing]')).toHaveCount(0)
+  expect(await texts()).toEqual(['Dawna', 'Pierwsza', 'Tak', 'Tak'])
+})

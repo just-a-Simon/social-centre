@@ -197,3 +197,15 @@ test.describe('when the page does not react to the click', () => {
     await expect(ours(page)).toHaveValue('Do Bartka')
   })
 })
+
+test('the first message to somebody does not wait for older ones', async ({ page }) => {
+  await chat(page, 'Bartek').click()
+  await write(page, 'Pierwsza')
+  await page.evaluate(() => {
+    window.arrive()
+    window.showMessages()
+  })
+  // Far less than the time after which the page counts as late.
+  await expect.poll(() => sent(page), { timeout: 3500 }).toEqual(['Pierwsza'])
+  await expect(page.locator('.waiting:not(.message)')).toHaveCount(0)
+})
