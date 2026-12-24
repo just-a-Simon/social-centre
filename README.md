@@ -187,6 +187,15 @@ cargo test                      # tests
 ./scripts/windows.sh            # both CPUs
 ```
 
+The scripts that run inside pages, such as the Messenger view, have tests of their own. They need Node.js and run the
+scripts in WebKit on small made-up pages, without any network or account:
+
+```sh
+cd tests/ui
+npm ci && npx playwright install webkit    # once
+npm test
+```
+
 The results go to `dist/`. GitHub Actions builds and tests every change on `main` on all three systems, and
 every pull request on Linux and Windows. It also runs clippy and looks for known vulnerabilities in the
 dependencies. Run `cargo test` and `cargo clippy --all-targets` on a Mac before merging.
@@ -203,6 +212,7 @@ After changing `assets/icon.svg`, run `./scripts/icon.sh` to regenerate the othe
 | `src/password.rs`, `src/vault.rs` | master password, importing and storing logins |
 | `src/state.rs`, `src/log.rs` | saved state, error log |
 | `src/ui/` | bar, lock screen, Messenger view, unread counts, noticing who is signed out, filling in logins, passkeys |
+| `tests/ui/` | tests of the scripts that run inside pages |
 | `vendor/webauthn-authenticator-rs/` | phone passkey protocol, a copy with [small changes](vendor/webauthn-authenticator-rs/README.md) |
 
 - **To add a service,** add an entry to `SERVICES` in `src/services.rs` and its icon to `src/ui/icons/`.

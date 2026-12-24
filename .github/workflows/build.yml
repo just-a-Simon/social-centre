@@ -15,6 +15,16 @@ jobs:
       - uses: actions/checkout@v4
       - run: cargo install cargo-audit --locked
       - run: cargo audit
+  # The scripts that run inside pages, in the engine of the app on macOS and Linux.
+  pages:
+    runs-on: ubuntu-latest
+    defaults:
+      run: { working-directory: tests/ui }
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps webkit
+      - run: npm test
   macos:
     # GitHub is often short of these machines, so pull requests do not wait for one.
     # A skipped job counts as passed; macOS is tested on main, after merging.

@@ -1,3 +1,5 @@
 /target
 /dist
 /graphify-out
+/tests/ui/node_modules
+/tests/ui/test-results
