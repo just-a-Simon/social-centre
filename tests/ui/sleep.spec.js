@@ -42,6 +42,117 @@ test('something that plays keeps the page awake', async ({ page }) => {
   expect(await ask()).toBe(false)
 })
 
+test('text in a frame keeps the page awake', async ({ page }) => {
+  const ask = await maySleep(page, '<iframe></iframe>')
+  const write = (html, mode = 'off') => page.evaluate(([html, mode]) => {
+    const inner = document.querySelector('iframe').contentDocument
+    inner.body.innerHTML = html
+    inner.designMode = mode
+  }, [html, mode])
+  expect(await ask()).toBe(true)
+  for (const mode of ['off', 'on']) {
+    await write('<div contenteditable><br></div>', mode)
+    expect(await ask()).toBe(true)
+  }
+  await write('<div contenteditable>Wpis</div>')
+  expect(await ask()).toBe(false)
+  await write('<p>Wpis</p>', 'on')
+  expect(await ask()).toBe(false)
+  await write('<p>Reklama</p>')
+  expect(await ask()).toBe(true)
+})
+
+test('a frame of another site keeps the page awake once it was used', async ({ page }) => {
+  // A sandboxed frame counts as another site.
+  const ask = await maySleep(page, '<iframe sandbox srcdoc="<textarea></textarea>"></iframe><button>Dalej</button>')
+  expect(await page.evaluate(() => document.querySelector('iframe').contentDocument)).toBe(null)
+  expect(await ask()).toBe(true)
+  await page.frameLocator('iframe').locator('textarea').fill('Wpis')
+  expect(await ask()).toBe(false)
+  await page.locator('button').focus()
+  expect(await ask()).toBe(true)
+})
+
+test('a chosen photo keeps the page awake', async ({ page }) => {
+  const ask = await maySleep(page, '<input type=file style="display:none"><div id=preview></div>')
+  expect(await ask()).toBe(true)
+  const input = page.locator('input')
+  await input.setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from('a') })
+  expect(await ask()).toBe(false)
+  // Many pages empty the field, so that the same photo can be chosen again.
+  await page.evaluate(() => {
+    const field = document.querySelector('input'), img = new Image(20, 20)
+    img.src = URL.createObjectURL(field.files[0])
+    field.value = ''
+    document.querySelector('#preview').append(img)
+  })
+  expect(await ask()).toBe(false)
+  await page.evaluate(() => document.querySelector('#preview').replaceChildren())
+  expect(await ask()).toBe(true)
+})
+
+/** Twenty seconds of a quiet tone, or as many as asked for. */
+const tone = (seconds = 20) => {
+  const size = 8000 * seconds, wav = Buffer.alloc(44 + size, 128)
+  wav.write('RIFF', 0); wav.writeUInt32LE(36 + size, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16)
+  wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(8000, 28)
+  wav.writeUInt16LE(1, 32); wav.writeUInt16LE(8, 34); wav.write('data', 36); wav.writeUInt32LE(size, 40)
+  return wav
+}
+/** A page whose button runs `action`, as sound needs a click. */
+const withSound = async (page, action, html = '') => {
+  await page.addInitScript({ content: script('playing') })
+  await page.route('**/*', route => {
+    const { pathname } = new globalThis.URL(route.request().url())
+    if (pathname === '/broken.wav') return route.fulfill({ status: 404 })
+    if (pathname.endsWith('.wav')) return route.fulfill({ contentType: 'audio/wav', body: tone(pathname === '/short.wav' ? 1 : 20) })
+    return route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html><body><button>Graj</button>${html}` })
+  })
+  await page.goto(URL)
+  const ask = () => answer(page, 'may-sleep')
+  expect(await ask()).toBe(true)
+  await page.evaluate(action => { document.querySelector('button').onclick = new Function(action) }, action)
+  await page.locator('button').click()
+  return ask
+}
+
+test('a player that is not a part of the page keeps it awake while it plays', async ({ page }) => {
+  const ask = await withSound(page, "window.a = new Audio('/long.wav'); a.play()")
+  await page.waitForFunction(() => window.a.currentTime > 0)
+  expect(await ask()).toBe(false)
+  // The next song: the old one's events arrive when the new one already plays.
+  await page.evaluate(() => { window.a.pause(); window.a.src = '/other.wav'; return window.a.play() })
+  await page.waitForFunction(() => window.a.currentTime > 0)
+  expect(await ask()).toBe(false)
+  await page.evaluate(() => window.a.pause())
+  expect(await ask()).toBe(true)
+  await page.evaluate(() => window.a.play())
+  expect(await ask()).toBe(false)
+  await page.evaluate(() => { window.a.muted = true })
+  expect(await ask()).toBe(true)
+})
+
+test('a player that ended or broke does not keep the page awake', async ({ page }) => {
+  const ask = await withSound(page, "window.a = new Audio('/short.wav'); window.b = new Audio('/broken.wav'); a.play(); b.play().catch(() => {})")
+  await page.waitForFunction(() => window.a.ended && window.b.error)
+  expect(await ask()).toBe(true)
+})
+
+test('a player in a frame keeps the page awake', async ({ page }) => {
+  const ask = await withSound(page, "const inner = document.querySelector('iframe').contentWindow; window.a = new inner.Audio('/long.wav'); a.play()", '<iframe src="/frame"></iframe>')
+  await page.waitForFunction(() => window.a.currentTime > 0)
+  expect(await ask()).toBe(false)
+})
+
+test('generated sound keeps the page awake while it plays', async ({ page }) => {
+  const ask = await withSound(page, 'window.c = new AudioContext(); window.o = c.createOscillator(); o.connect(c.destination); o.start()')
+  await page.waitForFunction(() => window.c.state === 'running')
+  expect(await ask()).toBe(false)
+  await page.evaluate(() => window.o.stop())
+  // The context goes on, but is silent.
+  await expect.poll(ask).toBe(true)
+})
+
 test('a page that objects to being closed stays awake', async ({ page }) => {
   const ask = await maySleep(page, '<p>Wysyłanie filmu</p>')
   await page.evaluate(() => {

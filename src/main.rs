@@ -47,6 +47,7 @@ const IS_EDITING: &str = "(() => {
 const IS_SIGNED_OUT: &str = include_str!("ui/signed-out.js");
 /// Services out of sight are closed after a while, unless something there would be lost.
 const MAY_SLEEP: &str = include_str!("ui/may-sleep.js");
+const PLAYING: &str = include_str!("ui/playing.js");
 const LOADING: &str = include_str!("ui/loading.js");
 /// Feeds must not start playing before anyone looks at them.
 const QUIET_WHEN_HIDDEN: &str =
@@ -1022,7 +1023,10 @@ impl App {
         let builder = if service.keep_alive {
             builder
         } else {
-            builder.with_initialization_script(QUIET_WHEN_HIDDEN)
+            builder
+                .with_initialization_script(QUIET_WHEN_HIDDEN)
+                // Also in frames, which may have players of their own.
+                .with_initialization_script_for_main_only(PLAYING, false)
         };
         let builder = platform::configure(builder, index, service, &self.proxy);
         let view = self.host.build_content(&self.window, builder)?;

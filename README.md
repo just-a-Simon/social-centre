@@ -26,7 +26,7 @@ It is small because it uses the browser engine that comes with your system. The 
 - **Nothing gets lost when you switch.** Conversations, scroll positions and unsent text stay as they were.
 - **No memory spent on services you do not use.** A page where nobody is signed in is closed when you switch away.
   Others sleep after 10 minutes out of sight and open again at the same address. Messenger, WhatsApp and Discord stay
-  awake, and so does a page with unsent text, a call, something playing or a download.
+  awake, and so does a page with unsent text or a chosen photo, a call, something playing or a download.
 - **A calmer Messenger.** Only chats, names and the conversation, in a dark or light look.
 - **Sign-in help.** Import passwords from your browser and fill them in with a shortcut. On macOS you can also use a
   passkey from your phone for Google and Apple.
