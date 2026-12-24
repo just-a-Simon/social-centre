@@ -154,7 +154,8 @@ These are in `~/Library/Application Support/SocialCentre` on macOS, `%LOCALAPPDA
 - **A site that always redirects to another domain** goes back to its home page three times and then stays where it led.
 - **On Windows,** a separate window opened by a page is not checked again when it moves on to another address.
 - **A service you are not signed in to** is closed within seconds of leaving it and loads again when you choose it. That
-  also goes for sites you only browse as a guest. A step such as typing a code from a message is not interrupted.
+  also goes for sites you only browse as a guest. A page stays open while it holds text you have typed or waits for a
+  code from a message.
 - **Unsent text** survives switching and locking, but not a restart.
 
 ## Troubleshooting
