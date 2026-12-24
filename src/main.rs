@@ -1231,12 +1231,12 @@ mod tests {
     #[test]
     fn parses_commands_from_the_bar() {
         assert!(matches!(Msg::parse("order:9,0,1"), Some(Msg::Order(o)) if o == [9, 0, 1]));
-        for bad in ["order:", "order:0,0", "order:0,99999", "order:a", "select:99999", "theme:x",
+        for bad in ["order:", "order:0,0", "order:0,99999", "order:a", "select:99999", "theme:cheese",
                     "drawer:-1", "drawer:NaN", "drawer:9999", "nonsense"] {
             assert!(Msg::parse(bad).is_none(), "{bad}");
         }
         assert!(matches!(Msg::parse("slot:4"), Some(Msg::Slot(4))));
-        assert!(matches!(Msg::parse("theme:cheese"), Some(Msg::Theme("cheese"))));
+        assert!(matches!(Msg::parse("theme:waves"), Some(Msg::Theme("waves"))));
         assert!(matches!(Msg::parse("drawer:300"), Some(Msg::Drawer(300.0))));
         assert!(matches!(Msg::parse("site:https://a.pl/b:c"), Some(Msg::AddSite(a)) if a == "https://a.pl/b:c"));
     }

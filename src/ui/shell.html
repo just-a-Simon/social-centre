@@ -47,6 +47,9 @@
   #decor { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; pointer-events: none }
   #apps, #tools { display: flex; position: relative }
   #apps { grid-column: 2; gap: 12px; --size: 38px }
+  /* The waves go from black to white, so the icons need denser glass to stand out on both. */
+  html:not(.solid) .waves { --glass: #1f1f23d1 }
+  @media (prefers-color-scheme: light) { html:not(.solid) .waves { --glass: #ffffffd1 } }
   /* The pane under the icons. Not a box of its own, so that it does not count in measuring them. */
   #apps::before { content: ""; position: absolute; inset: -5px -9px; border-radius: 18px; pointer-events: none }
   #tools { grid-column: 3; justify-self: end; gap: 2px; border-radius: 21px }
@@ -95,7 +98,7 @@
   #themes { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; position: relative; padding: 3px; border-radius: 19px;
             background: var(--field); box-shadow: inset 0 0 0 .5px var(--line); flex: none }
   /* A drop of glass that glides to the chosen theme. */
-  #themes::before { content: ""; position: absolute; inset: 3px auto 3px 3px; width: calc((100% - 6px) / 3); border-radius: 16px;
+  #themes::before { content: ""; position: absolute; inset: 3px auto 3px 3px; width: calc((100% - 6px) / 2); border-radius: 16px;
             background: var(--hover); box-shadow: var(--rim), 0 1px 4px #0003; transform: translateX(calc(var(--at, 0) * 100%)); transition: transform .36s var(--ease) }
   #themes button { position: relative; padding: 7px 14px; border-radius: 16px; color: var(--dim); transition: color .2s }
   #themes button:hover, #themes button[aria-checked=true] { color: var(--text) }
@@ -200,7 +203,6 @@
     ['nav', '#apps', '#decor', '#open', '#drawer', '#search', '#themes', '#list'].map(q => document.querySelector(q))
   let { services, categories, order, theme } = /*BAR*/{}
   const buttons = []
-  const bright = matchMedia('(prefers-color-scheme: light)')
   // Only macOS has room around the page.
   document.getElementById('frame').hidden = !/*FRAMED*/false
   // WebKit does not know this setting; on macOS the app asks the system.
@@ -296,8 +298,6 @@
       apps.classList.add('sorting')
       held.classList.add('held')
       held.style.transform = `translateX(${dx}px) scale(1.08)`
-      const middle = home.left + home.width / 2 - nav.offsetLeft
-      stretch(middle, middle + dx)
       to = from + Math.round(dx / step)
       order.forEach((n, slot) => {
         if (n === i) return
@@ -307,7 +307,6 @@
     }
     const end = commit => {
       held.onpointermove = held.onpointerup = held.onpointercancel = null
-      snap()
       if (dragged) arrange(commit ? moved(from, to) : order)
     }
     held.onpointerup = () => end(true)
@@ -481,56 +480,38 @@
 
   // ---------------------------------------------------------------- Themes: drawn behind the icons, only inside the bar
 
-  const THEMES = { classic: 'Klasyczny', waves: 'Fale', cheese: 'Ser' }
+  const THEMES = { classic: 'Klasyczny', waves: 'Fale' }
   const pen = decor.getContext('2d')
-  let string = null
-  const stretch = (from, to) => { string = { from, to, strength: 1 }; if (still.matches) paint(0) }
-  const snap = () => { if (string) string.loose = true; if (still.matches) { string = null; paint(0) } }
 
-  /** Fills the area between an edge of the bar and the line y(x). */
-  const area = (y, edge, w, fill) => {
-    pen.beginPath()
-    pen.moveTo(0, edge)
-    for (let x = 0; x <= w + 3; x += 3) pen.lineTo(x, y(x))
-    pen.lineTo(w + 3, edge)
-    pen.closePath()
-    pen.fillStyle = fill
-    pen.fill()
-  }
+  // From black at the top to white at the bottom. Each wave: how far down it is and how high, both as parts of the
+  // bar's height, its length in pixels, its speed (minus goes left), where it starts, and its greys from the crest down.
+  const WAVES = [
+    [.16, .14, 1040, .07, 0, '#2e2e2e', '#0e0e0e'],
+    [.30, .19, 860, -.09, 1.7, '#434343', '#161616'],
+    [.42, .17, 980, .08, 3.1, '#666666', '#2b2b2b'],
+    [.54, .20, 760, -.11, 4.4, '#969696', '#4a4a4a'],
+    [.66, .17, 900, .10, .8, '#b9b9b9', '#7d7d7d'],
+    [.78, .19, 700, -.12, 2.6, '#e4e4e4', '#a2a2a2'],
+    [.92, .17, 820, .13, 5.2, '#ffffff', '#cccccc'],
+  ]
   const drawWaves = (t, w, h) => {
-    const sky = pen.createLinearGradient(0, 0, 0, h)
-    sky.addColorStop(0, bright.matches ? '#dce8fb' : '#101a2c')
-    sky.addColorStop(1, bright.matches ? '#b4dcec' : '#12324a')
-    pen.fillStyle = sky
+    const slope = (from, to, top, bottom) => {
+      const fill = pen.createLinearGradient(0, from, 0, to)
+      fill.addColorStop(0, top)
+      fill.addColorStop(1, bottom)
+      return fill
+    }
+    pen.fillStyle = slope(0, h, '#0a0a0a', '#1f1f1f')
     pen.fillRect(0, 0, w, h)
-    for (const [level, height, length, speed, color] of [[.42, 7, 260, .5, '#2f6fed55'], [.58, 6, 190, -.7, '#22b8cf55'], [.74, 5, 140, 1, '#38d9c066']])
-      area(x => h * level + Math.sin(x / length * 6.283 + t * speed) * height + Math.sin(x / length * 2.7 - t * speed * .6) * height * .6, h, w, color)
-  }
-  const drawCheese = (t, w, h) => {
-    // Each drip slowly stretches and pulls back.
-    const drips = []
-    for (let n = 0, x = 20; x < w; n++, x += 46 + (n * 37 % 41))
-      drips.push([x, 9 + n * 5 % 7, 7 + (n * 13 % 11) + (12 + n * 7 % 10) * (.5 + .5 * Math.sin(t * (.35 + n % 5 * .07) + n * 1.9))])
-    const y = x => 9 + drips.reduce((sum, [at, width, length]) => {
-      const d = Math.abs(x - at) / width
-      return d > 3 ? sum : sum + length * Math.exp(-(d ** 2.5))
-    }, 0)
-    const cheese = pen.createLinearGradient(0, 0, 0, h * .8)
-    cheese.addColorStop(0, '#ffd45c')
-    cheese.addColorStop(1, '#f2a31b')
-    area(x => y(x) + 2, 0, w, '#b86a0855')
-    area(y, 0, w, cheese)
-    if (string) {
-      // A string of cheese between an icon and the place it is pulled from.
-      const { from, to, strength } = string, far = Math.abs(to - from)
-      const thin = Math.max(1.5, 15 - far * .055) * strength, sag = Math.min(12, far * .06), mid = h / 2
+    for (const [level, height, length, speed, start, crest, below] of WAVES) {
+      const turn = x => x / length * 2 * Math.PI + t * speed + start
+      const y = x => h * (level + height * (.75 * Math.sin(turn(x)) + .25 * Math.sin(turn(x) * 1.7 + start)))
       pen.beginPath()
-      pen.moveTo(from, mid - 17 * strength)
-      pen.quadraticCurveTo((from + to) / 2, mid + sag - thin, to, mid - 15 * strength)
-      pen.lineTo(to, mid + 15 * strength)
-      pen.quadraticCurveTo((from + to) / 2, mid + sag + thin, from, mid + 17 * strength)
-      pen.closePath()
-      pen.fillStyle = cheese
+      pen.moveTo(0, h)
+      for (let x = 0; x <= w + 4; x += 4) pen.lineTo(x, y(x))
+      pen.lineTo(w + 4, h)
+      // Slightly see-through, so that the waves behind show.
+      pen.fillStyle = slope(h * (level - height), h * (level + .4), crest + 'd9', below + 'd9')
       pen.fill()
     }
   }
@@ -544,24 +525,23 @@
     pen.setTransform(scale, 0, 0, scale, 0, 0)
     pen.clearRect(0, 0, w, h)
     if (theme === 'waves') drawWaves(t, w, h)
-    if (theme === 'cheese') drawCheese(t, w, h)
   }
   let frame = 0, last = 0
   const tick = now => {
     frame = requestAnimationFrame(tick)
-    // Slow movement needs few pictures; a string that follows the pointer needs them all.
-    if (!string && now - last < 48) return
+    // Slow movement needs few pictures.
+    if (now - last < 48) return
     last = now
-    if (string?.loose && (string.strength -= .1) <= 0) string = null
     paint(now / 1000)
   }
   const animate = () => {
     cancelAnimationFrame(frame)
-    paint(0)
+    paint(still.matches ? 0 : performance.now() / 1000)
     if (theme !== 'classic' && !still.matches && !document.hidden && document.body.classList.contains('unlocked')) frame = requestAnimationFrame(tick)
   }
   const setTheme = name => {
     theme = name
+    nav.classList.toggle('waves', name === 'waves')
     for (const b of themes.children) b.setAttribute('aria-checked', b.value === name)
     themes.style.setProperty('--at', Object.keys(THEMES).indexOf(name))
     animate()
@@ -574,7 +554,7 @@
     b.onclick = () => { setTheme(name); send('theme:' + name) }
     themes.append(b)
   }
-  still.onchange = bright.onchange = animate
+  still.onchange = animate
   document.addEventListener('visibilitychange', animate)
   addEventListener('resize', () => { fit(); animate() })
 

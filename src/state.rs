@@ -14,7 +14,7 @@ use std::{
 };
 
 /// Looks of the bar; `shell.html` draws them.
-pub const THEMES: &[&str] = &["classic", "waves", "cheese"];
+pub const THEMES: &[&str] = &["classic", "waves"];
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
@@ -105,6 +105,10 @@ impl State {
             services::add_custom(address);
         }
         state.learn_sites();
+        // Earlier versions had more themes.
+        if !THEMES.contains(&state.theme.as_str()) {
+            state.theme = THEMES[0].into();
+        }
         Ok(state)
     }
 
@@ -238,6 +242,16 @@ mod tests {
         fs::remove_file(&path).unwrap();
         assert_eq!(services::get(state.order()[0]).home, "https://restart.example/a");
         assert_eq!(state.order().len(), 2);
+    }
+
+    #[test]
+    fn a_theme_that_is_gone_becomes_the_default() {
+        let path = std::env::temp_dir().join(format!("social-centre-theme-{}.json", std::process::id()));
+        for (saved, expected) in [("cheese", "classic"), ("waves", "waves")] {
+            fs::write(&path, format!(r#"{{"theme":"{saved}"}}"#)).unwrap();
+            assert_eq!(State::load(&path).unwrap().theme, expected);
+        }
+        fs::remove_file(&path).unwrap();
     }
 
     #[test]

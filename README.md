@@ -28,7 +28,7 @@ It is small because it uses the browser engine that comes with your system. The 
 - **A calmer Messenger.** Only chats, names and the conversation, in a dark or light look.
 - **Sign-in help.** Import passwords from your browser and fill them in with a shortcut. On macOS you can also use a
   passkey from your phone for Google and Apple.
-- **A bar of your own.** Choose the icons, their order and one of three themes: classic, waves or cheese.
+- **A bar of your own.** Choose the icons, their order and one of two themes: classic or slow black-and-white waves.
 - **A look of glass**, dark or light like your system. With less transparency or motion set in the system, the app
   follows; on macOS a change of transparency shows after a restart, and on Linux that setting is not read.
 
