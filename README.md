@@ -154,7 +154,8 @@ These are in `~/Library/Application Support/SocialCentre` on macOS, `%LOCALAPPDA
   A count that cannot be read for a minute disappears, and the log says so.
 - **Files that you download** go to your Downloads folder. A tick on the icon of the service says that a file is there,
   and a message says when it could not be saved.
-- **A site that always redirects to another domain** goes back to its home page three times and then stays where it led.
+- **A site that always redirects to another domain** goes back to its home page three times and is then closed.
+  Choose its icon to try again.
 - **On Windows,** a separate window opened by a page is not checked again when it moves on to another address.
 - **A service you are not signed in to** is closed within seconds of leaving it and loads again when you choose it. That
   also goes for sites you only browse as a guest. A page stays open while it holds text you have typed or waits for a

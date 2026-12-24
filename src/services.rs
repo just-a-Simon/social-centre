@@ -441,8 +441,9 @@ pub enum NewWindow {
     Block,
 }
 
-/// The site a file comes from, for the log: the rest of the address may let anyone fetch the file.
-pub fn file_host(url: &str) -> Option<String> {
+/// The site that an address leads to, for the log: the rest may say what the user looks at, or let
+/// anyone fetch a file.
+pub fn host_of(url: &str) -> Option<String> {
     let url = Url::parse(url).ok()?;
     // Pages also save files that they have made themselves, as "blob:https://site/id".
     let url = if url.scheme() == "blob" { Url::parse(url.path()).ok()? } else { url };
@@ -536,8 +537,8 @@ mod tests {
     }
 
     #[test]
-    fn only_the_host_of_a_file_is_kept_for_the_log() {
-        let host = |url| file_host(url).unwrap_or_default();
+    fn only_the_host_of_an_address_is_kept_for_the_log() {
+        let host = |url| host_of(url).unwrap_or_default();
         assert_eq!(host("https://cdn.fbsbx.com/v/secret.pdf?oh=token"), "cdn.fbsbx.com");
         assert_eq!(host("https://user:password@example.com/a"), "example.com");
         assert_eq!(host("blob:https://web.example.com/5f3c"), "web.example.com");

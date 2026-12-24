@@ -90,7 +90,7 @@ pub enum Msg {
     SignedOut(usize, bool),
     Loaded,
     /// The page of this service went somewhere outside it.
-    Strayed(usize),
+    Strayed(usize, Option<String>),
     Download(usize, String),
     #[cfg_attr(windows, allow(dead_code))]
     Crashed(usize),
@@ -230,7 +230,7 @@ struct App {
     views: Vec<Option<WebView>>,
     /// As long as `views`.
     accounts: Vec<Account>,
-    /// Services that did not open or kept crashing. They wait until they are chosen,
+    /// Services that did not open, kept crashing or led elsewhere. They wait until they are chosen,
     /// so that the others can load.
     failed: HashSet<usize>,
     unread_misses: Misses,
@@ -359,14 +359,7 @@ impl App {
             }
             Msg::SignedOut(index, signed_out) => self.note_account(index, signed_out),
             Msg::Crashed(index) => self.recover(index),
-            Msg::Strayed(index) => {
-                // A home page that always leads elsewhere would go round in circles.
-                if let Some(view) = &self.views[index]
-                    && self.strays.next(index, Instant::now()).is_some()
-                {
-                    report(view.load_url(services::get(index).home));
-                }
-            }
+            Msg::Strayed(index, host) => self.come_back(index, host),
             Msg::Downloaded(index, host, true) => {
                 log::info("download.completed", json!({ "service": services::get(index).id, "host": host }));
                 self.run_shell(&format!("setDownloaded({index})"));
@@ -718,6 +711,7 @@ impl App {
         self.state.active = services::get(index).id.into();
         if self.views[index].is_none() {
             self.crashes.forget(index);
+            self.strays.forget(index);
             self.open(index);
         }
         self.layout();
@@ -826,14 +820,41 @@ impl App {
             return report(view.load_url(self.state.url_for(index)));
         }
         log::error("webview.crash_limit", json!({ "service": service.id }));
+        self.give_up(
+            index,
+            &format!("{} przestaje działać", service.name),
+            "Strona zamknęła się kilka razy z rzędu. Wybierz jej ikonę, żeby spróbować ponownie.",
+        );
+    }
+
+    /// Returns to the service from a page of another site. One that always leads elsewhere would
+    /// go round in circles, so it is closed.
+    fn come_back(&mut self, index: usize, host: Option<String>) {
+        let Some(view) = &self.views[index] else { return };
+        let service = services::get(index);
+        if let Some(attempt) = self.strays.next(index, Instant::now()) {
+            log::info("navigation.strayed", json!({ "service": service.id, "host": host, "attempt": attempt }));
+            return report(view.load_url(service.home));
+        }
+        log::warn("navigation.stray_limit", json!({ "service": service.id, "host": host }));
+        self.give_up(
+            index,
+            &format!("{} prowadzi do innej strony", service.name),
+            &format!(
+                "Kilka razy z rzędu otworzyła się strona {}, która nie należy do tego serwisu. \
+                 Wybierz jego ikonę, żeby spróbować ponownie, albo dodaj tamtą stronę osobno.",
+                host.as_deref().unwrap_or("o nieznanym adresie")
+            ),
+        );
+    }
+
+    /// Closes a service until it is chosen again, and says why if the user is looking at it.
+    fn give_up(&mut self, index: usize, title: &str, text: &str) {
         self.failed.insert(index);
         self.close(index);
         self.load_next();
         if index == self.active && !self.locked() {
-            self.notify(
-                &format!("{} przestaje działać", service.name),
-                "Strona zamknęła się kilka razy z rzędu. Wybierz jej ikonę, żeby spróbować ponownie.",
-            );
+            self.notify(title, text);
         }
     }
 
@@ -890,9 +911,9 @@ impl App {
                     PageLoadEvent::Started => {
                         // The link has expired, for example.
                         if services::is_chat_file(&url) {
-                            let _ = load.send_event(Msg::Downloaded(index, services::file_host(&url), false));
+                            let _ = load.send_event(Msg::Downloaded(index, services::host_of(&url), false));
                         }
-                        Msg::Strayed(index)
+                        Msg::Strayed(index, services::host_of(&url))
                     }
                     PageLoadEvent::Finished => Msg::Loaded,
                 };

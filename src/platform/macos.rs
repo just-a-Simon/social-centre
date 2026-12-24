@@ -63,7 +63,7 @@ pub fn configure<'a>(
             let _ = proxy.send_event(Msg::Crashed(index));
         })
         .with_download_completed_handler(move |url, _, ok| {
-            let _ = files.send_event(Msg::Downloaded(index, services::file_host(&url), ok));
+            let _ = files.send_event(Msg::Downloaded(index, services::host_of(&url), ok));
         })
 }
 
