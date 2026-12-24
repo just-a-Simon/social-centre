@@ -146,6 +146,7 @@ pub fn view_created(view: &WebView, index: Option<usize>, proxy: &EventLoopProxy
         if download.web_view().is_none_or(|from| view.upgrade() != Some(from)) {
             return;
         }
+        let _ = proxy.send_event(Msg::Downloading(index));
         let failed = Rc::new(Cell::new(false));
         let ended = failed.clone();
         download.connect_failed(move |_, _| failed.set(true));

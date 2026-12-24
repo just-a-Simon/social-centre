@@ -51,7 +51,7 @@ pub fn configure<'a>(
     service: &Service,
     proxy: &EventLoopProxy<Msg>,
 ) -> WebViewBuilder<'a> {
-    let (proxy, files) = (proxy.clone(), proxy.clone());
+    let (proxy, started, files) = (proxy.clone(), proxy.clone(), proxy.clone());
     builder
         .with_user_agent(user_agent())
         .with_background_throttling(if service.keep_alive {
@@ -61,6 +61,10 @@ pub fn configure<'a>(
         })
         .with_on_web_content_process_terminate_handler(move || {
             let _ = proxy.send_event(Msg::Crashed(index));
+        })
+        .with_download_started_handler(move |_, _| {
+            let _ = started.send_event(Msg::Downloading(index));
+            true
         })
         .with_download_completed_handler(move |url, _, ok| {
             let _ = files.send_event(Msg::Downloaded(index, services::host_of(&url), ok));

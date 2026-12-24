@@ -20,7 +20,7 @@ use std::{
     process::ExitCode,
     sync::Arc,
     thread,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tao::{
     dpi::LogicalSize,
@@ -45,6 +45,9 @@ const IS_EDITING: &str = "(() => {
 })()";
 /// Pages that nobody is signed in to are closed when hidden.
 const IS_SIGNED_OUT: &str = include_str!("ui/signed-out.js");
+/// Services out of sight are closed after a while, unless something there would be lost.
+const MAY_SLEEP: &str = include_str!("ui/may-sleep.js");
+const LOADING: &str = include_str!("ui/loading.js");
 /// Feeds must not start playing before anyone looks at them.
 const QUIET_WHEN_HIDDEN: &str =
     "addEventListener('play', e => { if (document.hidden) e.target.pause() }, true)";
@@ -82,6 +85,11 @@ pub enum Msg {
     Home,
     Title(usize, String),
     Unread(usize, String),
+    /// Whether the page of this service can be closed for now.
+    MaySleep(usize, bool),
+    /// A window for signing in, for example, was opened by this service and depends on it.
+    PopupOpened(usize),
+    Downloading(usize),
     /// A file was saved, or not. Has only the host of its address.
     Downloaded(usize, Option<String>, bool),
     /// The regular look at the page found no place to read the count from.
@@ -221,18 +229,39 @@ impl Misses {
     }
 }
 
+/// When to close services that nobody looks at.
+#[derive(Default)]
+struct Sleep(HashMap<usize, Instant>);
+
+impl Sleep {
+    const AFTER: Duration = Duration::from_secs(10 * 60);
+    /// For a page that has something to lose.
+    const AGAIN: Duration = Duration::from_secs(60);
+
+    fn wait(&mut self, index: usize, now: Instant, time: Duration) {
+        self.0.insert(index, now + time);
+    }
+
+    fn is_due(&self, index: usize, now: Instant) -> bool {
+        self.0.get(&index).is_some_and(|&when| now >= when)
+    }
+}
+
 struct App {
     // Fields are dropped in order: web views before the context and the window.
     shell: WebView,
-    /// Created after unlocking, one after another, and then kept alive: switching only toggles visibility,
-    /// so open chats, scroll positions and half-written messages stay as they were.
+    /// Created after unlocking, one after another. Switching only toggles visibility, so open chats, scroll
+    /// positions and half-written messages stay as they were. Out of sight, most are closed after `Sleep::AFTER`.
     /// Those that nobody is signed in to are closed when hidden, to save memory.
     views: Vec<Option<WebView>>,
     /// As long as `views`.
     accounts: Vec<Account>,
-    /// Services that did not open, kept crashing or led elsewhere. They wait until they are chosen,
+    /// Services that sleep, did not open, kept crashing or led elsewhere. They wait until they are chosen,
     /// so that the others can load.
-    failed: HashSet<usize>,
+    dormant: HashSet<usize>,
+    sleep: Sleep,
+    /// How many files each service is downloading.
+    downloads: HashMap<usize, usize>,
     unread_misses: Misses,
     host: platform::Host,
     web_context: WebContext,
@@ -360,11 +389,17 @@ impl App {
             Msg::SignedOut(index, signed_out) => self.note_account(index, signed_out),
             Msg::Crashed(index) => self.recover(index),
             Msg::Strayed(index, host) => self.come_back(index, host),
+            Msg::MaySleep(index, true) => self.fall_asleep(index),
+            Msg::MaySleep(index, false) => self.sleep.wait(index, Instant::now(), Sleep::AGAIN),
+            Msg::PopupOpened(index) => self.sleep.wait(index, Instant::now(), Sleep::AFTER),
+            Msg::Downloading(index) => *self.downloads.entry(index).or_default() += 1,
             Msg::Downloaded(index, host, true) => {
+                self.download_ended(index);
                 log::info("download.completed", json!({ "service": services::get(index).id, "host": host }));
                 self.run_shell(&format!("setDownloaded({index})"));
             }
             Msg::Downloaded(index, host, false) => {
+                self.download_ended(index);
                 let service = services::get(index);
                 log::warn("download.failed", json!({ "service": service.id, "host": host }));
                 self.notify(
@@ -617,7 +652,7 @@ impl App {
         self.clearing = true;
         self.views.iter_mut().for_each(|view| *view = None);
         self.accounts.fill(Account::default());
-        self.failed.clear();
+        self.dormant.clear();
         self.unread_misses = Misses::default();
         self.state.forget_places();
         self.state_unread = false;
@@ -692,7 +727,7 @@ impl App {
         for index in old.into_iter().filter(|index| !order.contains(index)) {
             self.close(index);
             self.accounts[index] = Account::default();
-            self.failed.remove(&index);
+            self.dormant.remove(&index);
         }
         if let Err(error) = menu::fill(&self.apps_menu, &order) {
             log::warn("menu.update.failed", json!({ "error": error.to_string() }));
@@ -704,6 +739,7 @@ impl App {
     fn select(&mut self, index: usize) {
         let previous = self.active;
         if index != previous {
+            self.sleep.wait(previous, Instant::now(), Sleep::AFTER);
             self.pause(previous);
             self.next_login = 0;
         }
@@ -753,7 +789,50 @@ impl App {
     fn close(&mut self, index: usize) {
         self.views[index] = None;
         self.unread_misses.forget(index);
+        self.downloads.remove(&index);
         self.set_badge(index, "");
+    }
+
+    /// Whether the user has not looked at this service for long enough. Chats stay awake to receive messages.
+    fn is_sleepy(&self, index: usize) -> bool {
+        index != self.active
+            && self.views[index].is_some()
+            && !services::get(index).keep_alive
+            && !self.downloads.contains_key(&index)
+            && self.sleep.is_due(index, Instant::now())
+    }
+
+    fn check_sleepy(&self) {
+        for index in (0..self.views.len()).filter(|&index| self.is_sleepy(index)) {
+            let Some(view) = &self.views[index] else { continue };
+            let proxy = self.proxy.clone();
+            report(view.evaluate_script_with_callback(MAY_SLEEP, move |result| {
+                let _ = proxy.send_event(Msg::MaySleep(index, result == "true"));
+            }));
+        }
+    }
+
+    /// Closes a page to free its memory. Choosing the service opens it again at the same address.
+    fn fall_asleep(&mut self, index: usize) {
+        // The user may have come back while the page was answering.
+        if !self.is_sleepy(index) {
+            return;
+        }
+        log::info("webview.closed", json!({ "service": services::get(index).id, "reason": "idle" }));
+        self.save();
+        self.dormant.insert(index);
+        // Unlike `close`, this keeps the last unread count.
+        self.views[index] = None;
+        self.unread_misses.forget(index);
+    }
+
+    fn download_ended(&mut self, index: usize) {
+        if let Some(count) = self.downloads.get_mut(&index) {
+            *count -= 1;
+            if *count == 0 {
+                self.downloads.remove(&index);
+            }
+        }
     }
 
     fn check_account(&self, index: usize) {
@@ -796,13 +875,14 @@ impl App {
 
     fn open(&mut self, index: usize) {
         self.accounts[index] = Account::default();
+        self.sleep.wait(index, Instant::now(), Sleep::AFTER);
         match self.create_view(index) {
             Ok(view) => {
                 self.views[index] = Some(view);
-                self.failed.remove(&index);
+                self.dormant.remove(&index);
             }
             Err(error) => {
-                self.failed.insert(index);
+                self.dormant.insert(index);
                 log::error(
                     "webview.open.failed",
                     json!({ "service": services::get(index).id, "error": error.to_string() }),
@@ -850,7 +930,7 @@ impl App {
 
     /// Closes a service until it is chosen again, and says why if the user is looking at it.
     fn give_up(&mut self, index: usize, title: &str, text: &str) {
-        self.failed.insert(index);
+        self.dormant.insert(index);
         self.close(index);
         self.load_next();
         if index == self.active && !self.locked() {
@@ -862,7 +942,7 @@ impl App {
     /// counts are known and switching to them is instant.
     fn load_next(&mut self) {
         let open = |index: usize| self.views[index].is_some();
-        let next = next_to_open(&self.state.order(), open, &self.accounts, &self.failed);
+        let next = next_to_open(&self.state.order(), open, &self.accounts, &self.dormant);
         if let Some(index) = next.filter(|_| !self.locked()) {
             self.open(index);
             self.layout();
@@ -920,7 +1000,10 @@ impl App {
                 let _ = load.send_event(msg);
             })
             .with_new_window_req_handler(move |url, features| match service.new_window(&url) {
-                NewWindow::Popup => platform::open_popup(features, service, &popup),
+                NewWindow::Popup => {
+                    let _ = popup.send_event(Msg::PopupOpened(index));
+                    platform::open_popup(features, service, &popup)
+                }
                 NewWindow::Download(url) => {
                     let _ = popup.send_event(Msg::Download(index, url));
                     NewWindowResponse::Deny
@@ -929,6 +1012,11 @@ impl App {
             });
         let builder = match service.init_script() {
             Some(script) => builder.with_initialization_script_for_main_only(script, true),
+            // The user is waiting for it.
+            None if visible => {
+                let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
+                builder.with_initialization_script_for_main_only(LOADING.replace("/*OPENED*/0", &now.to_string()), true)
+            }
             None => builder,
         };
         let builder = if service.keep_alive {
@@ -1022,15 +1110,15 @@ fn lock_mode(resetting: bool, has_password: bool, native: bool, native_before: b
     }
 }
 
-/// The first service that is not open. Those that failed or were closed for want of anyone
+/// The first service that is not open. Those that sleep, failed or were closed for want of anyone
 /// signed in are left out: they wait until they are chosen.
 fn next_to_open(
     order: &[usize],
     open: impl Fn(usize) -> bool,
     accounts: &[Account],
-    failed: &HashSet<usize>,
+    dormant: &HashSet<usize>,
 ) -> Option<usize> {
-    let waiting = |&index: &usize| !open(index) && !accounts[index].is_signed_out() && !failed.contains(&index);
+    let waiting = |&index: &usize| !open(index) && !accounts[index].is_signed_out() && !dormant.contains(&index);
     order.iter().copied().find(waiting)
 }
 
@@ -1175,7 +1263,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         shell,
         views: (0..services::count()).map(|_| None).collect(),
         accounts: vec![Account::default(); services::count()],
-        failed: HashSet::new(),
+        dormant: HashSet::new(),
+        sleep: Sleep::default(),
+        downloads: HashMap::new(),
         unread_misses: Misses::default(),
         active: state.active_index(),
         vault: None,
@@ -1211,6 +1301,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 app.save();
                 (0..app.views.len()).for_each(|index| app.read_unread(index, true));
                 app.check_accounts();
+                app.check_sleepy();
                 // In case a page never finishes loading.
                 app.load_next();
                 *control_flow = ControlFlow::WaitUntil(Instant::now() + SAVE_INTERVAL);
@@ -1278,6 +1369,26 @@ mod tests {
         assert_eq!(next(&[2], &accounts, &failed), None);
         failed.clear();
         assert_eq!(next(&[2], &accounts, &failed), Some(0));
+    }
+
+    #[test]
+    fn a_service_sleeps_after_ten_minutes_out_of_sight() {
+        let mut sleep = Sleep::default();
+        let start = Instant::now();
+        let after = |seconds| start + Duration::from_secs(seconds);
+        // Never opened.
+        assert!(!sleep.is_due(1, after(9999)));
+        sleep.wait(1, start, Sleep::AFTER);
+        assert!(!sleep.is_due(1, after(599)));
+        assert!(sleep.is_due(1, after(600)));
+        assert!(!sleep.is_due(2, after(600)));
+        // It had something to lose.
+        sleep.wait(1, after(600), Sleep::AGAIN);
+        assert!(!sleep.is_due(1, after(659)));
+        assert!(sleep.is_due(1, after(660)));
+        // Looked at in the meantime.
+        sleep.wait(1, after(660), Sleep::AFTER);
+        assert!(!sleep.is_due(1, after(1259)));
     }
 
     #[test]

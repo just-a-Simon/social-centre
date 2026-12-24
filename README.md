@@ -25,6 +25,8 @@ It is small because it uses the browser engine that comes with your system. The 
 - **Unread counts on the icons**, also for services you have not opened yet.
 - **Nothing gets lost when you switch.** Conversations, scroll positions and unsent text stay as they were.
 - **No memory spent on services you do not use.** A page where nobody is signed in is closed when you switch away.
+  Others sleep after 10 minutes out of sight and open again at the same address. Messenger, WhatsApp and Discord stay
+  awake, and so does a page with unsent text, a call, something playing or a download.
 - **A calmer Messenger.** Only chats, names and the conversation, in a dark or light look.
 - **Sign-in help.** Import passwords from your browser and fill them in with a shortcut. On macOS you can also use a
   passkey from your phone for Google and Apple.
@@ -149,6 +151,7 @@ These are in `~/Library/Application Support/SocialCentre` on macOS, `%LOCALAPPDA
 ## Good to know
 
 - **Unread counts depend on the services.** Messenger counts chats, not messages, and Facebook only its notifications.
+  A sleeping service keeps the count it had when it fell asleep.
   Other services show a number only if they put it in the page title.
 - **The Messenger view and some counts can break** when Facebook changes its page. The original page still works.
   A count that cannot be read for a minute disappears, and the log says so.
