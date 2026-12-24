@@ -1,0 +1,107 @@
+import { expect, test } from '@playwright/test'
+import { entered, ours, start, write } from './messenger-page.js'
+
+const mine = page => page.locator('.message.mine')
+const opacity = locator => locator.evaluate(e => Number(getComputedStyle(e).opacity))
+/** What the page shows after sending. */
+const show = (page, text, state) => page.evaluate(([text, state]) =>
+  window.showMessages(window.row('Anna', 'Cześć'), window.row('Ty', text, `<span dir=auto>${state}</span>`)), [text, state])
+
+test('a message shows at once, pale, and brightens when it is sent', async ({ page }) => {
+  await start(page)
+  await write(page, 'Hej')
+  await expect(mine(page)).toHaveText('Hej')
+  await expect(page.locator('.state')).toHaveText('Wysyłanie…')
+  await expect.poll(() => opacity(mine(page))).toBeCloseTo(0.55)
+  await entered(page)
+
+  await show(page, 'Hej', 'Wysyłanie')
+  await expect(page.locator('[data-outgoing]')).toHaveCount(0)
+  await expect(mine(page)).toHaveCount(1)
+  expect(await opacity(mine(page))).toBeCloseTo(0.55)
+
+  // The status changes without drawing the message again, so the change can be seen.
+  await mine(page).evaluate(row => {
+    window.sameRow = row
+    row.addEventListener('transitionend', e => { window.brightened = e.propertyName })
+  })
+  await show(page, 'Hej', 'Wysłano')
+  await expect.poll(() => opacity(mine(page))).toBe(1)
+  await expect.poll(() => page.evaluate(() => window.brightened)).toBe('opacity')
+  expect(await mine(page).evaluate(row => row === window.sameRow)).toBe(true)
+})
+
+test('a message that the page shows as already sent brightens too', async ({ page }) => {
+  await start(page)
+  await write(page, 'Hej')
+  await entered(page)
+  await page.evaluate(() => window.shadow.addEventListener('transitionrun', e => {
+    if (e.target.matches('.mine:not([data-outgoing])')) window.started = Number(getComputedStyle(e.target).opacity)
+  }))
+  await show(page, 'Hej', 'Wysłano')
+  await expect.poll(() => page.evaluate(() => window.started)).toBeLessThan(0.7)
+  await expect(mine(page)).toHaveCount(1)
+  await expect.poll(() => opacity(mine(page))).toBe(1)
+})
+
+test('a message jumps out of the box where it was written', async ({ page }) => {
+  await start(page)
+  await page.evaluate(() => {
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function (...args) {
+      const at = this.getBoundingClientRect().bottom, animation = animate.apply(this, args)
+      window.jumped = { from: this.getBoundingClientRect().bottom, to: at }
+      return animation
+    }
+  })
+  await write(page, 'Hej')
+  await expect(mine(page)).toHaveText('Hej')
+  const { from, to } = await page.evaluate(() => window.jumped)
+  const box = await ours(page).boundingBox()
+  expect(from).toBeCloseTo(box.y + box.height, 0)
+  expect(to).toBeLessThan(box.y)
+})
+
+test('nothing jumps when the system asks for less motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await start(page)
+  await write(page, 'Hej')
+  await expect(mine(page)).toHaveText('Hej')
+  expect(await mine(page).evaluate(row => row.getAnimations({ subtree: true }).length)).toBe(0)
+})
+
+test('a message that was not accepted disappears and its text comes back', async ({ page }) => {
+  await start(page)
+  await page.evaluate(() => { window.facebook.broken = true })
+  await write(page, 'Hej')
+  await expect(mine(page)).toHaveCount(1)
+  await expect(page.locator('.error')).toBeVisible()
+  await expect(mine(page)).toHaveCount(0)
+  await expect(ours(page)).toHaveValue('Hej')
+})
+
+test('the same words sent twice stay two messages', async ({ page }) => {
+  await start(page)
+  await page.evaluate(() => window.showMessages(window.row('Ty', 'ok', '<span dir=auto>Wysłano</span>')))
+  await expect(mine(page)).toHaveCount(1)
+  await write(page, 'ok')
+  await expect(mine(page)).toHaveCount(2)
+  await expect(mine(page).last()).toHaveAttribute('data-outgoing', '1')
+  await entered(page)
+  await page.evaluate(() => {
+    const more = document.createElement('div')
+    more.innerHTML = window.row('Ty', 'ok', '<span dir=auto>Wysłano</span>')
+    document.querySelector('[role=log]').append(...more.children)
+  })
+  await expect(page.locator('[data-outgoing]')).toHaveCount(0)
+  await expect(mine(page)).toHaveCount(2)
+})
+
+test('a message on its way stays in its own conversation', async ({ page }) => {
+  await start(page)
+  await write(page, 'Do Anny')
+  await entered(page)
+  await page.evaluate(() => { window.showChat('Bartek'); window.showMessages(window.row('Bartek', 'Siema')); history.pushState(null, '', '/messages/t/2') })
+  await expect(mine(page)).toHaveCount(0)
+  await expect(page.locator('.message')).toHaveText('Siema')
+})
