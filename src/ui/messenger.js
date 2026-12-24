@@ -399,6 +399,8 @@
     .mine { align-self: flex-end }
     .mine .body { align-items: flex-end }
     .first { margin-top: 12px }
+    .message { transition: opacity .45s ease-out }
+    .waiting { opacity: .55 }
     .author { color: var(--dim); font-size: 12px; padding: 0 12px }
     .bubble { padding: 8px 14px; border-radius: 20px; background: var(--bubble); white-space: pre-wrap; overflow-wrap: anywhere;
               box-shadow: inset 0 1px 1px -.5px #ffffff73, inset 0 0 0 .5px #ffffff1f, 0 1px 3px #0000001f;
@@ -544,8 +546,10 @@
       nodes.set(id, old.get(id) ?? make(item))
     }
     box.nodes = nodes
-    const list = [...nodes.values()]
-    if (list.length !== box.children.length || list.some((n, i) => box.children[i] !== n)) box.replaceChildren(...list)
+    const list = [...nodes.values()], wanted = new Set(list)
+    // The rest stays where it is: taking a node out would cut its animation or video short.
+    for (const n of [...box.children]) if (!wanted.has(n)) n.remove()
+    list.forEach((n, i) => { if (box.children[i] !== n) box.insertBefore(n, box.children[i] ?? null) })
   }
 
   let chats = []
@@ -600,12 +604,56 @@
       b.onclick = () => all('[role=button], a[href]', m.element).find(e => !e.closest('[role=toolbar]') && e.getBoundingClientRect().width > 28)?.click()
       body.append(b)
     }
-    const row = el('div', { className: `message${m.mine ? ' mine' : ''}${m.first ? ' first' : ''}`, title: m.time })
+    const row = el('div', { className: `message${m.mine ? ' mine' : ''}${m.first ? ' first' : ''}`, title: m.time ?? '' })
+    if (m.outgoing) row.dataset.outgoing = m.outgoing
     row.append(body)
     return row
   }
+  // Messages that the page does not show yet. `known` holds the user's messages that it already did.
+  let outgoing = [], lastKey = 0, known = new WeakSet()
+  const newOnPage = messages => {
+    const mine = messages.filter(m => m.mine)
+    return mine.slice(mine.findLastIndex(m => known.has(m.element)) + 1)
+  }
+  const markKnown = messages => { for (const m of messages) if (m.mine) known.add(m.element) }
+  const announce = (id, text, attached) => {
+    // One that is still on its way will show up as new.
+    if (!outgoing.some(o => o.id === id)) markKnown(readMessages())
+    const message = { id, key: ++lastKey, text: [...attached.map(f => f.name), text].filter(Boolean) }
+    outgoing.push(message)
+    drawMessages(true)
+    return message
+  }
+  const forget = message => {
+    if (!outgoing.includes(message)) return
+    outgoing = outgoing.filter(o => o !== message)
+    if (message.id === current && !app.hidden) drawMessages(false)
+  }
+  /** Makes a new message jump out of the box where it was written. */
+  const jump = row => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const from = input.getBoundingClientRect(), to = row.getBoundingClientRect()
+    row.animate([
+      { transformOrigin: '100% 100%', transform: `translate(${from.right - to.right}px, ${from.bottom - to.bottom}px) scale(.8)` },
+      { transformOrigin: '100% 100%', transform: 'none' },
+    ], { duration: 420, easing: 'cubic-bezier(.3, 1.3, .5, 1)' })
+  }
+
   const drawMessages = moved => {
     const messages = current ? readMessages() : []
+    const arrived = new Set()
+    if (outgoing.some(o => o.id === current)) {
+      for (const m of newOnPage(messages)) {
+        const index = outgoing.findIndex(o => o.id === current)
+        if (index < 0) break
+        outgoing.splice(index, 1)
+        known.add(m.element)
+        arrived.add(m)
+      }
+      const author = messages.findLast(m => m.mine)?.author
+      for (const { id, key, text } of outgoing)
+        if (id === current) messages.push({ outgoing: key, mine: true, author, text, media: [], state: 'sending' })
+    }
     const authors = new Set(messages.filter(m => !m.note && !m.mine).map(m => m.author))
     const same = (a, b) => a && b && !a.note && !b.note && a.mine === b.mine && a.author === b.author
     const fallback = chats.find(c => c.id === current)
@@ -622,10 +670,24 @@
     const atEnd = moved || fromEnd - box.clientHeight < 60
     // A line of its own, so that a new state does not draw the message (and its video) again.
     const lines = messages.flatMap(({ state, ...m }) => state ? [m, { state }] : [m])
+    const jumping = messages.filter(m => m.outgoing && !box.querySelector(`[data-outgoing="${m.outgoing}"]`)).map(m => m.outgoing)
     if (messages.length) update(box, lines, ({ element, ...m }) => current + JSON.stringify(m), drawMessage)
     else update(box, [current ? 'Wczytuję rozmowę…' : 'Wybierz rozmowę z listy.'], t => t, t => el('div', { className: 'empty', textContent: t }))
+    // Pale until it is sent. One that was sent before we could draw it still starts pale.
+    if (messages.length) messages.reduce((line, m) => {
+      const row = box.children[line]
+      if (m.mine) {
+        if (arrived.has(m)) {
+          row.classList.add('waiting')
+          row.offsetWidth // Without this, the browser would never see it pale.
+        }
+        row.classList.toggle('waiting', m.state === 'sending')
+      }
+      return line + (m.state ? 2 : 1)
+    }, 0)
     // Older messages appear above; keep looking at the same ones.
     box.scrollTop = atEnd ? box.scrollHeight : box.scrollHeight - fromEnd
+    for (const key of jumping) jump(box.querySelector(`[data-outgoing="${key}"]`))
     // Too short to scroll, so ask for older ones right away.
     if (messages.length && box.scrollHeight <= box.clientHeight) scroller(log())?.scrollTo(0, 0)
   }
@@ -679,9 +741,13 @@
     // Emptied at once: what is typed from now on belongs to the next message.
     input.value = ''
     setFiles([])
+    const message = announce(id, text, attached)
     try {
       await send(id, text, attached)
+      // Normally the page shows it at once. If we cannot recognise it there, do not keep ours for ever.
+      setTimeout(forget, 10000, message)
     } catch (e) {
+      forget(message)
       const back = next => next ? `${typed}\n${next}` : typed
       if (current === id) {
         input.value = back(input.value)
