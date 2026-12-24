@@ -152,7 +152,7 @@ pub fn view_created(view: &WebView, index: Option<usize>, proxy: &EventLoopProxy
         let proxy = proxy.clone();
         // Also comes after a failure.
         download.connect_finished(move |download| {
-            let host = download.request().and_then(|r| r.uri()).and_then(|url| services::file_host(&url));
+            let host = download.request().and_then(|r| r.uri()).and_then(|url| services::host_of(&url));
             let _ = proxy.send_event(Msg::Downloaded(index, host, !ended.get()));
         });
     });
