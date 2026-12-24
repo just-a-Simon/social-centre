@@ -121,3 +121,79 @@ test('a chat that does not load is not pale for ever', async ({ page }) => {
   await page.evaluate(() => { window.later = 9000 })
   await expect(page.locator('.waiting')).toHaveCount(0)
 })
+
+test.describe('when the page does not react to the click', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.evaluate(() => {
+      const now = Date.now
+      Date.now = () => now() + (window.later ?? 0)
+      window.stuck = true
+      document.querySelector('[role=navigation]').addEventListener('click', e => {
+        if (!window.stuck) return
+        e.preventDefault()
+        e.stopPropagation()
+      }, true)
+    })
+  })
+  const name = page => page.locator('header .name')
+  const NOT_OPENED = 'Rozmowa się nie otworzyła. Wybierz ją jeszcze raz.'
+
+  test('what is being written never ends up with the previous person', async ({ page }) => {
+    await chat(page, 'Bartek').click()
+    await ours(page).click()
+    await page.keyboard.type('Tylko dla ')
+    await page.evaluate(() => { window.later = 9000 })
+    await expect(page.locator('.error')).toHaveText(NOT_OPENED)
+    await page.keyboard.type('Bartka')
+    await expect(name(page)).toHaveText('Bartek')
+    await expect(page.locator('.chat.current')).toHaveText('Bartek')
+    // Not the messages of the previous person either.
+    expect(await shown(page)).toEqual([])
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(1000)
+    expect(await sent(page)).toEqual([])
+    await expect(ours(page)).toHaveValue('Tylko dla Bartka')
+    await expect(page.locator('.error')).toHaveText(NOT_OPENED)
+  })
+
+  test('a message sent too early comes back, and can be sent after choosing the chat again', async ({ page }) => {
+    await chat(page, 'Bartek').click()
+    await write(page, 'Do Bartka')
+    await page.evaluate(() => { window.later = 9000 })
+    await expect(ours(page)).toHaveValue('Do Bartka')
+    await expect(page.locator('.error')).toHaveText(NOT_OPENED)
+    await page.evaluate(() => { window.stuck = false })
+    await chat(page, 'Bartek').click()
+    await expect(page.locator('.error')).toBeHidden()
+    await page.evaluate(() => window.arrive())
+    await expect(page.locator('.message')).toHaveText('Tu Bartek')
+    await ours(page).press('Enter')
+    await expect.poll(() => sent(page)).toEqual(['Do Bartka'])
+  })
+
+  test('the chat opens even if the page is late, and the previous one can be chosen', async ({ page }) => {
+    await chat(page, 'Bartek').click()
+    await ours(page).fill('Do Bartka')
+    await page.evaluate(() => { window.later = 9000 })
+    await expect(page.locator('.error')).toBeVisible()
+    await page.evaluate(() => {
+      window.stuck = false
+      document.querySelectorAll('[role=grid] a')[1].click()
+    })
+    // The address has changed, but the page still shows the previous conversation.
+    await expect(page.locator('.error')).toBeHidden()
+    expect(await shown(page)).toEqual([])
+    await page.evaluate(() => window.arrive())
+    await expect(page.locator('.message')).toHaveText('Tu Bartek')
+    await expect(ours(page)).toHaveValue('Do Bartka')
+
+    await page.evaluate(() => { window.stuck = true })
+    await chat(page, 'Anna').click()
+    await page.evaluate(() => { window.later = 18000 })
+    await expect(page.locator('.error')).toBeVisible()
+    await chat(page, 'Bartek').click()
+    await expect(page.locator('.message')).toHaveText('Tu Bartek')
+    await expect(page.locator('.error')).toBeHidden()
+    await expect(ours(page)).toHaveValue('Do Bartka')
+  })
+})
