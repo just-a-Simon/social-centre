@@ -1,4 +1,5 @@
 //! Native, non-blocking dialogs.
+use crate::i18n;
 use block2::RcBlock;
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSModalResponse, NSModalResponseOK, NSOpenPanel, NSWindow};
@@ -8,9 +9,7 @@ use tao::{platform::macos::WindowExtMacOS, window::Window};
 
 pub fn pick_csv(_window: &Window, done: impl Fn(PathBuf) + Send + 'static) {
     let panel = NSOpenPanel::openPanel(main_thread());
-    panel.setMessage(Some(&NSString::from_str(
-        "Wybierz plik CSV z hasłami wyeksportowany z przeglądarki lub aplikacji Hasła",
-    )));
+    panel.setMessage(Some(&NSString::from_str(i18n::text("dialog.pick_csv"))));
     // The replacement needs another framework binding just to say "csv".
     #[allow(deprecated)]
     panel.setAllowedFileTypes(Some(&NSArray::from_retained_slice(&[NSString::from_str("csv")])));

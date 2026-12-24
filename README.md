@@ -15,7 +15,7 @@
 Social Centre keeps Messenger, Facebook, Instagram, X, TikTok and other services side by side in a single desktop app.
 Switch between them with a click or a shortcut, see at a glance where something new is waiting, and lock them all at once.
 
-It is small because it uses the browser engine that comes with your system. The interface of the app is in Polish.
+It is small because it uses the browser engine that comes with your system.
 
 ## Features
 
@@ -32,6 +32,7 @@ It is small because it uses the browser engine that comes with your system. The 
 - **Sign-in help.** Import passwords from your browser and fill them in with a shortcut. On macOS you can also use a
   passkey from your phone for Google and Apple.
 - **A bar of your own.** Choose the icons, their order and one of two themes: classic or slow black-and-white waves.
+- **44 languages.** It starts in the language of your system, and you can [change it](#language) at any time.
 - **A look of glass**, dark or light like your system. With less transparency or motion set in the system, the app
   follows; on macOS a change of transparency shows after a restart, and on Linux that setting is not read.
 
@@ -71,10 +72,29 @@ the Windows package holds only `social-centre.exe`.
 - **Reorder:** drag an icon, or focus it and press Alt/⌥ with an arrow key. The number shortcuts follow the order.
 - **Theme:** choose it at the top of the list. It is what shows behind the glass of the bar.
 
+### Language
+
+On the first start the app speaks the language of your system, or American English if it does not know that one. Choose
+another at the top of the list of apps or on the lock screen. It changes at once, and pages, unsent text and passwords
+that you are typing stay as they were. Until you choose, the app keeps following the system.
+
+It has the official languages of all European countries: Albanian, Armenian, Azerbaijani, Belarusian, Bosnian,
+Bulgarian, Catalan, Croatian, Czech, Danish, Dutch, English (US), Estonian, Finnish, French, Georgian, German, Greek,
+Hungarian, Icelandic, Irish, Italian, Kazakh, Latvian, Lithuanian, Luxembourgish, Macedonian, Maltese, Montenegrin,
+Norwegian (Bokmål and Nynorsk), Polish, Portuguese, Romanian, Romansh, Russian, Serbian (Cyrillic and Latin), Slovak,
+Slovenian, Spanish, Swedish, Turkish and Ukrainian.
+
+> The translations were made by a machine and have not been checked by people who speak these languages.
+> [Corrections are welcome.](#where-things-are)
+
+- The services themselves use the language of your account there, not the one of the app.
+- Some buttons come from the system and stay in its language, such as those in messages on Windows. On macOS the
+  system's own windows follow your choice after a restart of the app.
+
 ### Filling in passwords
 
 1. Export your passwords to a CSV file from Chrome, Edge, Firefox, Safari or Apple Passwords.
-2. Choose **Konta → Importuj loginy z pliku CSV…** (Accounts → Import logins). Only logins for the 16 built-in services
+2. Choose **Accounts → Import Logins from a CSV File…**. Only logins for the 16 built-in services
    are kept.
 3. Let the app delete the CSV file when it offers to: it holds **all** your passwords as plain text.
 4. On a sign-in page press ⌘⇧L / Ctrl+Shift+L. With several accounts, ⌘⇧K / Ctrl+Shift+K fills in the next one.
@@ -87,13 +107,12 @@ creating passkeys or using ones stored on the Mac.
 
 ### Messenger
 
-The app draws its own simple view over Facebook's page. The window button next to **Czaty** (Chats) shows the original
+The app draws its own simple view over Facebook's page. The window button next to **Chats** shows the original
 page, which you need for signing in, the PIN of encrypted chats, and calls.
 
 It is dark or light like your system until you choose with the button in the header.
 
-Under your latest messages it says how far they got: *Wysłano* (sent), *Dostarczono* (delivered), *Odczytano* (read) or
-*Nie dostarczono* (not delivered).
+Under your latest messages it says how far they got: *Sent*, *Delivered*, *Read* or *Not delivered*.
 
 ## Shortcuts
 
@@ -126,13 +145,13 @@ see you as they would in a browser.
 
 - It protects the app window. It does not encrypt your signed-in sessions on the disk; use FileVault, BitLocker or LUKS
   for that.
-- The master password cannot be recovered. **Nie pamiętam hasła** (I forgot my password) deletes the imported logins and
+- The master password cannot be recovered. **I forgot my password** deletes the imported logins and
   signs you out everywhere. If that is interrupted, the app finishes it at the next start before anything else.
 - If Touch ID or Windows Hello worked before but is missing now, you can try again or start over in the same way.
 
 **What the app itself keeps**
 
-- The bar, the theme, the window size and the last address in each service.
+- The bar, the theme, the language you have chosen, the window size and the last address in each service.
 - The domains of sites you have added yourself, also after you remove them from the bar, so that you stay signed in.
 - If the file with these gets damaged, a copy, `state.json.broken`. Until you delete it, the data of other sites is not
   cleaned up on macOS.
@@ -171,9 +190,9 @@ These are in `~/Library/Application Support/SocialCentre` on macOS, `%LOCALAPPDA
 | Problem | What to do |
 |---|---|
 | Nothing starts on Windows 10 | Install the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) from Microsoft. |
-| Messenger shows no chats | Click the window button next to **Czaty** and check whether the page asks for a sign-in or a PIN. |
+| Messenger shows no chats | Click the window button next to **Chats** and check whether the page asks for a sign-in or a PIN. |
 | No QR code for a passkey | Turn on Bluetooth and allow it for Social Centre in **System Settings → Privacy & Security → Bluetooth**. |
-| "Nie widzę pól logowania" (no sign-in fields) | Open the sign-in page of the service first. If the password is on a second screen, fill in again there. |
+| "No sign-in fields found" | Open the sign-in page of the service first. If the password is on a second screen, fill in again there. |
 | Something else | Look into `social-centre.log` in the folder [listed above](#privacy-and-security) and attach it to your report. |
 
 ## Development
@@ -215,12 +234,16 @@ After changing `assets/icon.svg`, run `./scripts/icon.sh` to regenerate the othe
 | `src/services.rs` | list of services, added sites and the rules for addresses |
 | `src/platform/` | everything that depends on the system |
 | `src/password.rs`, `src/vault.rs` | master password, importing and storing logins |
+| `src/i18n.rs`, `src/i18n/` | languages: the list, the choice at the first start, the texts |
 | `src/state.rs`, `src/log.rs` | saved state, error log |
 | `src/ui/` | bar, lock screen, Messenger view, unread counts, noticing who is signed out, filling in logins, passkeys |
 | `tests/ui/` | tests of the scripts that run inside pages |
 | `vendor/webauthn-authenticator-rs/` | phone passkey protocol, a copy with [small changes](vendor/webauthn-authenticator-rs/README.md) |
 
 - **To add a service,** add an entry to `SERVICES` in `src/services.rs` and its icon to `src/ui/icons/`.
+- **To correct a translation,** edit its file in `src/i18n/`. Keep the names and what is in braces, such as `{name}`.
+- **To add a text,** add it to `en-US.json` and to all the other files; `cargo test` names what is missing.
+- **To add a language,** add its file, its entry in `LANGUAGES` and its country in `STATES`, both in `src/i18n.rs`.
 - **When Facebook changes its page,** start with the functions named at the top of `src/ui/messenger.js`.
 
 ## License

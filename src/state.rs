@@ -1,7 +1,7 @@
 //! What survives a restart: icons on the bar, active service, last place in each service,
-//! theme of the bar, window size.
+//! theme of the bar, language, window size.
 use crate::{
-    log,
+    i18n, log,
     services::{self, DEFAULT_COUNT},
 };
 use serde::{Deserialize, Serialize};
@@ -28,6 +28,8 @@ pub struct State {
     /// one off the bar does not sign the user out.
     pub known_sites: Vec<String>,
     pub theme: String,
+    /// Tag of the language that the user has chosen. Without it the app follows the system.
+    pub language: Option<String>,
     pub urls: BTreeMap<String, String>,
     pub width: f64,
     pub height: f64,
@@ -41,6 +43,7 @@ impl Default for State {
             custom: Vec::new(),
             known_sites: Vec::new(),
             theme: THEMES[0].into(),
+            language: None,
             urls: BTreeMap::new(),
             width: 1440.0,
             height: 920.0,
@@ -109,6 +112,7 @@ impl State {
         if !THEMES.contains(&state.theme.as_str()) {
             state.theme = THEMES[0].into();
         }
+        state.language = state.language.filter(|tag| i18n::find(tag).is_some());
         Ok(state)
     }
 
@@ -252,6 +256,28 @@ mod tests {
             assert_eq!(State::load(&path).unwrap().theme, expected);
         }
         fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn a_language_is_kept_only_once_chosen() {
+        let path = std::env::temp_dir().join(format!("social-centre-language-{}.json", std::process::id()));
+        // As saved by the last version that did not have `language` yet.
+        let old = r#"{"active":"x","order":["messenger","x"],"custom":[],"known_sites":[],"theme":"waves",
+            "urls":{"x":"https://x.com/home"},"width":1000.0,"height":700.0}"#;
+        fs::write(&path, old).unwrap();
+        let mut state = State::load(&path).unwrap();
+        assert_eq!((state.language.as_deref(), state.theme.as_str(), state.width), (None, "waves", 1000.0));
+        assert_eq!(state.active_index(), 3);
+        // Saving other things does not choose a language.
+        state.save(&path).unwrap();
+        assert_eq!(State::load(&path).unwrap().language, None);
+        state.language = Some("uk".into());
+        state.save(&path).unwrap();
+        assert_eq!(State::load(&path).unwrap(), state);
+        fs::write(&path, r#"{"language":"tlh","theme":"waves"}"#).unwrap();
+        let state = State::load(&path).unwrap();
+        fs::remove_file(&path).unwrap();
+        assert_eq!((state.language, state.theme.as_str()), (None, "waves"));
     }
 
     #[test]

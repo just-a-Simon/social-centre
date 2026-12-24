@@ -1,6 +1,7 @@
 //! macOS: WebKit, Touch ID and the Keychain.
 mod auth;
 mod dialog;
+mod language;
 mod passkey;
 mod popup;
 mod views;
@@ -8,6 +9,7 @@ mod views;
 pub use super::child::Host;
 use super::SecretResult;
 use crate::{Msg, services::{self, Service}};
+pub use language::{languages, use_language};
 pub use auth::{native_unlock_available, verify_user};
 pub use dialog::{ask, fatal, pick_csv};
 use muda::Menu;

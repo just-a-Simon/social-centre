@@ -20,6 +20,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleName</key><string>Social Centre</string>
 <key>CFBundleIdentifier</key><string>local.socialcentre.app</string>
 <key>CFBundleExecutable</key><string>social-centre</string>
@@ -29,11 +30,19 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleVersion</key><string>1</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
-<key>NSBluetoothAlwaysUsageDescription</key><string>Logowanie do Google i Apple kluczem dostępu z telefonu (kod QR).</string>
-<key>NSCameraUsageDescription</key><string>Rozmowy wideo i zdjęcia w aplikacjach społecznościowych.</string>
-<key>NSMicrophoneUsageDescription</key><string>Rozmowy i wiadomości głosowe w aplikacjach społecznościowych.</string>
 </dict></plist>
 PLIST
+# What macOS says when it asks for the camera, the microphone and Bluetooth.
+for key in NSBluetoothAlwaysUsageDescription NSCameraUsageDescription NSMicrophoneUsageDescription; do
+  text=$(plutil -extract "permission.$key" raw src/i18n/en-US.json)
+  plutil -insert "$key" -string "$text" "$app/Contents/Info.plist"
+done
+for file in src/i18n/*.json; do
+  tag=$(basename "$file" .json)
+  [ "$tag" != en-US ] || tag=en
+  mkdir "$app/Contents/Resources/$tag.lproj"
+  plutil -extract permission xml1 -o "$app/Contents/Resources/$tag.lproj/InfoPlist.strings" "$file"
+done
 codesign --force --sign - "$app"
 ditto -c -k --keepParent "$app" "dist/social-centre-macos-$cpu.zip"
 echo "Built $app"

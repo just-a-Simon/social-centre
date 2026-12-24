@@ -1,5 +1,5 @@
 //! Switching between views, and the data they leave behind.
-use crate::{log, platform::child::PAGE_GAP, services::is_known_domain};
+use crate::{i18n::Problem, log, platform::child::PAGE_GAP, services::is_known_domain};
 use block2::RcBlock;
 use objc2::{MainThreadMarker, msg_send, rc::Retained, runtime::AnyObject, sel};
 use objc2_app_kit::{
@@ -122,7 +122,7 @@ fn sites(records: &NSArray<WKWebsiteDataRecord>) -> Vec<(String, Retained<WKWebs
 }
 
 /// Deletes the data of all sites. WebKit does not say whether that worked, so look again.
-pub fn clear_data(_shell: &WebView, done: impl Fn(Result<(), String>) + Send + 'static) {
+pub fn clear_data(_shell: &WebView, done: impl Fn(Result<(), Problem>) + Send + 'static) {
     let mtm = MainThreadMarker::new().expect("called on the main thread");
     // SAFETY: the store outlives the calls, and WebKit passes a valid array.
     unsafe {
@@ -130,7 +130,7 @@ pub fn clear_data(_shell: &WebView, done: impl Fn(Result<(), String>) + Send + '
         let check = RcBlock::new(move |records: NonNull<NSArray<WKWebsiteDataRecord>>| {
             done(match sites(records.as_ref()).len() {
                 0 => Ok(()),
-                left => Err(format!("pozostały dane stron ({left})")),
+                left => Err(Problem::with("problem.data_left", &[("count", &left.to_string())])),
             });
         });
         let target = store.clone();
