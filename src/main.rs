@@ -15,7 +15,7 @@ use serde_json::json;
 use services::{NewWindow, unread_from_title};
 use state::{State, THEMES};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     path::PathBuf,
     process::ExitCode,
     sync::Arc,
@@ -82,6 +82,8 @@ pub enum Msg {
     Home,
     Title(usize, String),
     Unread(usize, String),
+    /// The regular look at the page found no place to read the count from.
+    UnreadMissing(usize),
     /// Whether the page of this service says that nobody is signed in.
     SignedOut(usize, bool),
     Loaded,
@@ -195,6 +197,28 @@ impl Attempts {
     }
 }
 
+/// How many times in a row each count could not be read. For a moment that is normal, as pages
+/// take a while to load. For longer it means that the site has changed.
+#[derive(Default)]
+struct Misses(HashMap<usize, u32>);
+
+impl Misses {
+    /// A minute, as the counts are read every `SAVE_INTERVAL`.
+    const MAX: u32 = 12;
+
+    /// Whether this miss is the one after which the last count is out of date.
+    fn note(&mut self, index: usize) -> bool {
+        let misses = self.0.entry(index).or_default();
+        *misses = misses.saturating_add(1);
+        *misses == Self::MAX
+    }
+
+    /// Starts again. Tells whether the count had been given up on.
+    fn forget(&mut self, index: usize) -> bool {
+        self.0.remove(&index).is_some_and(|misses| misses >= Self::MAX)
+    }
+}
+
 struct App {
     // Fields are dropped in order: web views before the context and the window.
     shell: WebView,
@@ -207,6 +231,7 @@ struct App {
     /// Services that did not open or kept crashing. They wait until they are chosen,
     /// so that the others can load.
     failed: HashSet<usize>,
+    unread_misses: Misses,
     host: platform::Host,
     web_context: WebContext,
     window: Window,
@@ -306,12 +331,24 @@ impl App {
             }
             Msg::Title(index, title) => {
                 if services::get(index).unread.is_some() {
-                    self.read_unread(index);
+                    self.read_unread(index, false);
                 } else {
                     self.set_badge(index, unread_from_title(&title).unwrap_or_default());
                 }
             }
-            Msg::Unread(index, count) => self.set_badge(index, &count),
+            Msg::Unread(index, count) => {
+                if self.unread_misses.forget(index) {
+                    log::info("unread.read.recovered", json!({ "service": services::get(index).id }));
+                }
+                self.set_badge(index, &count);
+            }
+            Msg::UnreadMissing(index) => {
+                if self.views[index].is_some() && self.unread_misses.note(index) {
+                    let service = services::get(index).id;
+                    log::warn("unread.read.stalled", json!({ "service": service, "attempt": Misses::MAX }));
+                    self.set_badge(index, "");
+                }
+            }
             Msg::Covered(index) => {
                 if index != self.active || self.locked() {
                     self.hide(index);
@@ -570,6 +607,7 @@ impl App {
         self.views.iter_mut().for_each(|view| *view = None);
         self.accounts.fill(Account::default());
         self.failed.clear();
+        self.unread_misses = Misses::default();
         self.state.forget_places();
         self.state_unread = false;
         (0..self.views.len()).for_each(|index| self.set_badge(index, ""));
@@ -702,6 +740,7 @@ impl App {
 
     fn close(&mut self, index: usize) {
         self.views[index] = None;
+        self.unread_misses.forget(index);
         self.set_badge(index, "");
     }
 
@@ -795,14 +834,17 @@ impl App {
         self.run_shell(&format!("setBadge({index}, {})", json!(count)));
     }
 
-    fn read_unread(&self, index: usize) {
+    /// Only `regular` looks tell how long a count has been missing: titles may change many times a second.
+    fn read_unread(&self, index: usize, regular: bool) {
         if let (Some(script), Some(view)) = (services::get(index).unread, &self.views[index]) {
             let proxy = self.proxy.clone();
             report(view.evaluate_script_with_callback(script, move |result| {
-                // Null means that the page is still loading: keep the last count.
-                if let Ok(count) = serde_json::from_str::<String>(&result) {
-                    let _ = proxy.send_event(Msg::Unread(index, count));
-                }
+                // Null means that the page is still loading: keep the last count for now.
+                let _ = match serde_json::from_str::<String>(&result) {
+                    Ok(count) => proxy.send_event(Msg::Unread(index, count)),
+                    Err(_) if regular => proxy.send_event(Msg::UnreadMissing(index)),
+                    Err(_) => return,
+                };
             }));
         }
     }
@@ -1089,6 +1131,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         views: (0..services::count()).map(|_| None).collect(),
         accounts: vec![Account::default(); services::count()],
         failed: HashSet::new(),
+        unread_misses: Misses::default(),
         active: state.active_index(),
         vault: None,
         native_unlock: check_native_unlock(),
@@ -1121,7 +1164,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             Event::NewEvents(StartCause::ResumeTimeReached { .. }) => {
                 app.save();
-                (0..app.views.len()).for_each(|index| app.read_unread(index));
+                (0..app.views.len()).for_each(|index| app.read_unread(index, true));
                 app.check_accounts();
                 // In case a page never finishes loading.
                 app.load_next();
@@ -1190,6 +1233,23 @@ mod tests {
         assert_eq!(next(&[2], &accounts, &failed), None);
         failed.clear();
         assert_eq!(next(&[2], &accounts, &failed), Some(0));
+    }
+
+    #[test]
+    fn an_unread_count_is_given_up_once_after_a_minute() {
+        assert_eq!(SAVE_INTERVAL * Misses::MAX, Duration::from_secs(60));
+        let mut misses = Misses::default();
+        // A page that takes a while to load.
+        assert!((0..11).all(|_| !misses.note(1)));
+        assert!(!misses.forget(1));
+        assert!((0..11).all(|_| !misses.note(1)));
+        assert!(!misses.note(2));
+        assert!(misses.note(1));
+        assert!((0..50).all(|_| !misses.note(1)));
+        assert!(misses.forget(1));
+        assert!(!misses.forget(1));
+        assert!((0..11).all(|_| !misses.note(1)));
+        assert!(misses.note(1));
     }
 
     #[test]
