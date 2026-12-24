@@ -107,6 +107,8 @@
             background: var(--hover); box-shadow: var(--rim), 0 1px 4px #0003; transform: translateX(calc(var(--at, 0) * 100%)); transition: transform .36s var(--ease) }
   #themes button { position: relative; padding: 7px 14px; border-radius: 16px; color: var(--dim); transition: color .2s }
   #themes button:hover, #themes button[aria-checked=true] { color: var(--text) }
+  /* Leaves the search more room next to long names of themes. */
+  @media (max-width: 760px) { .top { gap: 8px } #themes button { padding: 7px 9px } }
   .language { display: flex; align-items: center; position: relative; flex: none; color: var(--dim) }
   .language svg { position: absolute; left: 12px; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7 }
   .language select { width: 158px; padding: 9px 12px 9px 36px; border: 0; border-radius: 19px; background: var(--field); color: inherit; font: inherit;
