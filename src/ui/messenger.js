@@ -253,6 +253,13 @@
     return Boolean(test())
   }
 
+  // While `send` edits Facebook's box, so that `guard` can tell its input from the user's.
+  let editing = false
+  const edit = action => {
+    editing = true
+    try { action() } finally { editing = false }
+  }
+
   /** Puts `text` into Facebook's own box and presses Enter there. Throws if unsure. */
   const send = async (id, text, files) => {
     const box = composer()
@@ -278,6 +285,7 @@
     const wanted = squash(text)
     const written = () => squash(rich(box))
     const select = async () => {
+      box.focus() // The user may have clicked elsewhere.
       getSelection().selectAllChildren(box)
       await wait(60) // The editor notices the selection asynchronously.
     }
@@ -293,8 +301,7 @@
       for (const way of ways) {
         if (written() === wanted) break
         await select()
-        if (text) way()
-        else document.execCommand('delete')
+        edit(text ? way : () => document.execCommand('delete'))
         await until(() => written() === wanted, 500)
       }
     }
@@ -303,8 +310,10 @@
 
     const attached = files.length ? previews() : 0
     const enter = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }
-    box.dispatchEvent(new KeyboardEvent('keydown', enter))
-    box.dispatchEvent(new KeyboardEvent('keyup', enter))
+    edit(() => {
+      box.dispatchEvent(new KeyboardEvent('keydown', enter))
+      box.dispatchEvent(new KeyboardEvent('keyup', enter))
+    })
     const gone = () => (!wanted || !box.isConnected || !written()) && (!attached || previews() < attached)
     if (!await until(gone, files.length ? 15000 : 3000))
       throw new Error('Nie wiadomo, czy wiadomość wyszła. Sprawdź w oryginalnym widoku.')
@@ -663,15 +672,21 @@
   // ---------------------------------------------------------------- Events
 
   const submit = async () => {
-    const text = input.value.trim(), id = current, attached = files
+    const typed = input.value, text = typed.trim(), id = current, attached = files
     if (busy || (!text && !attached.length)) return
     busy = true
     setError('')
-    resize()
+    // Emptied at once: what is typed from now on belongs to the next message.
+    input.value = ''
+    setFiles([])
     try {
       await send(id, text, attached)
-      if (current === id) { input.value = ''; setFiles([]) } else drafts.delete(id)
     } catch (e) {
+      const back = next => next ? `${typed}\n${next}` : typed
+      if (current === id) {
+        input.value = back(input.value)
+        setFiles([...attached, ...files])
+      } else drafts.set(id, back(drafts.get(id)))
       setError(e.message)
     }
     busy = false
@@ -698,8 +713,38 @@
     setCustom(true)
   }, true)
 
+  /** Puts text into our box, where the cursor was. */
+  const insert = text => {
+    input.setRangeText(text, input.selectionStart, input.selectionEnd, 'end')
+    resize()
+  }
+  /** Sending needs the focus in Facebook's box. What the user types meanwhile goes to ours. */
+  const redirect = e => {
+    e.stopImmediatePropagation()
+    const shortcut = (e.ctrlKey || e.metaKey) && !e.getModifierState?.('AltGraph')
+    // Shortcuts may go on: what they would change arrives as another event below.
+    if (e.type === 'copy' || shortcut) return
+    e.preventDefault()
+    if (e.type === 'paste') {
+      insert(e.clipboardData.getData('text/plain'))
+      if (e.clipboardData.files.length) setFiles([...files, ...e.clipboardData.files])
+    } else if (e.type === 'beforeinput') {
+      if (e.inputType === 'insertText' && e.data) insert(e.data)
+    } else if (e.type === 'keydown') {
+      if ([...e.key].length === 1) insert(e.key)
+      else if (e.key === 'Enter' && e.shiftKey) insert('\n')
+      else if (e.key === 'Backspace') {
+        const { selectionStart: start, selectionEnd: end } = input
+        const last = [...input.value.slice(0, start)].at(-1) ?? ''
+        input.setSelectionRange(start === end ? start - last.length : start, end)
+        insert('')
+      }
+    }
+  }
+
   // Facebook listens for keys everywhere. Registered first, this keeps ours to ourselves.
   const guard = e => {
+    if (busy && custom && e.isTrusted && !editing && e.target !== host) return redirect(e)
     if (e.target !== host) return
     e.stopImmediatePropagation()
     if (e.type === 'keydown' && !e.isComposing) {
