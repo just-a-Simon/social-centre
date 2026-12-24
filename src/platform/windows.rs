@@ -189,10 +189,14 @@ pub fn configure<'a>(
     _service: &Service,
     proxy: &EventLoopProxy<Msg>,
 ) -> WebViewBuilder<'a> {
-    let proxy = proxy.clone();
+    let (proxy, started) = (proxy.clone(), proxy.clone());
     builder
         // Keep Edge's own ⟨Ctrl+P⟩, ⟨F5⟩ and similar shortcuts.
         .with_browser_accelerator_keys(true)
+        .with_download_started_handler(move |_, _| {
+            let _ = started.send_event(Msg::Downloading(index));
+            true
+        })
         .with_download_completed_handler(move |url, _, ok| {
             let _ = proxy.send_event(Msg::Downloaded(index, services::host_of(&url), ok));
         })
