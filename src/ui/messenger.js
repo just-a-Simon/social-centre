@@ -235,6 +235,9 @@
 
   // ---------------------------------------------------------------- Acting on the page
 
+  /** Right after switching, the page may still show the previous chat. */
+  const showsOther = id => !shows(chats.find(c => c.id === id)) && chats.some(c => c.id !== id && shows(c))
+
   const openChat = async chat => {
     if (!chat.link) return location.assign(chat.path)
     if (!chat.link.isConnected) {
@@ -264,8 +267,7 @@
   const send = async (id, text, files) => {
     const box = composer()
     const here = () => chatId(location.pathname) === id && composer() === box && box.isConnected
-    // Right after switching, the box may still belong to the previous chat.
-    const other = () => !shows(chats.find(c => c.id === id)) && chats.some(c => c.id !== id && shows(c))
+    const other = () => showsOther(id)
     await until(() => !other(), 2000)
     if (!box || !here() || other()) throw new Error('Rozmowa nie jest jeszcze gotowa.')
     const form = box.closest('[role=group]') ?? main()
@@ -361,7 +363,7 @@
               box-shadow: inset 0 1px 3px #0000002e, inset 0 0 0 .5px var(--line); -webkit-appearance: none; appearance: none }
     ::placeholder { color: var(--hint); opacity: 1 }
     .chats { overflow-y: auto; flex: 1; padding: 4px 10px 12px; border-radius: 18px 18px 0 0 }
-    .chat { display: flex; width: 100%; gap: 12px; align-items: center; padding: 9px 12px; border-radius: 17px; transition: background-color .18s }
+    .chat { display: flex; width: 100%; gap: 12px; align-items: center; padding: 9px 12px; border-radius: 17px; transition: background-color .18s, opacity .6s ease-out }
     .chat:hover { background: var(--hover) }
     .chat.current { background: var(--current); box-shadow: inset 0 1px 1px -.5px #ffffff80, inset 0 0 0 .5px #ffffff2e }
     .lines { min-width: 0; flex: 1 }
@@ -400,7 +402,9 @@
     .mine .body { align-items: flex-end }
     .first { margin-top: 12px }
     .message { transition: opacity .45s ease-out }
-    .waiting { opacity: .55 }
+    .messages, .person { transition: opacity .6s ease-out }
+    /* Pale at once, but back to normal slowly. */
+    .waiting { opacity: .55; transition: none }
     .author { color: var(--dim); font-size: 12px; padding: 0 12px }
     .bubble { padding: 8px 14px; border-radius: 20px; background: var(--bubble); white-space: pre-wrap; overflow-wrap: anywhere;
               box-shadow: inset 0 1px 1px -.5px #ffffff73, inset 0 0 0 .5px #ffffff1f, 0 1px 3px #0000001f;
@@ -537,6 +541,15 @@
     sendButton.disabled = busy || !composer() || (!input.value.trim() && !files.length)
   }
 
+  /** Something `waiting` is pale. If it `was` so before, but is drawn anew, it still brightens slowly. */
+  const setWaiting = (e, waiting, was) => {
+    if (was && !waiting) {
+      e.classList.add('waiting')
+      e.offsetWidth // Without this, the browser would never see it pale.
+    }
+    e.classList.toggle('waiting', waiting)
+  }
+
   /** Replaces the children of `box`, keeping the nodes whose content has not changed. */
   const update = (box, items, key, make) => {
     const old = box.nodes ?? new Map(), nodes = new Map()
@@ -552,6 +565,20 @@
     list.forEach((n, i) => { if (box.children[i] !== n) box.insertBefore(n, box.children[i] ?? null) })
   }
 
+  // The chat that the user has chosen, until the page shows it. It is ours to show at once.
+  let opening = null
+  const choose = chat => {
+    if (chat.id !== current || opening) opening = { id: chat.id, from: chatId(location.pathname), until: Date.now() + 8000 }
+    openChat(chat)
+    draw()
+  }
+  /** Whether the page has caught up, will not, or went to yet another chat. */
+  const hasOpened = () => {
+    const { id, from, until } = opening, at = chatId(location.pathname)
+    if (Date.now() > until || (at !== id && at !== from)) return true
+    return at === id && !showsOther(id) && readMessages().length > 0
+  }
+
   let chats = []
   const drawChats = () => {
     const wanted = search.value.trim().toLocaleLowerCase()
@@ -560,20 +587,26 @@
       const text = chats.length ? 'Brak takiej osoby na liście.' : 'Wczytuję czaty…'
       return update(chatsBox, [text], t => t, t => el('div', { className: 'empty', textContent: t }))
     }
-    const key = c => JSON.stringify([c.id, c.name, c.snippet, c.time, c.unread, c.online, c.id === current])
+    const key = c => JSON.stringify([c.id, c.name, c.snippet, c.time, c.unread, c.online])
     update(chatsBox, list, key, c => {
-      const b = el('button', { type: 'button', className: `chat${c.unread ? ' unread' : ''}${c.id === current ? ' current' : ''}` },
+      const b = el('button', { type: 'button', className: `chat${c.unread ? ' unread' : ''}` },
         el('div', { className: 'lines' },
           el('div', { className: 'line' }, el('span', { className: `name${c.online ? ' online' : ''}`, textContent: c.name }), el('span', { className: 'time', textContent: c.time })),
           el('div', { className: 'line' }, el('span', { className: 'snippet', textContent: c.snippet }), c.unread ? el('span', { className: 'dot' }) : null)))
-      b.onclick = () => openChat(chats.find(x => x.id === c.id) ?? c)
+      b.onclick = () => choose(chats.find(x => x.id === c.id) ?? c)
       return b
+    })
+    // Not a part of the key: a new row could not brighten.
+    list.forEach((c, i) => {
+      const row = chatsBox.children[i], chosen = c.id === current
+      row.classList.toggle('current', chosen)
+      setWaiting(row, chosen && Boolean(opening), chosen && wasOpening)
     })
   }
 
   const drawHeader = () => {
     const chat = chats.find(c => c.id === current)
-    const info = current && (readHeader() ?? chat)
+    const info = current && ((!opening && readHeader()) || chat)
     const model = info ? [{ name: names[current] ?? info.name, status: info.status ?? '', online: chat?.online }] : []
     update(person, model, JSON.stringify, i => el('div', { className: 'lines' },
       el('div', { className: `name${i.online ? ' online' : ''}`, textContent: i.name }), el('span', { className: 'snippet', textContent: i.status })))
@@ -640,7 +673,7 @@
   }
 
   const drawMessages = moved => {
-    const messages = current ? readMessages() : []
+    const messages = current && !opening ? readMessages() : []
     const arrived = new Set()
     if (outgoing.some(o => o.id === current)) {
       for (const m of newOnPage(messages)) {
@@ -676,13 +709,7 @@
     // Pale until it is sent. One that was sent before we could draw it still starts pale.
     if (messages.length) messages.reduce((line, m) => {
       const row = box.children[line]
-      if (m.mine) {
-        if (arrived.has(m)) {
-          row.classList.add('waiting')
-          row.offsetWidth // Without this, the browser would never see it pale.
-        }
-        row.classList.toggle('waiting', m.state === 'sending')
-      }
+      if (m.mine) setWaiting(row, m.state === 'sending', arrived.has(m))
       return line + (m.state ? 2 : 1)
     }, 0)
     // Older messages appear above; keep looking at the same ones.
@@ -695,7 +722,7 @@
     if (pinned) messagesBox.scrollTop = messagesBox.scrollHeight
   }, true)
 
-  let pinned = true, shown = ''
+  let pinned = true, shown = '', wasOpening = false
   // The messages keep clear of the glass that floats over their ends, however tall it gets.
   const sizes = new ResizeObserver(() => {
     talk.style.setProperty('--head', `${head.offsetHeight}px`)
@@ -714,7 +741,12 @@
     back.hidden = !here || custom
     if (app.hidden) return
     chats = readChats()
-    const id = chatId(location.pathname)
+    if (opening && hasOpened()) {
+      // Nothing written meanwhile has been sent yet, so all that the page shows is older.
+      if (outgoing.some(o => o.id === opening.id)) markKnown(readMessages())
+      opening = null
+    }
+    const id = opening?.id ?? chatId(location.pathname)
     const moved = id !== current
     if (moved) {
       drafts.set(current, input.value)
@@ -727,7 +759,9 @@
     form.hidden = !current
     drawChats()
     drawHeader()
-    drawMessages(moved)
+    drawMessages(moved || (wasOpening && !opening))
+    for (const e of [person, messagesBox]) setWaiting(e, Boolean(opening), wasOpening)
+    wasOpening = Boolean(opening)
     resize()
   }
 
@@ -743,6 +777,7 @@
     setFiles([])
     const message = announce(id, text, attached)
     try {
+      await until(() => !opening, 8000)
       await send(id, text, attached)
       // Normally the page shows it at once. If we cannot recognise it there, do not keep ours for ever.
       setTimeout(forget, 10000, message)
