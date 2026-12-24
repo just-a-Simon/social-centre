@@ -263,8 +263,8 @@
     try { action() } finally { editing = false }
   }
 
-  /** Puts `text` into Facebook's own box and presses Enter there. Throws if unsure. */
-  const send = async (id, text, files) => {
+  /** Puts `text` into Facebook's own box and presses Enter there, right after `beforeEnter`. Throws if unsure. */
+  const send = async (id, text, files, beforeEnter) => {
     const box = composer()
     const here = () => chatId(location.pathname) === id && composer() === box && box.isConnected
     const other = () => showsOther(id)
@@ -310,6 +310,7 @@
     // Never send anything but exactly what was typed, to exactly the chat on the screen.
     if (!here() || other() || written() !== wanted) throw new Error('Messenger nie przyjął tekstu.')
 
+    beforeEnter()
     const attached = files.length ? previews() : 0
     const enter = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }
     edit(() => {
@@ -594,7 +595,12 @@
       opening.late = true
       return false
     }
-    return at === id && !showsOther(id) && readMessages().length > 0
+    if (at !== id || showsOther(id)) return false
+    if (readMessages().length) return true
+    // Perhaps nobody has written there yet. The page names the chat a moment before it shows the messages.
+    if (!shows(chats.find(c => c.id === id))) return false
+    opening.empty ??= Date.now()
+    return Date.now() - opening.empty > 1000
   }
 
   let chats = []
@@ -660,20 +666,30 @@
     row.append(body)
     return row
   }
-  // Messages that the page does not show yet. `known` holds the user's messages that it already did.
-  let outgoing = [], lastKey = 0, known = new WeakSet()
+  // Messages that the page does not show yet, and those of the user that it showed before.
+  let outgoing = [], lastKey = 0, before = []
+  /** The user's messages that came after `before`. The page may have drawn the older ones anew. */
   const newOnPage = messages => {
     const mine = messages.filter(m => m.mine)
-    return mine.slice(mine.findLastIndex(m => known.has(m.element)) + 1)
+    const same = (a, b) => a.element === b.element || (!b.element.isConnected && a.text.join('\n') === b.text.join('\n'))
+    for (let end = mine.length; end > 0; end--) {
+      const size = Math.min(end, before.length)
+      if (size && before.slice(-size).every((b, i) => same(mine[end - size + i], b))) return mine.slice(end)
+    }
+    return mine
   }
-  const markKnown = messages => { for (const m of messages) if (m.mine) known.add(m.element) }
   const announce = (id, text, attached) => {
-    // One that is still on its way will show up as new.
-    if (!outgoing.some(o => o.id === id)) markKnown(readMessages())
-    const message = { id, key: ++lastKey, text: [...attached.map(f => f.name), text].filter(Boolean) }
+    const message = { id, key: ++lastKey, entered: false, text: [...attached.map(f => f.name), text].filter(Boolean) }
     outgoing.push(message)
     drawMessages(true)
     return message
+  }
+  /** From now on, the page may show it. Everything there so far is older. */
+  const entering = message => {
+    if (message.id === current && !app.hidden) drawMessages(false)
+    // Another one that is still on its way will show up as new.
+    if (!outgoing.some(o => o.id === message.id && o.entered)) before = readMessages().filter(m => m.mine)
+    message.entered = true
   }
   const forget = message => {
     if (!outgoing.includes(message)) return
@@ -694,11 +710,12 @@
     const messages = current && !opening ? readMessages() : []
     const arrived = new Set()
     if (outgoing.some(o => o.id === current)) {
-      for (const m of newOnPage(messages)) {
-        const index = outgoing.findIndex(o => o.id === current)
+      const isExpected = o => o.id === current && o.entered
+      for (const m of outgoing.some(isExpected) ? newOnPage(messages) : []) {
+        const index = outgoing.findIndex(isExpected)
         if (index < 0) break
         outgoing.splice(index, 1)
-        known.add(m.element)
+        before.push(m)
         arrived.add(m)
       }
       const author = messages.findLast(m => m.mine)?.author
@@ -759,11 +776,7 @@
     back.hidden = !here || custom
     if (app.hidden) return
     chats = readChats()
-    if (opening && hasOpened()) {
-      // Nothing written meanwhile has been sent yet, so all that the page shows is older.
-      if (outgoing.some(o => o.id === opening.id)) markKnown(readMessages())
-      opening = null
-    }
+    if (opening && hasOpened()) opening = null
     const id = opening?.id ?? chatId(location.pathname)
     const moved = id !== current
     if (moved) {
@@ -797,7 +810,7 @@
     try {
       await until(() => !isLoading(), 8000)
       if (opening) throw new Error(NOT_OPENED)
-      await send(id, text, attached)
+      await send(id, text, attached, () => entering(message))
       // Normally the page shows it at once. If we cannot recognise it there, do not keep ours for ever.
       setTimeout(forget, 10000, message)
     } catch (e) {
