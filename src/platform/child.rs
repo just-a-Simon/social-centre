@@ -59,7 +59,7 @@ fn page_bounds(window: &Window, drawer: f64) -> Rect {
 
 /// Space at the sides of the bar and the page; the same as `--side` in `shell.html`.
 fn side(width: f64) -> f64 {
-    (width * 0.04).clamp(18.0, 72.0)
+    (width * 0.02).clamp(PAGE_GAP, 36.0)
 }
 
 /// The window area below `y`.
@@ -68,5 +68,19 @@ fn bounds(window: &Window, y: f64) -> Rect {
     Rect {
         position: LogicalPosition::new(0.0, y).into(),
         size: LogicalSize::new(size.width, (size.height - y).max(1.0)).into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The page would otherwise not lie on the frame that the bar's view draws for it.
+    #[test]
+    fn sides_match_the_bar() {
+        let shell = include_str!("../ui/shell.html");
+        assert!(shell.contains(&format!("--side: clamp({PAGE_GAP}px, 2vw, 36px)")));
+        assert!(shell.contains(&format!("bottom: {PAGE_GAP}px;")));
+        assert_eq!([640.0, 1440.0, 3000.0].map(side), [14.0, 28.8, 36.0]);
     }
 }
