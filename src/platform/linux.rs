@@ -1,12 +1,12 @@
 //! Linux: WebKitGTK. There is no unlock prompt that works on every desktop, so the
 //! app always uses its own master password here.
 use super::SecretResult;
-use crate::{BAR_HEIGHT, Msg, services::Service};
+use crate::{BAR_HEIGHT, Msg, services::{self, Service}};
 use gtk::prelude::*;
 use muda::Menu;
-use std::path::PathBuf;
+use std::{cell::Cell, path::PathBuf, rc::Rc};
 use tao::{event_loop::EventLoopProxy, platform::unix::WindowExtUnix, window::Window};
-use webkit2gtk::{LoadEvent, WebViewExt};
+use webkit2gtk::{DownloadExt, LoadEvent, URIRequestExt, WebContextExt, WebViewExt};
 use wry::{
     NewWindowFeatures, NewWindowResponse, Result, WebView, WebViewBuilder, WebViewBuilderExtUnix,
     WebViewExtUnix,
@@ -133,9 +133,28 @@ pub fn configure<'a>(
 
 pub fn view_created(view: &WebView, index: Option<usize>, proxy: &EventLoopProxy<Msg>) {
     let Some(index) = index else { return };
-    let proxy = proxy.clone();
-    view.webview().connect_web_process_terminated(move |_, _| {
-        let _ = proxy.send_event(Msg::Crashed(index));
+    let view = view.webview();
+    let crashed = proxy.clone();
+    view.connect_web_process_terminated(move |_, _| {
+        let _ = crashed.send_event(Msg::Crashed(index));
+    });
+    // All pages share one context, so the handler of wry would report every file once for each
+    // open service.
+    let Some(context) = view.context() else { return };
+    let (view, proxy) = (view.downgrade(), proxy.clone());
+    context.connect_download_started(move |_, download| {
+        if download.web_view().is_none_or(|from| view.upgrade() != Some(from)) {
+            return;
+        }
+        let failed = Rc::new(Cell::new(false));
+        let ended = failed.clone();
+        download.connect_failed(move |_, _| failed.set(true));
+        let proxy = proxy.clone();
+        // Also comes after a failure.
+        download.connect_finished(move |download| {
+            let host = download.request().and_then(|r| r.uri()).and_then(|url| services::file_host(&url));
+            let _ = proxy.send_event(Msg::Downloaded(index, host, !ended.get()));
+        });
     });
 }
 

@@ -82,6 +82,8 @@ pub enum Msg {
     Home,
     Title(usize, String),
     Unread(usize, String),
+    /// A file was saved, or not. Has only the host of its address.
+    Downloaded(usize, Option<String>, bool),
     /// The regular look at the page found no place to read the count from.
     UnreadMissing(usize),
     /// Whether the page of this service says that nobody is signed in.
@@ -364,6 +366,22 @@ impl App {
                 {
                     report(view.load_url(services::get(index).home));
                 }
+            }
+            Msg::Downloaded(index, host, true) => {
+                log::info("download.completed", json!({ "service": services::get(index).id, "host": host }));
+                self.run_shell(&format!("setDownloaded({index})"));
+            }
+            Msg::Downloaded(index, host, false) => {
+                let service = services::get(index);
+                log::warn("download.failed", json!({ "service": service.id, "host": host }));
+                self.notify(
+                    "Nie udało się pobrać pliku",
+                    &format!(
+                        "{}: plik nie został zapisany albo jest niepełny. Sprawdź połączenie, wolne miejsce na dysku \
+                         i folder Pobrane. Odnośnik mógł też wygasnąć: odśwież stronę i spróbuj ponownie.",
+                        service.name
+                    ),
+                );
             }
             // An attachment is saved to Downloads and the page stays where it is.
             Msg::Download(index, url) => {
@@ -869,7 +887,13 @@ impl App {
             .with_on_page_load_handler(move |event, url| {
                 let msg = match event {
                     PageLoadEvent::Started if service.allows(&url) => return,
-                    PageLoadEvent::Started => Msg::Strayed(index),
+                    PageLoadEvent::Started => {
+                        // The link has expired, for example.
+                        if services::is_chat_file(&url) {
+                            let _ = load.send_event(Msg::Downloaded(index, services::file_host(&url), false));
+                        }
+                        Msg::Strayed(index)
+                    }
                     PageLoadEvent::Finished => Msg::Loaded,
                 };
                 let _ = load.send_event(msg);
