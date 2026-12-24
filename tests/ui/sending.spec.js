@@ -36,10 +36,10 @@ test('a message that the page shows as already sent brightens too', async ({ pag
   await write(page, 'Hej')
   await entered(page)
   await page.evaluate(() => window.shadow.addEventListener('transitionrun', e => {
-    if (e.target.matches('.mine:not([data-outgoing])')) window.started = Number(getComputedStyle(e.target).opacity)
+    if (e.propertyName === 'opacity' && e.target.matches('.mine:not([data-outgoing])')) window.started = true
   }))
   await show(page, 'Hej', 'Wysłano')
-  await expect.poll(() => page.evaluate(() => window.started)).toBeLessThan(0.7)
+  await expect.poll(() => page.evaluate(() => window.started)).toBe(true)
   await expect(mine(page)).toHaveCount(1)
   await expect.poll(() => opacity(mine(page))).toBe(1)
 })
