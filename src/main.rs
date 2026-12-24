@@ -42,6 +42,8 @@ const IS_EDITING: &str = "(() => {
   return Boolean(e) && (e.isContentEditable || e.matches('textarea, iframe, [data-editing], '
     + 'input:not([type=button], [type=checkbox], [type=radio], [type=submit], [type=range], [type=file])'))
 })()";
+/// Pages that nobody is signed in to are closed when hidden.
+const IS_SIGNED_OUT: &str = include_str!("ui/signed-out.js");
 /// Feeds must not start playing before anyone looks at them.
 const QUIET_WHEN_HIDDEN: &str =
     "addEventListener('play', e => { if (document.hidden) e.target.pause() }, true)";
@@ -79,6 +81,8 @@ pub enum Msg {
     Home,
     Title(usize, String),
     Unread(usize, String),
+    /// Whether the page of this service says that nobody is signed in.
+    SignedOut(usize, bool),
     Loaded,
     /// The page of this service went somewhere outside it.
     Strayed(usize),
@@ -141,12 +145,41 @@ impl Msg {
     }
 }
 
+/// What the page of a service has said about being signed in, one answer after another.
+/// A single one is not enough: pages may show a sign-in button for a moment while loading.
+#[derive(Clone, Copy, Default)]
+struct Account {
+    signed_out: bool,
+    answers: u8,
+}
+
+impl Account {
+    fn note(&mut self, signed_out: bool) {
+        if self.signed_out != signed_out {
+            *self = Self { signed_out, answers: 0 };
+        }
+        self.answers = self.answers.saturating_add(1);
+    }
+
+    fn is_signed_out(self) -> bool {
+        self.signed_out && self.answers >= 2
+    }
+
+    /// Asking a hidden page again would be a waste. Sign-in forms may take a while to appear.
+    fn is_signed_in(self) -> bool {
+        !self.signed_out && self.answers >= 6
+    }
+}
+
 struct App {
     // Fields are dropped in order: web views before the context and the window.
     shell: WebView,
     /// Created after unlocking, one after another, and then kept alive: switching only toggles visibility,
     /// so open chats, scroll positions and half-written messages stay as they were.
+    /// Those that nobody is signed in to are closed when hidden, to save memory.
     views: Vec<Option<WebView>>,
+    /// As long as `views`.
+    accounts: Vec<Account>,
     host: platform::Host,
     web_context: WebContext,
     window: Window,
@@ -255,8 +288,10 @@ impl App {
             Msg::Covered(index) => {
                 if index != self.active || self.locked() {
                     self.hide(index);
+                    self.check_account(index);
                 }
             }
+            Msg::SignedOut(index, signed_out) => self.note_account(index, signed_out),
             Msg::Crashed(index) => {
                 if let Some(view) = &self.views[index] {
                     report(view.load_url(self.state.url_for(index)));
@@ -512,6 +547,7 @@ impl App {
         }
         self.clearing = true;
         self.views.iter_mut().for_each(|view| *view = None);
+        self.accounts.fill(Account::default());
         self.state.forget_places();
         self.state_unread = false;
         (0..self.views.len()).for_each(|index| self.set_badge(index, ""));
@@ -574,6 +610,7 @@ impl App {
     fn set_order(&mut self, order: &[usize]) {
         let old = self.state.order();
         self.views.resize_with(services::count(), || None);
+        self.accounts.resize(services::count(), Account::default());
         self.state.set_order(order);
         // An empty bar goes back to the default one.
         let order = self.state.order();
@@ -582,8 +619,8 @@ impl App {
             self.select(order[slot.min(order.len() - 1)]);
         }
         for index in old.into_iter().filter(|index| !order.contains(index)) {
-            self.views[index] = None;
-            self.set_badge(index, "");
+            self.close(index);
+            self.accounts[index] = Account::default();
         }
         if let Err(error) = menu::fill(&self.apps_menu, &order) {
             log::warn("menu.update.failed", json!({ "error": error.to_string() }));
@@ -632,7 +669,50 @@ impl App {
         }
     }
 
+    fn close(&mut self, index: usize) {
+        self.views[index] = None;
+        self.set_badge(index, "");
+    }
+
+    fn check_account(&self, index: usize) {
+        if let Some(view) = &self.views[index] {
+            let proxy = self.proxy.clone();
+            report(view.evaluate_script_with_callback(IS_SIGNED_OUT, move |result| {
+                if let Ok(signed_out) = result.parse() {
+                    let _ = proxy.send_event(Msg::SignedOut(index, signed_out));
+                }
+            }));
+        }
+    }
+
+    fn check_accounts(&self) {
+        (0..self.views.len())
+            .filter(|&index| index == self.active || !self.accounts[index].is_signed_in())
+            .for_each(|index| self.check_account(index));
+    }
+
+    fn note_account(&mut self, index: usize, signed_out: bool) {
+        if self.views[index].is_none() {
+            return;
+        }
+        let before = self.accounts[index].signed_out;
+        self.accounts[index].note(signed_out);
+        if self.accounts[index].is_signed_out() && index != self.active {
+            self.close(index);
+        } else if before && !signed_out {
+            // Signing in to Facebook does it for Messenger as well.
+            let service = services::get(index);
+            for other in 0..self.views.len() {
+                if self.views[other].is_none() && service.shares_account(services::get(other)) {
+                    self.accounts[other] = Account::default();
+                }
+            }
+            self.load_next();
+        }
+    }
+
     fn open(&mut self, index: usize) {
+        self.accounts[index] = Account::default();
         match self.create_view(index) {
             Ok(view) => self.views[index] = Some(view),
             Err(error) => log::error(
@@ -643,9 +723,11 @@ impl App {
     }
 
     /// Opens the remaining services in the background, one at a time, so that their unread
-    /// counts are known and switching to them is instant.
+    /// counts are known and switching to them is instant. Not those closed for want of
+    /// anyone signed in: they wait until they are chosen.
     fn load_next(&mut self) {
-        let next = self.state.order().into_iter().find(|&index| self.views[index].is_none());
+        let waiting = |&index: &usize| self.views[index].is_none() && !self.accounts[index].is_signed_out();
+        let next = self.state.order().into_iter().find(waiting);
         if let Some(index) = next.filter(|_| !self.locked()) {
             self.open(index);
             self.layout();
@@ -936,6 +1018,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = App {
         shell,
         views: (0..services::count()).map(|_| None).collect(),
+        accounts: vec![Account::default(); services::count()],
         active: state.active_index(),
         vault: None,
         native_unlock: check_native_unlock(),
@@ -968,6 +1051,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             Event::NewEvents(StartCause::ResumeTimeReached { .. }) => {
                 app.save();
                 (0..app.views.len()).for_each(|index| app.read_unread(index));
+                app.check_accounts();
                 // In case a page never finishes loading.
                 app.load_next();
                 *control_flow = ControlFlow::WaitUntil(Instant::now() + SAVE_INTERVAL);
@@ -1018,6 +1102,23 @@ mod tests {
         assert_eq!(kept, Err(("clear_data", "busy".into())));
         assert_eq!(after_clearing(Ok(()), || Err("denied".into())), Err(("remove_vault", "denied".into())));
         assert_eq!(after_clearing(Ok(()), || Ok(())), Ok(()));
+    }
+
+    #[test]
+    fn one_answer_does_not_tell_who_is_signed_in() {
+        let mut account = Account::default();
+        assert!(!account.is_signed_out() && !account.is_signed_in());
+        account.note(true);
+        assert!(!account.is_signed_out());
+        account.note(false);
+        account.note(true);
+        assert!(!account.is_signed_out());
+        account.note(true);
+        assert!(account.is_signed_out());
+        (0..5).for_each(|_| account.note(false));
+        assert!(!account.is_signed_out() && !account.is_signed_in());
+        account.note(false);
+        assert!(account.is_signed_in());
     }
 
     #[test]
