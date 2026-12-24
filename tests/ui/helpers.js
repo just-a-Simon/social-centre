@@ -1,7 +1,34 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 
-/** A script exactly as the app has it, before Rust fills in its placeholders. */
-export const script = name => readFileSync(new URL(`../../src/ui/${name}.js`, import.meta.url), 'utf8')
+const src = name => new URL(`../../src/${name}`, import.meta.url)
+const read = name => readFileSync(src(name), 'utf8')
+
+export const TAGS = readdirSync(src('i18n')).map(file => file.replace('.json', ''))
+
+/** What `i18n::section` gives to a page. */
+export const texts = (section, language) => ({ language, texts: JSON.parse(read(`i18n/${language}.json`))[section] })
+
+/** A script exactly as the app has it, before Rust fills in its placeholders; only the texts are there, in `language`. */
+export const script = (name, language = 'pl') =>
+  read(`ui/${name}.js`).replace('/*TEXTS*/{}', () => JSON.stringify(texts(name, language)))
+
+/** The bar, the list of apps and the lock screen, filled in like in `shell_html` in main.rs. */
+export const shell = (language, { bar, framed = false }) => {
+  const number = (file, name) => Number(read(file).match(new RegExp(`const ${name}: \\w+ = ([\\d.]+)`))[1])
+  // The names are in i18n.rs, next to the tags.
+  const languages = [...read('i18n.rs').matchAll(/^    "([\w-]+)" "(.+)",$/gm)].map(([, tag, name]) => [tag, name])
+  const values = {
+    '/*BAR*/{}': JSON.stringify(bar),
+    '/*HEIGHT*/0': number('main.rs', 'BAR_HEIGHT'),
+    '/*TEXTS*/{}': JSON.stringify(texts('shell', language)),
+    '/*LANGUAGES*/[]': JSON.stringify(languages),
+    '/*MIN*/0': number('password.rs', 'MIN_LENGTH'),
+    '/*FRAMED*/false': framed,
+    '/*SOLID*/false': false,
+    '/*MOD*/': 'Ctrl+',
+  }
+  return Object.entries(values).reduce((html, [from, to]) => html.replaceAll(from, () => to), read('ui/shell.html'))
+}
 
 /** Shows `html` as if it came from `url`. Everything else is refused, so nothing reaches the network. */
 export const open = async (page, url, html) => {

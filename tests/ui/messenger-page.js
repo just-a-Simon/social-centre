@@ -39,13 +39,14 @@ const PAGE = `<style>body { margin: 0 } [role=log] { height: 600px; width: 900px
   showMessages(row('Anna', 'Cześć'))
 </script>`
 
-export const start = async page => {
+/** The page is in Polish, like the account; `language` is that of the app. */
+export const start = async (page, language = 'pl') => {
   // Lets the test look into our layer, which pages cannot.
   await page.addInitScript(() => {
     const attach = Element.prototype.attachShadow
     Element.prototype.attachShadow = function (options) { return window.shadow = attach.call(this, { ...options, mode: 'open' }) }
   })
-  await page.addInitScript({ content: script('messenger') })
+  await page.addInitScript({ content: script('messenger', language) })
   await open(page, 'https://www.facebook.com/messages/t/1', PAGE)
   await expect(page.locator('.message')).toHaveText('Cześć')
 }

@@ -1,7 +1,7 @@
 //! Linux: WebKitGTK. There is no unlock prompt that works on every desktop, so the
 //! app always uses its own master password here.
 use super::SecretResult;
-use crate::{BAR_HEIGHT, Msg, services::{self, Service}};
+use crate::{BAR_HEIGHT, Msg, i18n::{Problem, text}, services::{self, Service}};
 use gtk::prelude::*;
 use muda::Menu;
 use std::{cell::Cell, path::PathBuf, rc::Rc};
@@ -57,20 +57,38 @@ impl Host {
     }
 }
 
+/// Those that the user prefers, first one first; from the same variables that GTK reads.
+pub fn languages() -> Vec<String> {
+    languages_in(|name| std::env::var(name).ok().filter(|value| !value.is_empty()))
+}
+
+fn languages_in(read: impl Fn(&str) -> Option<String>) -> Vec<String> {
+    let locale = ["LC_ALL", "LC_MESSAGES", "LANG"].into_iter().find_map(&read).unwrap_or_default();
+    // Without a locale, a list of languages does not count either.
+    if ["", "C", "POSIX"].contains(&locale.split('.').next().unwrap_or_default()) {
+        return Vec::new();
+    }
+    let list = read("LANGUAGE").unwrap_or_default();
+    list.split(':').map(str::to_owned).chain([locale]).collect()
+}
+
+/// The system's own parts follow the system.
+pub fn use_language(_tag: &str) {}
+
 pub fn native_unlock_available() -> std::result::Result<(), String> {
     Err("NotSupported".into())
 }
 
-pub fn verify_user(_window: &Window, done: impl Fn(std::result::Result<(), String>) + Send + 'static) {
-    done(Err("Ten system używa hasła głównego".into()));
+pub fn verify_user(_window: &Window, done: impl Fn(std::result::Result<(), Problem>) + Send + 'static) {
+    done(Err(Problem::new("problem.password_only")));
 }
 
 pub fn load_secret() -> SecretResult<Option<Vec<u8>>> {
-    Err("Ten system używa hasła głównego".into())
+    Err(Problem::new("problem.password_only").into())
 }
 
 pub fn store_secret(_bytes: &[u8]) -> SecretResult<()> {
-    Err("Ten system używa hasła głównego".into())
+    Err(Problem::new("problem.password_only").into())
 }
 
 pub fn attach_menu(menu: &Menu, window: &Window) -> muda::Result<()> {
@@ -94,17 +112,17 @@ pub fn show_instead(old: Option<&WebView>, new: &WebView, covered: impl Fn() + '
 pub fn forget_strangers(_shell: &WebView, _sites: Vec<String>) {}
 
 /// Deletes the data of all sites.
-pub fn clear_data(shell: &WebView, done: impl Fn(std::result::Result<(), String>) + Send + 'static) {
+pub fn clear_data(shell: &WebView, done: impl Fn(std::result::Result<(), Problem>) + Send + 'static) {
     use webkit2gtk::{WebContextExt, WebsiteDataManagerExtManual};
     let Some(manager) = shell.webview().context().and_then(|context| context.website_data_manager())
     else {
-        return done(Err("WebsiteDataManager".into()));
+        return done(Err("WebsiteDataManager".to_owned().into()));
     };
     manager.clear(
         webkit2gtk::WebsiteDataTypes::ALL,
         gtk::glib::TimeSpan::from_seconds(0),
         None::<&gtk::gio::Cancellable>,
-        move |result| done(result.map_err(|error| error.to_string())),
+        move |result| done(result.map_err(|error| error.to_string().into())),
     );
 }
 
@@ -212,10 +230,10 @@ pub fn close_popups(window: &Window, _shell: &WebView) {
 
 pub fn pick_csv(window: &Window, done: impl Fn(PathBuf) + Send + 'static) {
     let dialog = gtk::FileChooserDialog::with_buttons(
-        Some("Wybierz plik CSV z hasłami wyeksportowany z przeglądarki"),
+        Some(text("dialog.pick_csv")),
         Some(window.gtk_window()),
         gtk::FileChooserAction::Open,
-        &[("Anuluj", gtk::ResponseType::Cancel), ("Otwórz", gtk::ResponseType::Accept)],
+        &[(text("dialog.cancel"), gtk::ResponseType::Cancel), (text("dialog.open"), gtk::ResponseType::Accept)],
     );
     dialog.set_modal(true);
     let filter = gtk::FileFilter::new();
@@ -279,4 +297,24 @@ pub fn ask(
         });
     });
     dialog.show();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_language_like_gtk() {
+        let tag = |variables: &[(&str, &str)]| {
+            let read = |name: &str| variables.iter().find(|(known, _)| *known == name).map(|(_, value)| value.to_string());
+            crate::i18n::from_system(&languages_in(read)).tag
+        };
+        assert_eq!(tag(&[("LANG", "de_AT.UTF-8")]), "de");
+        assert_eq!(tag(&[("LANG", "de_AT.UTF-8"), ("LC_MESSAGES", "sr_RS@latin")]), "sr-Latn");
+        assert_eq!(tag(&[("LANG", "de_AT.UTF-8"), ("LC_ALL", "cs_CZ.UTF-8")]), "cs");
+        assert_eq!(tag(&[("LANG", "de_AT.UTF-8"), ("LANGUAGE", "eu:es:fr")]), "es");
+        assert_eq!(tag(&[("LANG", "ka_GE.UTF-8"), ("LANGUAGE", "eu")]), "ka");
+        assert_eq!(tag(&[("LANG", "C.UTF-8"), ("LANGUAGE", "pl")]), "en-US");
+        assert_eq!(tag(&[]), "en-US");
+    }
 }

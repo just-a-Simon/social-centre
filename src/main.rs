@@ -1,6 +1,7 @@
 // No console window next to the app on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod i18n;
 mod log;
 mod menu;
 mod password;
@@ -9,7 +10,9 @@ mod services;
 mod state;
 mod vault;
 
-use muda::{MenuEvent, Submenu};
+use i18n::{Language, Problem, fill, text};
+use menu::AppMenu;
+use muda::MenuEvent;
 use password::PasswordVault;
 use serde_json::json;
 use services::{NewWindow, unread_from_title};
@@ -64,6 +67,7 @@ pub enum Msg {
     Order(Vec<usize>),
     AddSite(String),
     Theme(&'static str),
+    Language(&'static Language),
     /// Show the list of apps, unless ⌘A is needed to select text.
     List,
     ListUnlessEditing(bool),
@@ -74,11 +78,11 @@ pub enum Msg {
     Covered(usize),
     Unlock,
     Password(Zeroizing<String>),
-    UnlockFinished(Result<Vault, String>),
+    UnlockFinished(Result<Vault, Problem>),
     AskReset,
     Reset,
     /// The sites' data is gone, or could not be deleted.
-    DataCleared(Result<(), String>),
+    DataCleared(Result<(), Problem>),
     Lock,
     Reload,
     Back,
@@ -99,7 +103,7 @@ pub enum Msg {
     UnreadMissing(usize),
     /// Whether the page of this service says that nobody is signed in.
     SignedOut(usize, bool),
-    Loaded,
+    Loaded(usize),
     /// The page of this service went somewhere outside it.
     Strayed(usize, Option<String>),
     Download(usize, String),
@@ -145,6 +149,7 @@ impl Msg {
                     "slot" => Msg::Slot(value.parse().ok()?),
                     "site" => Msg::AddSite(value.into()),
                     "theme" => Msg::Theme(THEMES.iter().find(|&&theme| theme == value)?),
+                    "language" => Msg::Language(i18n::find(value)?),
                     "drawer" => Msg::Drawer(value.parse().ok().filter(|h| (0.0..=600.0).contains(h))?),
                     "order" => {
                         let order: Vec<usize> =
@@ -317,8 +322,7 @@ struct App {
     host: platform::Host,
     web_context: WebContext,
     window: Window,
-    /// Menu of the services, in the order of the icons.
-    apps_menu: Submenu,
+    menu: AppMenu,
     /// Height of the open list below the bar, or zero.
     drawer: f64,
     strays: Attempts,
@@ -357,19 +361,16 @@ impl App {
             Msg::Password(password) => self.unlock_with_password(password),
             Msg::AskReset if self.locked() => {
                 let reason = if self.lock_mode() == "unavailable" {
-                    "Bez potwierdzenia tożsamości nie można pokazać zalogowanych kont."
+                    text("dialog.start_over_identity")
                 } else {
-                    "Hasła głównego nie da się odzyskać."
+                    text("dialog.start_over_password")
                 };
                 let proxy = self.proxy.clone();
                 platform::ask(
                     &self.window,
-                    "Zacząć od nowa?",
-                    &format!(
-                        "{reason} Zaimportowane loginy zostaną usunięte, \
-                         a wszystkie serwisy wylogowane na tym komputerze. Kontynuować?"
-                    ),
-                    &["Anuluj", "Zacznij od nowa"],
+                    text("dialog.start_over"),
+                    &format!("{reason} {}", text("dialog.start_over_text")),
+                    &[text("dialog.cancel"), text("shell.start_over")],
                     move |button| {
                         if button == 1 {
                             let _ = proxy.send_event(Msg::Reset);
@@ -405,9 +406,9 @@ impl App {
                         }
                         self.select(self.active);
                     }
-                    Err(message) => {
-                        log::warn("unlock.failed", json!({ "mode": mode, "error": message }));
-                        self.sync_shell(&message);
+                    Err(problem) => {
+                        log::warn("unlock.failed", json!({ "mode": mode, "error": problem.logged }));
+                        self.sync_shell(&problem.shown);
                     }
                 }
             }
@@ -463,9 +464,11 @@ impl App {
             Msg::PopupClosed => platform::purge_popups(),
             Msg::DeleteImportFile(path) => {
                 if let Err(error) = std::fs::remove_file(&path) {
-                    self.notify("Nie udało się usunąć pliku", &error.to_string());
+                    self.notify(text("dialog.delete_file_failed"), &error.to_string());
                 }
             }
+            // Also for the lock screen, which is what a new user sees first.
+            Msg::Language(language) => self.set_language(language),
             // Everything below acts on unlocked content only.
             _ if self.locked() => {}
             Msg::AskReset | Msg::Reset => {}
@@ -478,7 +481,7 @@ impl App {
             Msg::Order(order) => self.set_order(&order),
             Msg::AddSite(address) => match services::add_custom(&address) {
                 Some(index) => self.activate(index),
-                None => self.notify("To nie wygląda na adres strony", "Wpisz na przykład: forum.pl"),
+                None => self.notify(text("dialog.not_address"), text("dialog.not_address_text")),
             },
             Msg::Theme(theme) => {
                 self.state.theme = theme.into();
@@ -506,7 +509,11 @@ impl App {
                     self.with_active(|v| v.focus());
                 }
             }
-            Msg::Loaded => self.load_next(),
+            Msg::Loaded(index) => {
+                // Its scripts still have the language in which it was opened.
+                self.translate(index);
+                self.load_next();
+            }
             Msg::Lock => self.lock(),
             // It could not be opened, or kept crashing.
             Msg::Reload if self.views[self.active].is_none() => self.select(self.active),
@@ -523,11 +530,7 @@ impl App {
                 self.fill_login();
             }
             Msg::LoginFilled(true) => {}
-            Msg::LoginFilled(false) => self.notify(
-                "Nie widzę pól logowania",
-                "Otwórz stronę logowania serwisu i spróbuj ponownie. \
-                 Gdy hasło jest na drugim ekranie, użyj uzupełniania także tam.",
-            ),
+            Msg::LoginFilled(false) => self.notify(text("dialog.no_fields"), text("dialog.no_fields_text")),
             Msg::PickImport => {
                 let proxy = self.proxy.clone();
                 platform::pick_csv(&self.window, move |path| {
@@ -539,9 +542,9 @@ impl App {
                 let proxy = self.proxy.clone();
                 platform::ask(
                     &self.window,
-                    "Usunąć zaimportowane loginy?",
-                    "Sesje w serwisach pozostaną aktywne. Usunąć loginy?",
-                    &["Anuluj", "Usuń"],
+                    text("dialog.forget"),
+                    text("dialog.forget_text"),
+                    &[text("dialog.cancel"), text("dialog.delete")],
                     move |button| {
                         if button == 1 {
                             let _ = proxy.send_event(Msg::ForgetLogins);
@@ -551,31 +554,27 @@ impl App {
             }
             Msg::ForgetLogins => {
                 if let Some(Err(error)) = self.vault.as_ref().map(Vault::clear) {
-                    self.notify("Nie udało się usunąć loginów", &error.to_string());
+                    self.notify(text("dialog.forget_failed"), &error.to_string());
                 }
             }
         }
     }
 
-    fn notify(&self, title: &str, text: &str) {
-        platform::ask(&self.window, title, text, &["OK"], |_| {});
+    fn notify(&self, title: &str, details: &str) {
+        platform::ask(&self.window, title, details, &[text("dialog.ok")], |_| {});
     }
 
     fn import_logins(&self, path: PathBuf) {
         let Some(vault) = &self.vault else { return };
         match vault.import(&path) {
-            Ok(0) => self.notify(
-                "Brak pasujących loginów",
-                "W pliku nie ma haseł do żadnego z obsługiwanych serwisów.",
-            ),
+            Ok(0) => self.notify(text("dialog.none_imported"), text("dialog.none_imported_text")),
             Ok(count) => {
                 let proxy = self.proxy.clone();
                 platform::ask(
                     &self.window,
-                    &format!("Zaimportowane loginy: {count}"),
-                    "Są zapisane w zaszyfrowanej postaci. Wybrany plik CSV nadal zawiera wszystkie \
-                     hasła jawnym tekstem. Usunąć go trwale?",
-                    &["Zachowaj plik", "Usuń plik"],
+                    &fill("dialog.imported", &[("count", &count.to_string())]),
+                    text("dialog.imported_text"),
+                    &[text("dialog.keep_file"), text("dialog.delete_file")],
                     move |button| {
                         if button == 1 {
                             let _ = proxy.send_event(Msg::DeleteImportFile(path.clone()));
@@ -583,7 +582,7 @@ impl App {
                     },
                 );
             }
-            Err(error) => self.notify("Import nie powiódł się", &error.to_string()),
+            Err(error) => self.notify(text("dialog.import_failed"), &error.to_string()),
         }
     }
 
@@ -593,21 +592,18 @@ impl App {
         let Some(view) = &self.views[self.active] else { return };
         let Some(vault) = &self.vault else { return };
         if service.is_custom() {
-            return self.notify(
-                "Uzupełnianie niedostępne",
-                "Loginy można uzupełniać tylko w serwisach z katalogu, a nie na stronach dodanych po adresie.",
-            );
+            return self.notify(text("dialog.cannot_fill"), text("dialog.cannot_fill_text"));
         }
         let logins = match vault.load() {
             Ok(logins) => logins,
-            Err(error) => return self.notify("Nie można odczytać loginów", &error.to_string()),
+            Err(error) => return self.notify(text("dialog.read_failed"), &error.to_string()),
         };
         if logins.is_empty() {
             return self.handle(Msg::PickImport);
         }
         let matching = vault::for_service(&logins, service);
         if matching.is_empty() {
-            return self.notify("Brak loginu", &format!("Nie zaimportowano loginu do {}.", service.name));
+            return self.notify(text("dialog.no_login"), &fill("dialog.no_login_text", &[("name", service.name)]));
         }
         let host = view
             .url()
@@ -633,7 +629,7 @@ impl App {
         }
         if self.lock_mode() == "unavailable" {
             self.native_unlock = check_native_unlock();
-            self.sync_shell(if self.native_unlock { "" } else { "Nadal niedostępne" });
+            self.sync_shell(if self.native_unlock { "" } else { text("problem.still_unavailable") });
         }
         if self.lock_mode() != "native" {
             return;
@@ -710,7 +706,7 @@ impl App {
         });
     }
 
-    fn finish_reset(&mut self, cleared: Result<(), String>) {
+    fn finish_reset(&mut self, cleared: Result<(), Problem>) {
         self.clearing = false;
         let message = match after_clearing(cleared, forget_unlocking) {
             Ok(()) => {
@@ -718,8 +714,8 @@ impl App {
                 String::new()
             }
             Err((stage, error)) => {
-                log::error("reset.failed", json!({ "stage": stage, "error": error }));
-                format!("Nie udało się usunąć wszystkich danych: {error}")
+                log::error("reset.failed", json!({ "stage": stage, "error": error.logged }));
+                fill("problem.not_cleared", &[("error", &error.shown)])
             }
         };
         self.sync_shell(&message);
@@ -773,7 +769,7 @@ impl App {
             self.accounts[index] = Account::default();
             self.dormant.remove(&index);
         }
-        if let Err(error) = menu::fill(&self.apps_menu, &order) {
+        if let Err(error) = self.menu.set_services(&order) {
             log::warn("menu.update.failed", json!({ "error": error.to_string() }));
         }
         self.load_next();
@@ -806,8 +802,8 @@ impl App {
             // Otherwise the old page would stay under the new icon.
             self.hide(previous);
             self.notify(
-                &format!("Nie udało się otworzyć: {}", services::get(index).name),
-                "Wybierz ikonę jeszcze raz, żeby spróbować ponownie.",
+                &fill("dialog.not_opened", &[("name", services::get(index).name)]),
+                text("dialog.not_opened_text"),
             );
         }
         self.window.set_title(services::get(index).name);
@@ -883,12 +879,8 @@ impl App {
         let service = services::get(index);
         log::warn("download.failed", json!({ "service": service.id, "host": host }));
         self.notify(
-            "Nie udało się pobrać pliku",
-            &format!(
-                "{}: plik nie został zapisany albo jest niepełny. Sprawdź połączenie, wolne miejsce na dysku \
-                 i folder Pobrane. Odnośnik mógł też wygasnąć: odśwież stronę i spróbuj ponownie.",
-                service.name
-            ),
+            text("dialog.not_downloaded"),
+            &fill("dialog.not_downloaded_text", &[("name", service.name)]),
         );
     }
 
@@ -959,8 +951,8 @@ impl App {
         log::error("webview.crash_limit", json!({ "service": service.id }));
         self.give_up(
             index,
-            &format!("{} przestaje działać", service.name),
-            "Strona zamknęła się kilka razy z rzędu. Wybierz jej ikonę, żeby spróbować ponownie.",
+            &fill("dialog.crashing", &[("name", service.name)]),
+            text("dialog.crashing_text"),
         );
     }
 
@@ -976,22 +968,21 @@ impl App {
         log::warn("navigation.stray_limit", json!({ "service": service.id, "host": host }));
         self.give_up(
             index,
-            &format!("{} prowadzi do innej strony", service.name),
-            &format!(
-                "Kilka razy z rzędu otworzyła się strona {}, która nie należy do tego serwisu. \
-                 Wybierz jego ikonę, żeby spróbować ponownie, albo dodaj tamtą stronę osobno.",
-                host.as_deref().unwrap_or("o nieznanym adresie")
+            &fill("dialog.straying", &[("name", service.name)]),
+            &fill(
+                "dialog.straying_text",
+                &[("host", host.as_deref().unwrap_or(text("dialog.unknown_address")))],
             ),
         );
     }
 
     /// Closes a service until it is chosen again, and says why if the user is looking at it.
-    fn give_up(&mut self, index: usize, title: &str, text: &str) {
+    fn give_up(&mut self, index: usize, title: &str, details: &str) {
         self.dormant.insert(index);
         self.close(index);
         self.load_next();
         if index == self.active && !self.locked() {
-            self.notify(title, text);
+            self.notify(title, details);
         }
     }
 
@@ -1037,8 +1028,8 @@ impl App {
             .with_visible(visible)
             .with_focused(visible)
             .with_permission_handler(|_| PermissionResponse::Default)
-            .with_document_title_changed_handler(move |text| {
-                let _ = title.send_event(Msg::Title(index, text));
+            .with_document_title_changed_handler(move |new| {
+                let _ = title.send_event(Msg::Title(index, new));
             })
             // A navigation handler would also see frames inside the page, such as captchas,
             // so this waits to see where the page itself ends up.
@@ -1052,7 +1043,7 @@ impl App {
                         }
                         Msg::Strayed(index, services::host_of(&url))
                     }
-                    PageLoadEvent::Finished => Msg::Loaded,
+                    PageLoadEvent::Finished => Msg::Loaded(index),
                 };
                 let _ = load.send_event(msg);
             })
@@ -1072,7 +1063,10 @@ impl App {
             // The user is waiting for it.
             None if visible => {
                 let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
-                builder.with_initialization_script_for_main_only(LOADING.replace("/*OPENED*/0", &now.to_string()), true)
+                let script = LOADING
+                    .replace("/*OPENED*/0", &now.to_string())
+                    .replace("/*TEXTS*/{}", &i18n::section("loading").to_string());
+                builder.with_initialization_script_for_main_only(script, true)
             }
             None => builder,
         };
@@ -1093,6 +1087,26 @@ impl App {
     fn layout(&self) {
         let views = self.views.iter().flatten();
         report(self.host.layout(&self.window, &self.shell, views, self.locked(), self.drawer));
+    }
+
+    /// Only the words change: pages stay open, and so does what is typed in them and on the lock screen.
+    fn set_language(&mut self, language: &'static Language) {
+        i18n::set(language);
+        self.state.language = Some(language.tag.into());
+        platform::use_language(language.tag);
+        if let Err(error) = self.menu.translate(&self.state.order()) {
+            log::warn("menu.update.failed", json!({ "error": error.to_string() }));
+        }
+        self.run_shell(&format!("setLanguage({})", i18n::section("shell")));
+        (0..self.views.len()).for_each(|index| self.translate(index));
+        self.save();
+    }
+
+    /// Tells a page with a view of ours which language to use.
+    fn translate(&self, index: usize) {
+        if let (Some(view), Some(script)) = (&self.views[index], services::get(index).translation()) {
+            report(view.evaluate_script(&script));
+        }
     }
 
     fn sync_shell(&self, message: &str) {
@@ -1194,11 +1208,11 @@ fn check_native_unlock() -> bool {
 
 /// Runs `forget` only once the sites' data is gone. An error comes with the stage that failed.
 fn after_clearing(
-    cleared: Result<(), String>,
+    cleared: Result<(), Problem>,
     forget: impl FnOnce() -> Result<(), Box<dyn std::error::Error>>,
-) -> Result<(), (&'static str, String)> {
+) -> Result<(), (&'static str, Problem)> {
     cleared.map_err(|error| ("clear_data", error))?;
-    forget().map_err(|error| ("remove_vault", error.to_string()))
+    forget().map_err(|error| ("remove_vault", error.into()))
 }
 
 /// Deletes the saved logins, a damaged state file and what tells how the app was unlocked. The marker of the
@@ -1240,9 +1254,12 @@ fn bar(state: &State) -> String {
 fn shell_html(state: &State) -> String {
     // "</" would end the script element early.
     let bar = bar(state).replace("</", "<\\/");
+    let languages: Vec<_> = i18n::LANGUAGES.iter().map(|language| [language.tag, language.name]).collect();
     include_str!("ui/shell.html")
         .replace("/*BAR*/{}", &bar)
         .replace("/*HEIGHT*/0", &BAR_HEIGHT.to_string())
+        .replace("/*TEXTS*/{}", &i18n::section("shell").to_string())
+        .replace("/*LANGUAGES*/[]", &json!(languages).to_string())
         .replace("/*MIN*/0", &password::MIN_LENGTH.to_string())
         .replace("/*FRAMED*/false", &cfg!(target_os = "macos").to_string())
         .replace("/*SOLID*/false", &platform::reduce_transparency().to_string())
@@ -1251,18 +1268,13 @@ fn shell_html(state: &State) -> String {
 
 fn main() -> ExitCode {
     log::start();
+    i18n::set(i18n::from_system(&platform::languages()));
     log::info("app.started", json!({ "version": env!("CARGO_PKG_VERSION"), "os": std::env::consts::OS }));
     let Err(error) = run() else { return ExitCode::SUCCESS };
     log::error("app.start.failed", json!({ "error": error.to_string() }));
-    let hint = if cfg!(windows) {
-        "Sprawdź, czy jest zainstalowany Microsoft Edge WebView2 Runtime.\n\n"
-    } else {
-        ""
-    };
-    platform::fatal(
-        "Nie udało się uruchomić Social Centre",
-        &format!("{error}\n\n{hint}Szczegóły są w pliku {}", log::path().display()),
-    );
+    let details = fill("problem.details", &[("path", &log::path().display().to_string())]);
+    let hint = if cfg!(windows) { format!("{}\n\n", text("problem.webview2")) } else { String::new() };
+    platform::fatal(text("problem.start"), &format!("{error}\n\n{hint}{details}"));
     ExitCode::FAILURE
 }
 
@@ -1278,14 +1290,18 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             (State::default(), true)
         }
     };
+    // Until the user has chosen, the app follows the system.
+    if let Some(language) = state.language.as_deref().and_then(i18n::find) {
+        i18n::set(language);
+    }
     let window = WindowBuilder::new()
         .with_title("Social Centre")
         .with_inner_size(LogicalSize::new(state.width, state.height))
         .with_min_inner_size(LogicalSize::new(640.0, 480.0))
         .build(&event_loop)?;
 
-    let (menu, apps_menu) = menu::build(&state.order())?;
-    platform::attach_menu(&menu, &window)?;
+    let menu = AppMenu::new(&state.order())?;
+    platform::attach_menu(&menu.bar, &window)?;
     platform::set_window_icon(&window);
     let menu_proxy = proxy.clone();
     MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
@@ -1334,7 +1350,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         host,
         web_context,
         window,
-        apps_menu,
+        menu,
         drawer: 0.0,
         strays: Attempts::default(),
         crashes: Attempts::default(),
@@ -1350,8 +1366,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     app.layout();
 
     event_loop.run(move |event, _, control_flow| {
-        // The menu must live as long as the app.
-        let _ = &menu;
         match event {
             Event::NewEvents(StartCause::Init) => {
                 *control_flow = ControlFlow::WaitUntil(Instant::now() + SAVE_INTERVAL);
@@ -1407,9 +1421,9 @@ mod tests {
 
     #[test]
     fn a_reset_keeps_the_password_until_the_data_is_gone() {
-        let kept = after_clearing(Err("busy".into()), || panic!("deleted too early"));
-        assert_eq!(kept, Err(("clear_data", "busy".into())));
-        assert_eq!(after_clearing(Ok(()), || Err("denied".into())), Err(("remove_vault", "denied".into())));
+        let kept = after_clearing(Err("busy".to_owned().into()), || panic!("deleted too early"));
+        assert_eq!(kept, Err(("clear_data", "busy".to_owned().into())));
+        assert_eq!(after_clearing(Ok(()), || Err("denied".into())), Err(("remove_vault", "denied".to_owned().into())));
         assert_eq!(after_clearing(Ok(()), || Ok(())), Ok(()));
     }
 
@@ -1552,12 +1566,13 @@ mod tests {
     #[test]
     fn parses_commands_from_the_bar() {
         assert!(matches!(Msg::parse("order:9,0,1"), Some(Msg::Order(o)) if o == [9, 0, 1]));
-        for bad in ["order:", "order:0,0", "order:0,99999", "order:a", "select:99999", "theme:cheese",
+        for bad in ["order:", "order:0,0", "order:0,99999", "order:a", "select:99999", "theme:cheese", "language:xx",
                     "drawer:-1", "drawer:NaN", "drawer:9999", "nonsense"] {
             assert!(Msg::parse(bad).is_none(), "{bad}");
         }
         assert!(matches!(Msg::parse("slot:4"), Some(Msg::Slot(4))));
         assert!(matches!(Msg::parse("theme:waves"), Some(Msg::Theme("waves"))));
+        assert!(matches!(Msg::parse("language:sr-Latn"), Some(Msg::Language(l)) if l.tag == "sr-Latn"));
         assert!(matches!(Msg::parse("drawer:300"), Some(Msg::Drawer(300.0))));
         assert!(matches!(Msg::parse("site:https://a.pl/b:c"), Some(Msg::AddSite(a)) if a == "https://a.pl/b:c"));
     }

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pl">
+<html lang="en-US">
 <meta charset="utf-8">
 <style>
   /* Glass: a see-through fill, a bright rim lit from above and a soft shadow. The pages are
@@ -107,6 +107,13 @@
             background: var(--hover); box-shadow: var(--rim), 0 1px 4px #0003; transform: translateX(calc(var(--at, 0) * 100%)); transition: transform .36s var(--ease) }
   #themes button { position: relative; padding: 7px 14px; border-radius: 16px; color: var(--dim); transition: color .2s }
   #themes button:hover, #themes button[aria-checked=true] { color: var(--text) }
+  .language { display: flex; align-items: center; position: relative; flex: none; color: var(--dim) }
+  .language svg { position: absolute; left: 12px; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7 }
+  .language select { width: 158px; padding: 9px 12px 9px 36px; border: 0; border-radius: 19px; background: var(--field); color: inherit; font: inherit;
+            box-shadow: inset 0 0 0 .5px var(--line); text-overflow: ellipsis; -webkit-appearance: none; appearance: none }
+  .language:hover { color: var(--text) }
+  .language select:focus-visible { outline: 2px solid var(--focus) }
+  .language option { background: Canvas; color: CanvasText }
   #list { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
           gap: 7px; align-content: start; padding: 3px; position: relative; border-radius: 17px }
   /* No box of its own, so that all groups share the columns. */
@@ -163,28 +170,38 @@
   #unlock:hover { background: #1d56cb }
   #unlock:active { scale: .97 }
   .card #error { color: var(--bad); min-height: 21px }
+  /* A low window, where a new password and a long language need all of it. */
+  @media (max-height: 560px) {
+    main { padding: 12px }
+    .card { gap: 8px; padding: 18px 28px 14px }
+    .seal { width: 48px; height: 48px; padding: 12px; flex: none }
+    h1 { font-size: 20px }
+    .card p { line-height: 1.4 }
+    form { gap: 8px; margin-top: 4px }
+  }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important } }
 </style>
 <body>
-<nav aria-label="Aplikacje">
+<nav data-label="apps">
   <canvas id="decor"></canvas>
-  <button id="open" class="glass" title="Lista aplikacji  /*MOD*/A" aria-label="Lista aplikacji" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button id="open" class="glass" data-title="list" data-key="A" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
   <div id="apps"></div>
   <div id="tools" class="glass">
-    <button id="fill" title="Uzupełnij login  /*MOD*/Shift+L" aria-label="Uzupełnij login"><svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3"/></svg></button>
-    <button id="lock" title="Zablokuj  /*MOD*/L" aria-label="Zablokuj"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
+    <button id="fill" data-title="fill" data-key="Shift+L"><svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3"/></svg></button>
+    <button id="lock" data-title="lock" data-key="L"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
   </div>
 </nav>
 <p id="news" role="status"></p>
 <div id="frame" hidden></div>
-<section id="drawer" class="glass" aria-label="Lista aplikacji" inert>
+<section id="drawer" class="glass" data-label="list" inert>
   <div class="top">
-    <input id="search" type="text" placeholder="Szukaj albo wpisz adres strony" aria-label="Szukaj aplikacji albo wpisz adres strony"
+    <input id="search" type="text" data-placeholder="search"
       role="combobox" aria-expanded="true" aria-controls="list" autocomplete="off" autocapitalize="off" spellcheck="false">
-    <div id="themes" role="radiogroup" aria-label="Motyw paska"></div>
+    <div id="themes" role="radiogroup" data-label="theme"></div>
+    <label class="language"><svg viewBox="0 0 24 24"><use href="#globe"/></svg><select data-title="language"></select></label>
   </div>
-  <div id="list" role="listbox" aria-label="Aplikacje"></div>
-  <p class="tip">Strzałki wybierają, Enter otwiera i dodaje na pasek. Możesz też przeciągnąć aplikację na pasek.</p>
+  <div id="list" role="listbox" data-label="apps"></div>
+  <p class="tip" data-text="tip"></p>
 </section>
 <main>
   <i style="--g: var(--drop); --d: 260px; --x: -190px; --y: -120px"></i>
@@ -195,12 +212,13 @@
   <h1>Social Centre</h1>
   <p id="hint"></p>
   <form id="form">
-    <input id="password" type="password" placeholder="Hasło główne" aria-label="Hasło główne">
-    <input id="repeat" type="password" placeholder="Powtórz hasło" aria-label="Powtórz hasło">
+    <input id="password" type="password" data-placeholder="password">
+    <input id="repeat" type="password" data-placeholder="repeat">
     <button id="unlock"></button>
   </form>
   <p id="error" role="alert"></p>
-  <button id="reset" type="button">Nie pamiętam hasła</button>
+  <button id="reset" type="button"></button>
+  <label class="language"><svg viewBox="0 0 24 24"><symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></symbol><use href="#globe"/></svg><select data-title="language"></select></label>
   </div>
 </main>
 <script>
@@ -209,6 +227,37 @@
     ['nav', '#apps', '#decor', '#open', '#drawer', '#search', '#themes', '#list'].map(q => document.querySelector(q))
   let { services, categories, order, theme } = /*BAR*/{}
   const buttons = []
+
+  // ---------------------------------------------------------------- Language
+
+  let { language, texts } = /*TEXTS*/{}
+  const LANGUAGES = /*LANGUAGES*/[]
+  const pickers = document.querySelectorAll('.language select')
+  const fillIn = (name, values) => texts[name].replace(/\{(\w+)\}/g, (_, value) => values[value])
+  /** The texts that are always there. What is drawn later asks for its own. */
+  const drawTexts = () => {
+    document.documentElement.lang = language
+    for (const e of document.querySelectorAll('[data-text]')) e.textContent = texts[e.dataset.text]
+    for (const e of document.querySelectorAll('[data-label]')) e.ariaLabel = texts[e.dataset.label]
+    for (const e of document.querySelectorAll('[data-placeholder]')) e.placeholder = e.ariaLabel = texts[e.dataset.placeholder]
+    for (const e of document.querySelectorAll('[data-title]')) {
+      e.ariaLabel = texts[e.dataset.title]
+      e.title = e.ariaLabel + (e.dataset.key ? `  /*MOD*/${e.dataset.key}` : '')
+    }
+    for (const picker of pickers) picker.value = language
+  }
+  // A list that the system draws may take the focus of the window for as long as it is open.
+  let picking = false
+  for (const picker of pickers) {
+    // Everyone finds their own language, whatever the app speaks now.
+    picker.append(...LANGUAGES.map(([tag, name]) => Object.assign(new Option(name, tag), { lang: tag })))
+    picker.onpointerdown = picker.onkeydown = () => { picking = true }
+    picker.onchange = () => send('language:' + picker.value)
+  }
+  addEventListener('pointermove', () => { picking = false })
+
+  // ---------------------------------------------------------------- Look
+
   // Only macOS has room around the page.
   document.getElementById('frame').hidden = !/*FRAMED*/false
   // WebKit does not know this setting; on macOS the app asks the system.
@@ -230,12 +279,16 @@
 
   // ---------------------------------------------------------------- Icons on the bar
 
+  const nameButton = (b, s) => {
+    const count = b.querySelector('.badge').textContent
+    b.ariaLabel = count ? fillIn('unread', { name: s.name, count }) : s.name
+  }
   const makeButton = (s, i) => {
     const b = document.createElement('button')
-    b.setAttribute('aria-label', s.name)
     b.style.setProperty('--c', s.color)
     b.innerHTML = '<span class="badge"></span><span class="saved" aria-hidden="true">✓</span>'
     drawIcon(b, s)
+    nameButton(b, s)
     b.onclick = () => { if (!dragged) { send('select:' + i); closeList() } }
     b.onkeydown = e => {
       const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key], from = order.indexOf(i), to = from + step
@@ -335,9 +388,10 @@
   }
   const remove = i => { if (order.length > 1) arrange(order.filter(n => n !== i)) }
   const drawList = () => {
-    const wanted = search.value.trim().toLocaleLowerCase(), site = addressIn(search.value)
+    // Not `toLocaleLowerCase`: in Turkish it would turn the "I" of Instagram into "ı".
+    const wanted = search.value.trim().toLowerCase(), site = addressIn(search.value)
     shown = services.map((s, index) => ({ index, s, on: order.includes(index) }))
-      .filter(({ s }) => (s.name + '\n' + hostOf(s) + '\n' + s.category).toLocaleLowerCase().includes(wanted))
+      .filter(({ s }) => (s.name + '\n' + hostOf(s) + '\n' + texts[s.category]).toLowerCase().includes(wanted))
     // By category. In each, services on the bar go first, in the same order.
     shown.sort((a, b) => categories.indexOf(a.s.category) - categories.indexOf(b.s.category)
       || b.on - a.on || (a.on ? order.indexOf(a.index) - order.indexOf(b.index) : 0))
@@ -353,15 +407,15 @@
       drawIcon(tile, item.s)
       text.className = 'text'
       text.textContent = item.s.name
-      note.textContent = item.site ? 'Dodaj tę stronę' : item.on ? 'Na pasku' : 'Dodaj'
+      note.textContent = texts[item.site ? 'add_site' : item.on ? 'on_bar' : 'add']
       text.append(note)
       row.append(tile, text)
       if (item.on && order.length > 1) {
         const x = document.createElement('button')
         x.className = 'remove'
         x.tabIndex = -1
-        x.title = 'Usuń z paska  Delete'
-        x.setAttribute('aria-label', `Usuń ${item.s.name} z paska`)
+        x.title = texts.remove
+        x.ariaLabel = fillIn('remove_app', { name: item.s.name })
         x.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>'
         x.onpointerdown = e => e.stopPropagation()
         x.onclick = e => { e.stopPropagation(); remove(item.index); search.focus({ preventScroll: true }) }
@@ -375,13 +429,13 @@
       const group = document.createElement('div'), title = document.createElement('h2')
       group.className = 'group'
       group.setAttribute('role', 'group')
-      group.setAttribute('aria-label', name)
+      group.ariaLabel = texts[name]
       title.setAttribute('aria-hidden', true)
-      title.textContent = name
+      title.textContent = texts[name]
       group.append(title, ...rows.filter((_, n) => shown[n].s.category === name))
       return group
     }).filter(group => group.children.length > 1))
-    if (!shown.length) list.textContent = 'Nie ma takiej aplikacji. Wpisz adres strony, na przykład forum.pl.'
+    if (!shown.length) list.textContent = texts.nothing_found
     mark()
   }
   const mark = () => {
@@ -433,6 +487,7 @@
     if (!listing || e.isComposing) return
     const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key], way = { ArrowUp: -1, ArrowDown: 1 }[e.key]
     if (e.key === 'Escape') closeList()
+    else if (e.target.closest('select')) return
     else if (e.key === 'Enter' && !e.target.closest('button')) activate(shown[selected])
     else if ((step || way) && !e.altKey && !e.metaKey && !e.ctrlKey && !e.target.closest('#themes, #apps')) {
       if (way && shown.length) selected = across(way)
@@ -445,7 +500,7 @@
   // Typing scrolls to the text cursor, but the bar has to stay where it is.
   addEventListener('scroll', () => scrollTo(0, 0))
   // The user went back to the page.
-  addEventListener('blur', () => { if (!dragged) closeList() })
+  addEventListener('blur', () => { if (!dragged && !picking) closeList() })
 
   /** Drags an app from the list onto the bar. */
   const dragIn = (down, row, tile, i) => {
@@ -486,7 +541,7 @@
 
   // ---------------------------------------------------------------- Themes: drawn behind the icons, only inside the bar
 
-  const THEMES = { classic: 'Klasyczny', waves: 'Fale' }
+  const THEMES = ['classic', 'waves']
   const pen = decor.getContext('2d')
 
   // From black at the top to white at the bottom. Each wave: how far down it is and how high, both as parts of the
@@ -549,13 +604,13 @@
     theme = name
     nav.classList.toggle('waves', name === 'waves')
     for (const b of themes.children) b.setAttribute('aria-checked', b.value === name)
-    themes.style.setProperty('--at', Object.keys(THEMES).indexOf(name))
+    themes.style.setProperty('--at', THEMES.indexOf(name))
     animate()
   }
-  for (const [name, label] of Object.entries(THEMES)) {
+  for (const name of THEMES) {
     const b = document.createElement('button')
     b.value = name
-    b.textContent = label
+    b.dataset.text = { classic: 'theme_classic', waves: 'theme_waves' }[name]
     b.setAttribute('role', 'radio')
     b.onclick = () => { setTheme(name); send('theme:' + name) }
     themes.append(b)
@@ -568,31 +623,32 @@
   const error = document.getElementById('error')
   const [form, password, repeat, unlock, reset, hint] =
     ['form', 'password', 'repeat', 'unlock', 'reset', 'hint'].map(id => document.getElementById(id))
-  let mode = ''
+  let mode = '', busy = false
   reset.onclick = () => send('reset')
   form.onsubmit = e => {
     e.preventDefault()
     error.textContent = ''
     if (mode !== 'create' && mode !== 'password') return send('unlock')
     if (mode === 'create' && password.value.length < /*MIN*/0)
-      return error.textContent = 'Hasło musi mieć co najmniej /*MIN*/0 znaków'
+      return error.textContent = fillIn('too_short', { count: /*MIN*/0 })
     if (mode === 'create' && password.value !== repeat.value)
-      return error.textContent = 'Hasła nie są takie same'
+      return error.textContent = texts.different
     unlock.disabled = true
     send('password:' + password.value)
+  }
+  const drawLock = () => {
+    reset.textContent = texts[mode === 'password' ? 'forgot' : 'start_over']
+    hint.textContent = texts[{ create: 'hint_create', unavailable: 'hint_unavailable', resetting: 'hint_resetting' }[mode] ?? 'hint_unlock']
+    const action = { create: 'set_password', unavailable: 'try_again', resetting: 'finish' }[mode] ?? 'unlock'
+    unlock.textContent = texts[busy ? 'deleting' : action]
   }
   // Called from Rust.
   const setLocked = (locked, message, newMode) => {
     mode = newMode
+    busy = false
     form.className = mode
     reset.hidden = mode !== 'password' && mode !== 'unavailable'
-    reset.textContent = mode === 'password' ? 'Nie pamiętam hasła' : 'Zacznij od nowa'
-    hint.textContent = mode === 'create'
-      ? 'Ustaw hasło główne. Zaszyfruje zapisane loginy i będzie odblokowywać aplikację.'
-      : mode === 'unavailable' ? 'System nie może teraz potwierdzić Twojej tożsamości. Spróbuj ponownie albo zacznij od nowa: usunie to loginy i wyloguje ze wszystkich serwisów.'
-      : mode === 'resetting' ? 'Usuwanie loginów i wylogowywanie ze wszystkich serwisów nie zostało jeszcze ukończone.'
-      : 'Odblokuj raz, a wszystkie podpięte konta będą gotowe.'
-    unlock.textContent = { create: 'Ustaw hasło', unavailable: 'Spróbuj ponownie', resetting: 'Dokończ usuwanie' }[mode] ?? 'Odblokuj'
+    drawLock()
     unlock.disabled = false
     password.value = repeat.value = ''
     document.body.classList.toggle('unlocked', !locked)
@@ -603,7 +659,17 @@
     // Only works once the form is visible.
     if (locked) (mode === 'create' || mode === 'password' ? password : unlock).focus()
   }
-  const setBusy = () => { unlock.disabled = true; unlock.textContent = 'Usuwanie…' }
+  const setBusy = () => { busy = unlock.disabled = true; drawLock() }
+  /** Changes only words, so that nothing that is typed gets lost. */
+  const setLanguage = now => {
+    ;({ language, texts } = now)
+    // It was about the last attempt, and in the old language.
+    error.textContent = news.textContent = ''
+    drawTexts()
+    drawLock()
+    services.forEach((s, i) => nameButton(buttons[i], s))
+    if (listing) drawList()
+  }
   let active = 0
   const setActive = i => { active = i; buttons.forEach((b, n) => b.classList.toggle('active', n === i)) }
   const setBar = bar => {
@@ -617,7 +683,7 @@
     const badge = buttons[i].querySelector('.badge')
     if (badge.textContent === text) return
     badge.textContent = text
-    buttons[i].setAttribute('aria-label', services[i].name + (text && `, nieprzeczytane: ${text}`))
+    nameButton(buttons[i], services[i])
   }
   /** A file is in Downloads: a tick on the icon for a while, without getting in the way. */
   const news = document.getElementById('news')
@@ -626,9 +692,11 @@
     tick.classList.add('on')
     clearTimeout(tick.timer)
     tick.timer = setTimeout(() => { tick.classList.remove('on'); news.textContent = '' }, 6000)
-    news.textContent = `Plik zapisany w folderze Pobrane: ${services[i].name}`
+    news.textContent = fillIn('downloaded', { name: services[i].name })
   }
   addEventListener('contextmenu', e => e.preventDefault())
+  drawTexts()
+  drawLock()
   place()
   setTheme(theme)
   send('ready')

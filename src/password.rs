@@ -2,7 +2,7 @@
 //!
 //! The password is hashed with Argon2id into a key that encrypts the saved logins.
 //! Neither the password nor the key is stored: a password is right if the file opens.
-use crate::state::write_private;
+use crate::{i18n::Problem, state::write_private};
 use argon2::{Algorithm, Argon2, Params, Version};
 use chacha20poly1305::{
     KeyInit, XChaCha20Poly1305, XNonce,
@@ -17,7 +17,7 @@ const NONCE: usize = 24;
 const HEADER: usize = MAGIC.len() + SALT;
 pub const MIN_LENGTH: usize = 8;
 
-type Result<T> = std::result::Result<T, String>;
+type Result<T> = std::result::Result<T, Problem>;
 
 pub struct PasswordVault {
     path: PathBuf,
@@ -28,7 +28,7 @@ pub struct PasswordVault {
 impl PasswordVault {
     pub fn create(path: PathBuf, password: &str) -> Result<Self> {
         if password.chars().count() < MIN_LENGTH {
-            return Err(format!("Hasło musi mieć co najmniej {MIN_LENGTH} znaków"));
+            return Err(Problem::with("shell.too_short", &[("count", &MIN_LENGTH.to_string())]));
         }
         let mut salt = [0; SALT];
         random(&mut salt)?;
@@ -38,19 +38,19 @@ impl PasswordVault {
     }
 
     pub fn open(path: PathBuf, password: &str) -> Result<Self> {
-        let file = fs::read(&path).map_err(|e| e.to_string())?;
+        let file = fs::read(&path).map_err(|e| Problem::from(e.to_string()))?;
         let salt = file
             .strip_prefix(MAGIC)
             .and_then(|rest| rest.first_chunk::<SALT>())
-            .ok_or("Plik z loginami jest uszkodzony")?;
+            .ok_or_else(|| Problem::new("problem.damaged"))?;
         let vault = Self { path, salt: *salt, key: derive(password, salt)? };
-        vault.decrypt(&file).ok_or("Nieprawidłowe hasło")?;
+        vault.decrypt(&file).ok_or_else(|| Problem::new("problem.wrong_password"))?;
         Ok(vault)
     }
 
     pub fn read(&self) -> Result<Zeroizing<Vec<u8>>> {
-        let file = fs::read(&self.path).map_err(|e| e.to_string())?;
-        self.decrypt(&file).ok_or_else(|| "Plik z loginami jest uszkodzony".into())
+        let file = fs::read(&self.path).map_err(|e| Problem::from(e.to_string()))?;
+        self.decrypt(&file).ok_or_else(|| Problem::new("problem.damaged"))
     }
 
     pub fn write(&self, plaintext: &[u8]) -> Result<()> {
@@ -60,10 +60,10 @@ impl PasswordVault {
         let ciphertext = self
             .cipher()
             .encrypt(&XNonce::from(nonce), Payload { msg: plaintext, aad: &file })
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| Problem::from(e.to_string()))?;
         file.extend(nonce);
         file.extend(ciphertext);
-        write_private(&self.path, &file).map_err(|e| e.to_string())
+        write_private(&self.path, &file).map_err(|e| Problem::from(e.to_string()))
     }
 
     fn decrypt(&self, file: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
@@ -81,16 +81,16 @@ impl PasswordVault {
 }
 
 fn random(bytes: &mut [u8]) -> Result<()> {
-    getrandom::fill(bytes).map_err(|e| e.to_string())
+    getrandom::fill(bytes).map_err(|e| Problem::from(e.to_string()))
 }
 
 /// 64 MiB and 3 passes: a fraction of a second here, expensive to guess in bulk.
 fn derive(password: &str, salt: &[u8]) -> Result<Zeroizing<[u8; 32]>> {
-    let params = Params::new(64 * 1024, 3, 1, Some(32)).map_err(|e| e.to_string())?;
+    let params = Params::new(64 * 1024, 3, 1, Some(32)).map_err(|e| Problem::from(e.to_string()))?;
     let mut key = Zeroizing::new([0; 32]);
     Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
         .hash_password_into(password.as_bytes(), salt, &mut *key)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| Problem::from(e.to_string()))?;
     Ok(key)
 }
 
@@ -112,7 +112,7 @@ mod tests {
         let opened = PasswordVault::open(path.clone(), "zażółć gęślą").unwrap();
         assert_eq!(opened.read().unwrap().as_slice(), b"tajne dane");
         let error = PasswordVault::open(path.clone(), "zazolc gesla").err().unwrap();
-        assert_eq!(error, "Nieprawidłowe hasło");
+        assert_eq!(error, Problem::new("problem.wrong_password"));
 
         // Any change to the file is detected.
         let mut damaged = file;

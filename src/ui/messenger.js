@@ -29,6 +29,20 @@
   // Before Facebook's page is even drawn.
   if (astray()) comeBack()
 
+  // ---------------------------------------------------------------- Our own texts
+
+  // In the language of the app, unlike the page, which has the one of the Facebook account.
+  let { language, texts } = /*TEXTS*/{}
+  // The app may have changed it since it opened this view.
+  const LANGUAGE = 'social-centre-language'
+  try { ({ language, texts } = JSON.parse(sessionStorage.getItem(LANGUAGE)) ?? { language, texts }) } catch {}
+  /** Gives `e` texts by their names, such as `{ title: 'send' }`, and keeps the names for a change of language. */
+  const say = (e, names) => {
+    e.says = { ...e.says, ...names }
+    for (const [property, name] of Object.entries(e.says)) e[property] = texts[name] ?? name
+    return e
+  }
+
   // ---------------------------------------------------------------- Reading the page
 
   const all = (selector, root = document) => [...root.querySelectorAll(selector)]
@@ -44,7 +58,7 @@
   }
   const plain = node => node ? rich(node).replace(/\s+/g, ' ').trim() : ''
   /** Innermost elements that hold user-visible text. */
-  const texts = root => all('[dir=auto]', root).filter(e => !e.querySelector('[dir=auto]'))
+  const textsIn = root => all('[dir=auto]', root).filter(e => !e.querySelector('[dir=auto]'))
 
   const scroller = root => {
     for (const e of root ? [root, ...all('div', root).slice(0, 40)] : [])
@@ -115,7 +129,7 @@
     const chats = new Map()
     const parse = row => all('a[href*="/messages/"]', row).flatMap(link => {
       const id = chatId(new URL(link.href, location.href).pathname)
-      const [title, ...rest] = texts(link)
+      const [title, ...rest] = textsIn(link)
       if (!id || !title) return []
       const time = link.querySelector('abbr')
       const snippet = rest.find(e => !e.querySelector('abbr') && !e.closest('abbr') && !/^[·\s]*$/.test(plain(e)))
@@ -147,7 +161,7 @@
       h.getBoundingClientRect().width > 1 && (!end || h.compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING))
     if (!title) return null
     const box = title.closest('a, [role=button]') ?? title.parentElement.parentElement
-    const status = texts(box).find(e => !title.contains(e) && plain(e))
+    const status = textsIn(box).find(e => !title.contains(e) && plain(e))
     return { name: plain(title), status: plain(status) }
   }
 
@@ -189,7 +203,7 @@
     // The bubble shares its line with the toolbar for reacting, except while being sent.
     let line = e.querySelector('[role=toolbar]')
     while (line && line !== e && line.getBoundingClientRect().width < own.width * 0.9) line = line.parentElement
-    const found = texts(line ?? e).filter(t => !t.closest(NOT_CONTENT) && plain(t))
+    const found = textsIn(line ?? e).filter(t => !t.closest(NOT_CONTENT) && plain(t))
     const bodies = line ? found : found.slice(0, 1)
     const media = all('img, video', line ?? e).filter(m => {
       const { width, height } = m.getBoundingClientRect()
@@ -263,24 +277,24 @@
     try { action() } finally { editing = false }
   }
 
-  /** Puts `text` into Facebook's own box and presses Enter there, right after `beforeEnter`. Throws if unsure. */
+  /** Puts `text` into Facebook's own box and presses Enter there, right after `beforeEnter`. Throws the name of a text if unsure. */
   const send = async (id, text, files, beforeEnter) => {
     const box = composer()
     const here = () => chatId(location.pathname) === id && composer() === box && box.isConnected
     const other = () => showsOther(id)
     await until(() => !other(), 2000)
-    if (!box || !here() || other()) throw new Error('Rozmowa nie jest jeszcze gotowa.')
+    if (!box || !here() || other()) throw new Error('not_ready')
     const form = box.closest('[role=group]') ?? main()
     const previews = () => all('img, video', form).filter(e => /^(blob|data):/.test(e.src)).length + all('[role=list] [role=listitem]', form).length
 
     if (files.length) {
       const input = form.querySelector('input[type=file]') ?? main().querySelector('input[type=file]')
-      if (!input) throw new Error('Nie można dołączyć pliku.')
+      if (!input) throw new Error('no_attaching')
       const before = previews(), data = new DataTransfer()
       for (const file of files) data.items.add(file)
       input.files = data.files
       input.dispatchEvent(new Event('change', { bubbles: true }))
-      if (!await until(() => previews() > before, 8000)) throw new Error('Messenger nie przyjął pliku.')
+      if (!await until(() => previews() > before, 8000)) throw new Error('file_refused')
     }
 
     box.focus()
@@ -308,7 +322,7 @@
       }
     }
     // Never send anything but exactly what was typed, to exactly the chat on the screen.
-    if (!here() || other() || written() !== wanted) throw new Error('Messenger nie przyjął tekstu.')
+    if (!here() || other() || written() !== wanted) throw new Error('text_refused')
 
     beforeEnter()
     const attached = files.length ? previews() : 0
@@ -319,7 +333,7 @@
     })
     const gone = () => (!wanted || !box.isConnected || !written()) && (!attached || previews() < attached)
     if (!await until(gone, files.length ? 15000 : 3000))
-      throw new Error('Nie wiadomo, czy wiadomość wyszła. Sprawdź w oryginalnym widoku.')
+      throw new Error('unsure')
   }
 
   // ---------------------------------------------------------------- Drawing
@@ -458,9 +472,7 @@
     return svg
   }
   const iconButton = (name, label, className = 'icon') => {
-    const b = el('button', { type: 'button', className, title: label }, icon(name))
-    b.setAttribute('aria-label', label)
-    return b
+    return say(el('button', { type: 'button', className }, icon(name)), { title: label, ariaLabel: label })
   }
   const host = document.createElement('div')
   const root = host.attachShadow({ mode: 'closed' })
@@ -468,32 +480,32 @@
   sheet.replaceSync(CSS)
   root.adoptedStyleSheets = [sheet]
 
-  const search = el('input', { className: 'search', type: 'search', placeholder: 'Szukaj na liście' })
+  const search = say(el('input', { className: 'search', type: 'search' }), { placeholder: 'search', ariaLabel: 'search' })
   const chatsBox = el('div', { className: 'chats' })
-  const original = iconButton('page', 'Pokaż oryginalną stronę (logowanie, PIN, połączenia)')
+  const original = iconButton('page', 'original')
   const person = el('div', { className: 'person' })
-  const theme = iconButton('sun', 'Jasny motyw')
+  const theme = iconButton('sun', 'light')
   const header = el('header', { className: 'glass' }, person, theme)
-  const notice = el('div', { className: 'notice glass', hidden: true }, 'Messenger o coś pyta, np. o kod PIN do szyfrowanych rozmów.',
-    el('button', { type: 'button', textContent: 'Pokaż', onclick: () => setCustom(false) }))
+  const notice = el('div', { className: 'notice glass', hidden: true }, say(el('span'), { textContent: 'asks' }),
+    say(el('button', { type: 'button', onclick: () => setCustom(false) }), { textContent: 'show' }))
   const messagesBox = el('div', { className: 'messages' })
   const error = el('div', { className: 'error glass', hidden: true })
   const fileNames = el('span')
   const filesBar = el('div', { className: 'files glass', hidden: true }, fileNames,
-    el('button', { type: 'button', textContent: 'Usuń', onclick: () => setFiles([]) }))
+    say(el('button', { type: 'button', onclick: () => setFiles([]) }), { textContent: 'remove' }))
   const picker = el('input', { type: 'file', multiple: true, hidden: true })
-  const attach = iconButton('clip', 'Dołącz zdjęcie lub plik')
-  const input = el('textarea', { rows: 1, placeholder: 'Napisz wiadomość' })
-  const sendButton = iconButton('send', 'Wyślij', 'icon send')
+  const attach = iconButton('clip', 'attach')
+  const input = say(el('textarea', { rows: 1 }), { placeholder: 'write', ariaLabel: 'write' })
+  const sendButton = iconButton('send', 'send', 'icon send')
   const form = el('form', { className: 'glass' }, picker, attach, input, sendButton)
   const head = el('div', { className: 'head' }, header, notice)
   const dock = el('div', { className: 'dock' }, error, filesBar, form)
   const talk = el('div', { className: 'talk' }, head, messagesBox, dock)
-  const app = el('div', { className: 'app', lang: 'pl' },
+  const app = el('div', { className: 'app', lang: language },
     el('div', { className: 'side' },
-      el('div', { className: 'top' }, el('h1', { textContent: 'Czaty' }), original), search, chatsBox),
+      el('div', { className: 'top' }, say(el('h1'), { textContent: 'chats' }), original), search, chatsBox),
     talk)
-  const back = el('button', { className: 'back', type: 'button', textContent: 'Wróć do mojego widoku', onclick: () => setCustom(true) })
+  const back = say(el('button', { className: 'back', type: 'button', onclick: () => setCustom(true) }), { textContent: 'back' })
   root.append(app, back)
 
   // Tells the app that ⌘A should select text here.
@@ -508,8 +520,8 @@
   const setTheme = light => {
     app.classList.toggle('light', light)
     theme.replaceChildren(icon(light ? 'moon' : 'sun'))
-    theme.title = light ? 'Ciemny motyw' : 'Jasny motyw'
-    theme.setAttribute('aria-label', theme.title)
+    const name = light ? 'dark' : 'light'
+    say(theme, { title: name, ariaLabel: name })
   }
   // Like the system and the bar, until the user chooses.
   const bright = matchMedia('(prefers-color-scheme: light)')
@@ -535,7 +547,8 @@
     fileNames.textContent = files.map(f => f.name).join(', ')
     resize()
   }
-  const setError = text => { error.textContent = text; error.hidden = !text }
+  /** Shows a text by its name, or nothing. */
+  const setError = name => { say(error, { textContent: name }); error.hidden = !name }
   const resize = () => {
     input.style.height = 'auto'
     input.style.height = `${Math.min(input.scrollHeight, 160)}px`
@@ -569,7 +582,6 @@
   // The chat that the user has chosen, until the page shows it. It is ours to show at once.
   // It stays chosen even if the page is `late`: the user may be writing to that person.
   let opening = null
-  const NOT_OPENED = 'Rozmowa się nie otworzyła. Wybierz ją jeszcze raz.'
   const patience = () => Date.now() + 8000
   const isLoading = () => Boolean(opening) && !opening.late
   const choose = chat => {
@@ -591,7 +603,7 @@
     }
     if (Date.now() > opening.until) {
       if (at === id) return true
-      if (!opening.late) setError(NOT_OPENED)
+      if (!opening.late) setError('not_opened')
       opening.late = true
       return false
     }
@@ -604,12 +616,12 @@
   }
 
   let chats = []
+  const empty = name => say(el('div', { className: 'empty' }), { textContent: name })
   const drawChats = () => {
     const wanted = search.value.trim().toLocaleLowerCase()
     const list = chats.filter(c => `${c.name}\n${c.nick}`.toLocaleLowerCase().includes(wanted))
     if (!list.length) {
-      const text = chats.length ? 'Brak takiej osoby na liście.' : 'Wczytuję czaty…'
-      return update(chatsBox, [text], t => t, t => el('div', { className: 'empty', textContent: t }))
+      return update(chatsBox, [chats.length ? 'nobody' : 'loading_chats'], name => name, empty)
     }
     const key = c => JSON.stringify([c.id, c.name, c.snippet, c.time, c.unread, c.online])
     update(chatsBox, list, key, c => {
@@ -640,24 +652,25 @@
     const layer = el('div', { className: 'full', onclick: () => layer.remove() }, el('img', { src, alt: '' }))
     root.append(layer)
   }
-  const STATE_NAMES = { sending: 'Wysyłanie…', sent: 'Wysłano', delivered: 'Dostarczono', read: 'Odczytano' }
   const drawMessage = m => {
     if (m.state === 'failed')
-      return el('button', { type: 'button', className: 'state failed', textContent: 'Nie dostarczono – pokaż oryginał',
-        title: 'Wiadomość można wysłać ponownie w oryginalnym widoku', onclick: () => setCustom(false) })
-    if (m.state) return el('div', { className: 'state', textContent: STATE_NAMES[m.state] })
+      return say(el('button', { type: 'button', className: 'state failed', onclick: () => setCustom(false) }),
+        { textContent: 'failed', title: 'failed_hint' })
+    // The other states are the names of their texts: sending, sent, delivered and read.
+    if (m.state) return say(el('div', { className: 'state' }), { textContent: m.state })
     if (m.note) return el('div', { className: 'note', textContent: m.note })
     const body = el('div', { className: 'body' })
     if (m.first && m.group && !m.mine) body.append(el('div', { className: 'author', textContent: m.shownAs }))
     for (const item of m.media) {
       if (item.video) body.append(el('video', { className: 'media', src: item.video, poster: item.poster, controls: true, preload: 'metadata' }))
-      else body.append(el('img', { className: 'media', src: item.image, alt: 'Zdjęcie', onclick: () => showFull(item.image) }))
+      else body.append(say(el('img', { className: 'media', src: item.image, onclick: () => showFull(item.image) }), { alt: 'photo' }))
     }
     // Links are plain text on purpose: they lead out of Messenger, but can be copied.
     for (const text of m.text) body.append(el('div', { className: 'bubble', textContent: text }))
     if (!m.text.length && !m.media.length) {
       // Voice messages, files, calls…: describe them and let the page handle the click.
-      const b = el('button', { type: 'button', className: 'bubble other', textContent: m.summary || 'Wiadomość' })
+      const b = el('button', { type: 'button', className: 'bubble other', textContent: m.summary })
+      if (!m.summary) say(b, { textContent: 'message' })
       b.onclick = () => all('[role=button], a[href]', m.element).find(e => !e.closest('[role=toolbar]') && e.getBoundingClientRect().width > 28)?.click()
       body.append(b)
     }
@@ -740,7 +753,7 @@
     const lines = messages.flatMap(({ state, ...m }) => state ? [m, { state }] : [m])
     const jumping = messages.filter(m => m.outgoing && !box.querySelector(`[data-outgoing="${m.outgoing}"]`)).map(m => m.outgoing)
     if (messages.length) update(box, lines, ({ element, ...m }) => current + JSON.stringify(m), drawMessage)
-    else update(box, [opening?.late ? 'Nie udało się wczytać rozmowy.' : current ? 'Wczytuję rozmowę…' : 'Wybierz rozmowę z listy.'], t => t, t => el('div', { className: 'empty', textContent: t }))
+    else update(box, [opening?.late ? 'not_loaded' : current ? 'loading_chat' : 'choose'], name => name, empty)
     // Pale until it is sent. One that was sent before we could draw it still starts pale.
     if (messages.length) messages.reduce((line, m) => {
       const row = box.children[line]
@@ -809,7 +822,7 @@
     const message = announce(id, text, attached)
     try {
       await until(() => !isLoading(), 8000)
-      if (opening) throw new Error(NOT_OPENED)
+      if (opening) throw new Error('not_opened')
       await send(id, text, attached, () => entering(message))
       // Normally the page shows it at once. If we cannot recognise it there, do not keep ours for ever.
       setTimeout(forget, 10000, message)
@@ -833,6 +846,16 @@
   picker.onchange = () => { setFiles([...files, ...picker.files]); picker.value = '' }
   form.onsubmit = e => { e.preventDefault(); submit() }
   sendButton.onclick = submit
+
+  // The app has another language now. Only words change, so nothing that is typed, played or scrolled is lost.
+  addEventListener(LANGUAGE, e => {
+    const now = JSON.parse(e.detail)
+    if (now.language === language) return
+    ;({ language, texts } = now)
+    sessionStorage.setItem(LANGUAGE, e.detail)
+    app.lang = language
+    for (const e of all('*', root)) if (e.says) say(e, {})
+  })
 
   // On the original page, links to anywhere else bring our view back instead.
   addEventListener('click', e => {

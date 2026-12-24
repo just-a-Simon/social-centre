@@ -3,6 +3,7 @@
 (() => {
   // This also runs on every page visited later, which needs no cover.
   if (Date.now() - /*OPENED*/0 > 15000) return
+  const { language, texts } = /*TEXTS*/{}
   const el = (className, ...children) => {
     const e = document.createElement('div')
     e.className = className
@@ -10,6 +11,7 @@
     return e
   }
   const host = document.createElement('div')
+  host.lang = language
   const root = host.attachShadow({ mode: 'closed' })
   const sheet = new CSSStyleSheet()
   sheet.replaceSync(`
@@ -28,10 +30,10 @@
   root.adoptedStyleSheets = [sheet]
   const text = el('text'), bar = el('bar'), track = el('track', bar)
   track.setAttribute('role', 'progressbar')
-  track.setAttribute('aria-label', 'Ładowanie strony')
+  track.setAttribute('aria-label', texts.page)
   root.append(el('cover', el('spinner'), text, track))
   const set = percent => {
-    text.textContent = `Ładowanie… ${percent}%`
+    text.textContent = texts.progress.replace('{percent}', percent)
     bar.style.width = `${percent}%`
     track.setAttribute('aria-valuenow', percent)
   }

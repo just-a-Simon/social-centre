@@ -1,12 +1,12 @@
 //! Catalogue of services, sites added by the user, and the URL rules that go with them.
-use crate::platform;
+use crate::{i18n, platform};
 use std::sync::RwLock;
 use url::Url;
 
 pub struct Service {
     pub id: &'static str,
     pub name: &'static str,
-    /// Heading in the list of apps.
+    /// Heading in the list of apps, by the name of its text.
     pub category: &'static str,
     pub home: &'static str,
     /// Domains (including subdomains) that belong to the service.
@@ -22,10 +22,10 @@ pub struct Service {
     pub unread: Option<&'static str>,
 }
 
-const CHATS: &str = "Komunikatory";
-const SOCIAL: &str = "Społeczności";
-const VIDEO: &str = "Wideo";
-const ADDED: &str = "Dodane strony";
+const CHATS: &str = "chats";
+const SOCIAL: &str = "social";
+const VIDEO: &str = "video";
+const ADDED: &str = "added";
 
 /// In the order in which the list of apps shows them.
 pub const CATEGORIES: &[&str] = &[CHATS, SOCIAL, VIDEO, ADDED];
@@ -413,6 +413,15 @@ impl Service {
             script
                 .replace("/*PATHS*/[]", &serde_json::json!(paths).to_string())
                 .replace("/*SOLID*/false", &platform::reduce_transparency().to_string())
+                .replace("/*TEXTS*/{}", &i18n::section("messenger").to_string())
+        })
+    }
+
+    /// Changes the language of the view that `init_script` draws.
+    pub fn translation(&self) -> Option<String> {
+        let texts = i18n::section("messenger").to_string();
+        self.script.map(|_| {
+            format!("dispatchEvent(new CustomEvent('social-centre-language', {{ detail: {} }}))", serde_json::json!(texts))
         })
     }
 }
@@ -567,7 +576,10 @@ mod tests {
     fn messenger_script_gets_the_paths() {
         let script = service("messenger").init_script().unwrap();
         assert!(script.contains("[\"/login\","));
-        assert!(service("x").init_script().is_none());
+        assert!(script.contains("{\"language\":\"en-US\",\"texts\":{"));
+        assert!(service("x").init_script().is_none() && service("x").translation().is_none());
+        // One text inside a script, which the page parses itself.
+        assert!(service("messenger").translation().unwrap().contains("{ detail: \"{\\\"language\\\":"));
     }
 
     #[test]

@@ -9,7 +9,22 @@ cargo test --release --locked
 cargo build --release --locked
 root=$(mktemp -d)
 install -Dm755 "$target/release/social-centre" "$root/usr/bin/social-centre"
-install -Dm644 packaging/social-centre.desktop "$root/usr/share/applications/social-centre.desktop"
+desktop=$root/usr/share/applications/social-centre.desktop
+install -Dm644 packaging/social-centre.desktop "$desktop"
+for file in src/i18n/*.json; do
+  tag=$(basename "$file" .json)
+  # The names of locales on Linux.
+  case $tag in
+    en-US) key=Comment ;;
+    pt-PT) key='Comment[pt]' ;;
+    sr-Cyrl) key='Comment[sr]' ;;
+    sr-Latn) key='Comment[sr@latin]' ;;
+    *) key="Comment[$tag]" ;;
+  esac
+  text=$(sed -n 's/^ *"summary": "\(.*\)"$/\1/p' "$file")
+  [ -n "$text" ] || { echo "No summary in $file" >&2; exit 1; }
+  printf '%s=%s\n' "$key" "$text" >> "$desktop"
+done
 install -Dm644 assets/icon.png "$root/usr/share/icons/hicolor/512x512/apps/social-centre.png"
 tar -czf "$out/social-centre-linux-$cpu.tar.gz" -C "$root" usr
 mkdir "$root/DEBIAN"

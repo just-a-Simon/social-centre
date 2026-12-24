@@ -4,6 +4,7 @@
 //! Encrypted rather than hashed: a hash cannot be turned back into the password
 //! that a sign-in form needs.
 use crate::{
+    i18n::Problem,
     password::PasswordVault,
     platform,
     services::{SERVICES, Service},
@@ -83,7 +84,7 @@ fn parse_csv(bytes: &[u8]) -> Result<Vec<Login>> {
     let (Some(url), Some(username), Some(password)) =
         (column("url"), column("username"), column("password"))
     else {
-        return Err("To nie jest eksport haseł: brakuje kolumn url, username i password.".into());
+        return Err(Problem::new("problem.not_passwords").into());
     };
     let mut logins = Vec::new();
     for record in reader.records() {

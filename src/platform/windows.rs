@@ -1,7 +1,7 @@
 //! Windows: WebView2, Windows Hello and DPAPI.
 pub use super::child::Host;
 use super::SecretResult;
-use crate::{Msg, services::{self, Service}, state};
+use crate::{Msg, i18n::{self, Problem}, services::{self, Service}, state};
 use muda::Menu;
 use std::{
     os::windows::ffi::OsStringExt,
@@ -28,6 +28,7 @@ use windows::{
         Security::Cryptography::{
             CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData,
         },
+        Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME},
         System::WinRT::IUserConsentVerifierInterop,
         UI::{
             Controls::Dialogs::{
@@ -50,6 +51,24 @@ use wry::{
     WebViewExtWindows,
 };
 
+/// Those in which the user has Windows, first one first.
+pub fn languages() -> Vec<String> {
+    let (mut count, mut size) = (0, 0);
+    // SAFETY: the first call only tells the size of the list, and the second gets a buffer of that size.
+    let names = unsafe {
+        GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &mut count, None, &mut size).and_then(|()| {
+            let mut names = vec![0u16; size as usize];
+            let buffer = PWSTR(names.as_mut_ptr());
+            GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &mut count, Some(buffer), &mut size).map(|()| names)
+        })
+    };
+    let names = names.unwrap_or_default();
+    names.split(|&c| c == 0).filter(|name| !name.is_empty()).map(String::from_utf16_lossy).collect()
+}
+
+/// The system's own parts follow the system.
+pub fn use_language(_tag: &str) {}
+
 /// Fails with the reason. Runs on its own thread, because waiting would block the window's
 /// message loop.
 pub fn native_unlock_available() -> Result<(), String> {
@@ -62,20 +81,25 @@ pub fn native_unlock_available() -> Result<(), String> {
             Ok(UserConsentVerifierAvailability::DisabledByPolicy) => "DisabledByPolicy".into(),
             Ok(UserConsentVerifierAvailability::DeviceBusy) => "DeviceBusy".into(),
             Ok(other) => format!("{other:?}"),
-            Err(error) => error.message(),
+            Err(error) => error.code().to_string(),
         })
     })
     .join()
     .unwrap_or_else(|_| Err("Panicked".into()))
 }
 
+/// The system describes the error to the user in their language. The log gets its number.
+fn describe(error: windows::core::Error) -> Problem {
+    Problem { shown: error.message(), logged: error.code().to_string() }
+}
+
 /// Windows Hello: face, fingerprint or PIN.
-pub fn verify_user(window: &Window, done: impl Fn(Result<(), String>) + Send + 'static) {
+pub fn verify_user(window: &Window, done: impl Fn(Result<(), Problem>) + Send + 'static) {
     let hwnd = window.hwnd();
     thread::spawn(move || {
         let verify = || -> windows::core::Result<UserConsentVerificationResult> {
             let interop = factory::<UserConsentVerifier, IUserConsentVerifierInterop>()?;
-            let message = HSTRING::from("Odblokuj swoje konta społecznościowe");
+            let message = HSTRING::from(i18n::text("verify.windows_hello"));
             // SAFETY: the main window lives as long as the app.
             let operation: IAsyncOperation<UserConsentVerificationResult> = unsafe {
                 interop.RequestVerificationForWindowAsync(HWND(hwnd as _), &message)?
@@ -84,8 +108,8 @@ pub fn verify_user(window: &Window, done: impl Fn(Result<(), String>) + Send + '
         };
         done(match verify() {
             Ok(UserConsentVerificationResult::Verified) => Ok(()),
-            Ok(_) => Err("Nie udało się potwierdzić tożsamości".into()),
-            Err(error) => Err(error.message()),
+            Ok(_) => Err(Problem::new("problem.not_confirmed")),
+            Err(error) => Err(describe(error)),
         });
     });
 }
@@ -149,7 +173,7 @@ pub fn show_instead(_old: Option<&WebView>, new: &WebView, covered: impl Fn() + 
 pub fn forget_strangers(_shell: &WebView, _sites: Vec<String>) {}
 
 /// Deletes the data of all sites.
-pub fn clear_data(shell: &WebView, done: impl Fn(Result<(), String>) + Send + 'static) {
+pub fn clear_data(shell: &WebView, done: impl Fn(Result<(), Problem>) + Send + 'static) {
     let done = Rc::new(done);
     let finished = done.clone();
     // SAFETY: called on the thread that owns the web view.
@@ -160,12 +184,12 @@ pub fn clear_data(shell: &WebView, done: impl Fn(Result<(), String>) + Send + 's
             .Profile()?
             .cast::<ICoreWebView2Profile2>()?
             .ClearBrowsingDataAll(&ClearBrowsingDataCompletedHandler::create(Box::new(move |result| {
-                finished(result.map_err(|error| error.message()));
+                finished(result.map_err(describe));
                 Ok(())
             })))
     };
     if let Err(error) = started() {
-        done(Err(error.message()));
+        done(Err(describe(error)));
     }
 }
 
@@ -307,17 +331,18 @@ pub fn pick_csv(window: &Window, done: impl Fn(PathBuf) + Send + 'static) {
     let hwnd = window.hwnd();
     thread::spawn(move || {
         let mut path = vec![0u16; 32768];
+        let title = HSTRING::from(i18n::text("dialog.pick_csv"));
         let mut dialog = OPENFILENAMEW {
             lStructSize: size_of::<OPENFILENAMEW>() as u32,
             hwndOwner: HWND(hwnd as _),
             lpstrFilter: w!("CSV\0*.csv\0"),
-            lpstrTitle: w!("Wybierz plik CSV z hasłami wyeksportowany z przeglądarki"),
+            lpstrTitle: PCWSTR(title.as_ptr()),
             lpstrFile: PWSTR(path.as_mut_ptr()),
             nMaxFile: path.len() as u32,
             Flags: OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR,
             ..Default::default()
         };
-        // SAFETY: `path` outlives the call and its length is passed along.
+        // SAFETY: `path` and `title` outlive the call and its length is passed along.
         if unsafe { GetOpenFileNameW(ptr::from_mut(&mut dialog)) }.as_bool() {
             let end = path.iter().position(|&c| c == 0).unwrap_or(path.len());
             done(PathBuf::from(std::ffi::OsString::from_wide(&path[..end])));
@@ -358,6 +383,12 @@ pub fn ask(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_has_a_language() {
+        assert!(!languages().is_empty());
+        assert!(languages().iter().all(|name| name.is_ascii() && name.len() >= 2));
+    }
 
     #[test]
     fn dpapi_round_trip() {

@@ -4,6 +4,7 @@
 //! entitlement, which Apple grants on request to registered developers only. The phone
 //! protocol itself (CTAP hybrid) needs just the ordinary Bluetooth permission, so the app
 //! speaks it directly: `passkey.js` passes the request here and gets the signed answer.
+use crate::i18n::{fill, text};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use block2::{DynBlock, RcBlock};
 use btleplug::{
@@ -59,10 +60,8 @@ const SCAN_TIMEOUT: Duration = Duration::from_secs(180);
 const MAX_BLOB: u32 = 1 << 20;
 const QR_SIZE: f64 = 240.0;
 
-const CANCELLED: &str = "Anulowano";
-const BLUETOOTH_OFF: &str = "Bluetooth jest wyłączony. Włącz go i spróbuj ponownie.";
-const BLUETOOTH_DENIED: &str = "Social Centre nie ma dostępu do Bluetooth. Włącz go w: Ustawienia systemowe → \
-     Prywatność i ochrona → Bluetooth, a potem uruchom aplikację ponownie.";
+/// Only pages get to see this.
+const CANCELLED: &str = "Cancelled";
 
 /// What `passkey.js` sends.
 #[derive(Deserialize)]
@@ -244,8 +243,7 @@ fn authenticate(
                     let phone = connect_cable_authenticator(CableRequestType::GetAssertion, &ui);
                     let mut phone = tokio::time::timeout(SCAN_TIMEOUT, phone)
                         .await
-                        .map_err(|_| "Nie znaleziono telefonu. Sprawdź, czy ma włączony Bluetooth i internet \
-                                      oraz czy leży blisko Maca.".to_owned())?
+                        .map_err(|_| text("passkey.no_phone").to_owned())?
                         .map_err(describe)?;
                     phone.get_assertion(assertion, request.options.user_verification).await.map_err(describe)
                 } => result,
@@ -263,12 +261,12 @@ fn credential_json(
     only_credential: Option<Vec<u8>>,
     client_data: &[u8],
 ) -> Result<String, String> {
-    const INCOMPLETE: &str = "Telefon przysłał niepełną odpowiedź.";
+    let incomplete = || text("passkey.incomplete");
     let encode = |bytes: &[u8]| URL_SAFE_NO_PAD.encode(bytes);
-    let id = answer.credential.map(|c| c.id).or(only_credential).ok_or(INCOMPLETE)?;
+    let id = answer.credential.map(|c| c.id).or(only_credential).ok_or_else(incomplete)?;
     let mut extensions = json!({});
     if let Some((compressed, size)) = answer.large_blob {
-        let blob = inflate(&compressed, size).ok_or("Telefon przysłał uszkodzone dane klucza.")?;
+        let blob = inflate(&compressed, size).ok_or_else(|| text("passkey.damaged"))?;
         extensions = json!({ "largeBlob": { "blob": encode(&blob) } });
     }
     Ok(json!({
@@ -279,8 +277,8 @@ fn credential_json(
         "clientExtensionResults": extensions,
         "response": {
             "clientDataJSON": encode(client_data),
-            "authenticatorData": encode(&answer.auth_data.ok_or(INCOMPLETE)?),
-            "signature": encode(&answer.signature.ok_or(INCOMPLETE)?),
+            "authenticatorData": encode(&answer.auth_data.ok_or_else(incomplete)?),
+            "signature": encode(&answer.signature.ok_or_else(incomplete)?),
             "userHandle": answer.user_handle.map(|handle| encode(&handle)),
         },
     })
@@ -301,19 +299,19 @@ async fn wait_for_bluetooth() -> Result<(), String> {
     let wait = async {
         let failed = |e: btleplug::Error| format!("Bluetooth: {e}");
         let adapters = Manager::new().await.map_err(failed)?.adapters().await.map_err(failed)?;
-        let adapter = adapters.first().ok_or("Ten Mac nie ma Bluetooth.")?;
+        let adapter = adapters.first().ok_or_else(|| text("passkey.no_bluetooth"))?;
         loop {
             match adapter.adapter_state().await.map_err(failed)? {
                 CentralState::PoweredOn => return Ok(()),
-                CentralState::PoweredOff => return Err(BLUETOOTH_OFF.to_owned()),
-                CentralState::Unknown if bluetooth_denied() => return Err(BLUETOOTH_DENIED.to_owned()),
+                CentralState::PoweredOff => return Err(text("passkey.bluetooth_off").to_owned()),
+                CentralState::Unknown if bluetooth_denied() => return Err(text("passkey.bluetooth_denied").to_owned()),
                 CentralState::Unknown => tokio::time::sleep(Duration::from_millis(200)).await,
             }
         }
     };
     tokio::time::timeout(BLUETOOTH_TIMEOUT, wait)
         .await
-        .unwrap_or_else(|_| Err(BLUETOOTH_DENIED.into()))
+        .unwrap_or_else(|_| Err(text("passkey.bluetooth_denied").into()))
 }
 
 fn bluetooth_denied() -> bool {
@@ -324,9 +322,9 @@ fn bluetooth_denied() -> bool {
 
 fn describe(error: WebauthnCError) -> String {
     match error {
-        WebauthnCError::PermissionDenied => BLUETOOTH_DENIED.into(),
-        WebauthnCError::Ctap(error) => format!("Telefon odrzucił logowanie ({error:?})."),
-        error => format!("Połączenie z telefonem nie powiodło się: {error}"),
+        WebauthnCError::PermissionDenied => text("passkey.bluetooth_denied").into(),
+        WebauthnCError::Ctap(error) => fill("passkey.refused", &[("error", &format!("{error:?}"))]),
+        error => fill("passkey.disconnected", &[("error", &error.to_string())]),
     }
 }
 
@@ -347,20 +345,20 @@ fn finish(id: Option<u64>, result: Result<String, String>) {
             session.reply.call((Retained::as_ptr(&credential).cast_mut().cast(), std::ptr::null_mut()));
         }
         Err(error) => {
-            let text = NSString::from_str(&error);
-            session.reply.call((std::ptr::null_mut(), Retained::as_ptr(&text).cast_mut()));
+            let reason = NSString::from_str(&error);
+            session.reply.call((std::ptr::null_mut(), Retained::as_ptr(&reason).cast_mut()));
             if error != CANCELLED {
-                let alert = new_alert("Nie udało się zalogować kluczem", &error, "OK");
+                let alert = new_alert(text("passkey.failed"), &error, text("dialog.ok"));
                 alert.beginSheetModalForWindow_completionHandler(&session.window, None);
             }
         }
     }
 }
 
-fn new_alert(title: &str, text: &str, button: &str) -> Retained<NSAlert> {
+fn new_alert(title: &str, details: &str, button: &str) -> Retained<NSAlert> {
     let alert = NSAlert::new(MainThreadMarker::new().expect("dialogs are shown on the main thread"));
     alert.setMessageText(&NSString::from_str(title));
-    alert.setInformativeText(&NSString::from_str(text));
+    alert.setInformativeText(&NSString::from_str(details));
     alert.addButtonWithTitle(&NSString::from_str(button));
     alert
 }
@@ -368,12 +366,7 @@ fn new_alert(title: &str, text: &str, button: &str) -> Retained<NSAlert> {
 fn show_code(id: u64, image: &str) {
     SESSION.with_borrow_mut(|session| {
         let Some(session) = session.as_mut().filter(|s| s.id == id) else { return };
-        let alert = new_alert(
-            "Zeskanuj kod telefonem",
-            "Użyj aparatu w telefonie, na którym masz klucz dostępu. \
-             Telefon musi mieć włączony Bluetooth i być blisko tego komputera.",
-            "Anuluj",
-        );
+        let alert = new_alert(text("passkey.scan"), text("passkey.scan_text"), text("dialog.cancel"));
         let size = NSSize::new(QR_SIZE, QR_SIZE);
         if let Some(image) = NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(image.as_bytes())) {
             image.setSize(size);
@@ -396,13 +389,13 @@ fn show_code(id: u64, image: &str) {
     });
 }
 
-fn show_status(id: u64, text: &str) {
+fn show_status(id: u64, details: &str) {
     SESSION.with_borrow(|session| {
         let Some(alert) = session.as_ref().filter(|s| s.id == id).and_then(|s| s.alert.as_ref()) else {
             return;
         };
-        alert.setMessageText(&NSString::from_str("Telefon połączony"));
-        alert.setInformativeText(&NSString::from_str(text));
+        alert.setMessageText(&NSString::from_str(text("passkey.connected")));
+        alert.setInformativeText(&NSString::from_str(details));
         alert.setAccessoryView(None);
         alert.layout();
     });
@@ -433,19 +426,19 @@ impl UiCallback for PhoneUi {
         let id = self.id;
         match qr_svg(&url) {
             Some(image) => on_main(move || show_code(id, &image)),
-            None => on_main(move || finish(Some(id), Err("Nie udało się utworzyć kodu QR.".into()))),
+            None => on_main(move || finish(Some(id), Err(text("passkey.no_code").into()))),
         }
     }
 
     fn dismiss_qr_code(&self) {
         let id = self.id;
-        on_main(move || show_status(id, "Łączenie…"));
+        on_main(move || show_status(id, text("passkey.connecting")));
     }
 
     fn cable_status_update(&self, state: CableState) {
         if state == CableState::WaitingForAuthenticatorResponse {
             let id = self.id;
-            on_main(move || show_status(id, "Potwierdź logowanie na telefonie."));
+            on_main(move || show_status(id, text("passkey.confirm")));
         }
     }
 }
