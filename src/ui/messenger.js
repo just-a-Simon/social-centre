@@ -566,16 +566,34 @@
   }
 
   // The chat that the user has chosen, until the page shows it. It is ours to show at once.
+  // It stays chosen even if the page is `late`: the user may be writing to that person.
   let opening = null
+  const NOT_OPENED = 'Rozmowa się nie otworzyła. Wybierz ją jeszcze raz.'
+  const patience = () => Date.now() + 8000
+  const isLoading = () => Boolean(opening) && !opening.late
   const choose = chat => {
-    if (chat.id !== current || opening) opening = { id: chat.id, from: chatId(location.pathname), until: Date.now() + 8000 }
+    if (chat.id !== current || opening) {
+      opening = { id: chat.id, from: chatId(location.pathname), until: patience(), late: false }
+      setError('')
+    }
     openChat(chat)
     draw()
   }
-  /** Whether the page has caught up, will not, or went to yet another chat. */
+  /** Whether the page has caught up or went to yet another chat. Notes when it is late. */
   const hasOpened = () => {
-    const { id, from, until } = opening, at = chatId(location.pathname)
-    if (Date.now() > until || (at !== id && at !== from)) return true
+    const { id, from } = opening, at = chatId(location.pathname)
+    if (at !== id && at !== from) return true
+    if (at === id && opening.late) {
+      // It moves after all.
+      Object.assign(opening, { late: false, until: patience() })
+      setError('')
+    }
+    if (Date.now() > opening.until) {
+      if (at === id) return true
+      if (!opening.late) setError(NOT_OPENED)
+      opening.late = true
+      return false
+    }
     return at === id && !showsOther(id) && readMessages().length > 0
   }
 
@@ -600,7 +618,7 @@
     list.forEach((c, i) => {
       const row = chatsBox.children[i], chosen = c.id === current
       row.classList.toggle('current', chosen)
-      setWaiting(row, chosen && Boolean(opening), chosen && wasOpening)
+      setWaiting(row, chosen && isLoading(), chosen && wasLoading)
     })
   }
 
@@ -705,7 +723,7 @@
     const lines = messages.flatMap(({ state, ...m }) => state ? [m, { state }] : [m])
     const jumping = messages.filter(m => m.outgoing && !box.querySelector(`[data-outgoing="${m.outgoing}"]`)).map(m => m.outgoing)
     if (messages.length) update(box, lines, ({ element, ...m }) => current + JSON.stringify(m), drawMessage)
-    else update(box, [current ? 'Wczytuję rozmowę…' : 'Wybierz rozmowę z listy.'], t => t, t => el('div', { className: 'empty', textContent: t }))
+    else update(box, [opening?.late ? 'Nie udało się wczytać rozmowy.' : current ? 'Wczytuję rozmowę…' : 'Wybierz rozmowę z listy.'], t => t, t => el('div', { className: 'empty', textContent: t }))
     // Pale until it is sent. One that was sent before we could draw it still starts pale.
     if (messages.length) messages.reduce((line, m) => {
       const row = box.children[line]
@@ -722,7 +740,7 @@
     if (pinned) messagesBox.scrollTop = messagesBox.scrollHeight
   }, true)
 
-  let pinned = true, shown = '', wasOpening = false
+  let pinned = true, shown = '', wasLoading = false
   // The messages keep clear of the glass that floats over their ends, however tall it gets.
   const sizes = new ResizeObserver(() => {
     talk.style.setProperty('--head', `${head.offsetHeight}px`)
@@ -759,9 +777,9 @@
     form.hidden = !current
     drawChats()
     drawHeader()
-    drawMessages(moved || (wasOpening && !opening))
-    for (const e of [person, messagesBox]) setWaiting(e, Boolean(opening), wasOpening)
-    wasOpening = Boolean(opening)
+    drawMessages(moved || (wasLoading && !opening))
+    for (const e of [person, messagesBox]) setWaiting(e, isLoading(), wasLoading)
+    wasLoading = isLoading()
     resize()
   }
 
@@ -777,7 +795,8 @@
     setFiles([])
     const message = announce(id, text, attached)
     try {
-      await until(() => !opening, 8000)
+      await until(() => !isLoading(), 8000)
+      if (opening) throw new Error(NOT_OPENED)
       await send(id, text, attached)
       // Normally the page shows it at once. If we cannot recognise it there, do not keep ours for ever.
       setTimeout(forget, 10000, message)
