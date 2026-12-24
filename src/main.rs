@@ -698,6 +698,7 @@ impl App {
         let before = self.accounts[index].signed_out;
         self.accounts[index].note(signed_out);
         if self.accounts[index].is_signed_out() && index != self.active {
+            log::info("webview.closed", json!({ "service": services::get(index).id, "reason": "signed_out" }));
             self.close(index);
         } else if before && !signed_out {
             // Signing in to Facebook does it for Messenger as well.
