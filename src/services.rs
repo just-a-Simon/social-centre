@@ -441,6 +441,20 @@ pub enum NewWindow {
     Block,
 }
 
+/// The site a file comes from, for the log: the rest of the address may let anyone fetch the file.
+pub fn file_host(url: &str) -> Option<String> {
+    let url = Url::parse(url).ok()?;
+    // Pages also save files that they have made themselves, as "blob:https://site/id".
+    let url = if url.scheme() == "blob" { Url::parse(url.path()).ok()? } else { url };
+    url.host_str().map(str::to_owned)
+}
+
+/// Whether `url` leads to a file from a chat. Such an address never opens as a page, unless
+/// there is an error to show in place of the file.
+pub fn is_chat_file(url: &str) -> bool {
+    Url::parse(url).is_ok_and(|url| url.host_str() == Some(FILE_HOST))
+}
+
 /// Unread count from titles such as "(3) Messenger" or "(20+) Facebook".
 pub fn unread_from_title(title: &str) -> Option<&str> {
     let (count, _) = title.trim_start().strip_prefix('(')?.split_once(')')?;
@@ -516,6 +530,19 @@ mod tests {
         assert_eq!(m.new_window(file), NewWindow::Download(file.into()));
         assert_eq!(m.new_window(shim), NewWindow::Download(file.into()));
         assert_eq!(m.new_window("https://cdn.fbsbx.com.evil.test/a"), NewWindow::Block);
+        assert!(is_chat_file(file));
+        assert!(!is_chat_file(shim));
+        assert!(!is_chat_file("https://cdn.fbsbx.com.evil.test/a"));
+    }
+
+    #[test]
+    fn only_the_host_of_a_file_is_kept_for_the_log() {
+        let host = |url| file_host(url).unwrap_or_default();
+        assert_eq!(host("https://cdn.fbsbx.com/v/secret.pdf?oh=token"), "cdn.fbsbx.com");
+        assert_eq!(host("https://user:password@example.com/a"), "example.com");
+        assert_eq!(host("blob:https://web.example.com/5f3c"), "web.example.com");
+        assert_eq!(host("data:text/plain,secret"), "");
+        assert_eq!(host("secret"), "");
     }
 
     #[test]

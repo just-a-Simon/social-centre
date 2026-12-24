@@ -1,7 +1,7 @@
 //! Windows: WebView2, Windows Hello and DPAPI.
 pub use super::child::Host;
 use super::SecretResult;
-use crate::{Msg, services::Service, state};
+use crate::{Msg, services::{self, Service}, state};
 use muda::Menu;
 use std::{
     os::windows::ffi::OsStringExt,
@@ -185,12 +185,17 @@ pub fn select_all(view: &WebView) {
 
 pub fn configure<'a>(
     builder: WebViewBuilder<'a>,
-    _index: usize,
+    index: usize,
     _service: &Service,
-    _proxy: &EventLoopProxy<Msg>,
+    proxy: &EventLoopProxy<Msg>,
 ) -> WebViewBuilder<'a> {
-    // Keep Edge's own ⟨Ctrl+P⟩, ⟨F5⟩ and similar shortcuts.
-    builder.with_browser_accelerator_keys(true)
+    let proxy = proxy.clone();
+    builder
+        // Keep Edge's own ⟨Ctrl+P⟩, ⟨F5⟩ and similar shortcuts.
+        .with_browser_accelerator_keys(true)
+        .with_download_completed_handler(move |url, _, ok| {
+            let _ = proxy.send_event(Msg::Downloaded(index, services::file_host(&url), ok));
+        })
 }
 
 /// WebView2 receives the keyboard directly, so menu shortcuts have to be caught here.

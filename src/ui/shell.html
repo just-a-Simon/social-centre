@@ -75,6 +75,11 @@
            border-radius: 10px; background: #d92d30; color: #fff; box-shadow: inset 0 1px 1px -.5px #ffffffb3, 0 1px 4px #0006;
            font-size: 11px; font-weight: 600; line-height: 18px; text-align: center }
   .badge:empty { display: none }
+  .saved { position: absolute; bottom: -4px; right: -5px; width: 17px; border-radius: 50%; background: #1f7a3d; color: #fff;
+           box-shadow: inset 0 1px 1px -.5px #ffffffb3, 0 1px 4px #0006; font-size: 11px; font-weight: 700; line-height: 17px;
+           text-align: center; pointer-events: none; opacity: 0; transition: opacity .25s }
+  .saved.on { opacity: 1 }
+  #news { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
   #open { justify-self: start; grid-column: 1; grid-row: 1; border-radius: 50% }
   #tools button { border-radius: 50% }
   #open svg { transition: transform .32s var(--spring) }
@@ -170,6 +175,7 @@
     <button id="lock" title="Zablokuj  /*MOD*/L" aria-label="Zablokuj"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
   </div>
 </nav>
+<p id="news" role="status"></p>
 <div id="frame" hidden></div>
 <section id="drawer" class="glass" aria-label="Lista aplikacji" inert>
   <div class="top">
@@ -228,7 +234,7 @@
     const b = document.createElement('button')
     b.setAttribute('aria-label', s.name)
     b.style.setProperty('--c', s.color)
-    b.innerHTML = '<span class="badge"></span>'
+    b.innerHTML = '<span class="badge"></span><span class="saved" aria-hidden="true">✓</span>'
     drawIcon(b, s)
     b.onclick = () => { if (!dragged) { send('select:' + i); closeList() } }
     b.onkeydown = e => {
@@ -612,6 +618,15 @@
     if (badge.textContent === text) return
     badge.textContent = text
     buttons[i].setAttribute('aria-label', services[i].name + (text && `, nieprzeczytane: ${text}`))
+  }
+  /** A file is in Downloads: a tick on the icon for a while, without getting in the way. */
+  const news = document.getElementById('news')
+  const setDownloaded = i => {
+    const tick = buttons[i].querySelector('.saved')
+    tick.classList.add('on')
+    clearTimeout(tick.timer)
+    tick.timer = setTimeout(() => { tick.classList.remove('on'); news.textContent = '' }, 6000)
+    news.textContent = `Plik zapisany w folderze Pobrane: ${services[i].name}`
   }
   addEventListener('contextmenu', e => e.preventDefault())
   place()

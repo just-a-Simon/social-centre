@@ -152,6 +152,8 @@ These are in `~/Library/Application Support/SocialCentre` on macOS, `%LOCALAPPDA
   Other services show a number only if they put it in the page title.
 - **The Messenger view and some counts can break** when Facebook changes its page. The original page still works.
   A count that cannot be read for a minute disappears, and the log says so.
+- **Files that you download** go to your Downloads folder. A tick on the icon of the service says that a file is there,
+  and a message says when it could not be saved.
 - **A site that always redirects to another domain** goes back to its home page three times and then stays where it led.
 - **On Windows,** a separate window opened by a page is not checked again when it moves on to another address.
 - **A service you are not signed in to** is closed within seconds of leaving it and loads again when you choose it. That

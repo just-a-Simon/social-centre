@@ -7,7 +7,7 @@ mod views;
 
 pub use super::child::Host;
 use super::SecretResult;
-use crate::{Msg, services::Service};
+use crate::{Msg, services::{self, Service}};
 pub use auth::{native_unlock_available, verify_user};
 pub use dialog::{ask, fatal, pick_csv};
 use muda::Menu;
@@ -51,7 +51,7 @@ pub fn configure<'a>(
     service: &Service,
     proxy: &EventLoopProxy<Msg>,
 ) -> WebViewBuilder<'a> {
-    let proxy = proxy.clone();
+    let (proxy, files) = (proxy.clone(), proxy.clone());
     builder
         .with_user_agent(user_agent())
         .with_background_throttling(if service.keep_alive {
@@ -61,6 +61,9 @@ pub fn configure<'a>(
         })
         .with_on_web_content_process_terminate_handler(move || {
             let _ = proxy.send_event(Msg::Crashed(index));
+        })
+        .with_download_completed_handler(move |url, _, ok| {
+            let _ = files.send_event(Msg::Downloaded(index, services::file_host(&url), ok));
         })
 }
 
