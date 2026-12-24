@@ -314,44 +314,75 @@
 
   const CSS = `
     :host { all: initial; position: fixed; inset: 0; z-index: 2147483647; pointer-events: none }
-    .app { --warntext: #ffe2ad; --warn: #4a3514; --bad: #ff8a8a; --text: #eceef2; --dim: #8f96a5; --hover: #22262e; --hint: #8a91a0; --field: #262a32; --bubble: #2a2e37; --soft: #a3a9b6; --edge: #272b33; --side: #1a1d23; --bg: #15171c; --current: #a855f733; color-scheme: dark }
-    .app.light { --bg: #ffffff; --side: #f5f6f8; --text: #1b1d22; --edge: #e2e4e9; --soft: #5b6270; --bubble: #eceef2; --field: #e9ebf0; --hint: #6b7280; --hover: #e9ebf0; --dim: #656c7a; --bad: #c62828; --warn: #fff0cf; --warntext: #6b4700; --current: #a855f726; color-scheme: light }
+    /* The same glass as in shell.html. Here it floats over the conversation, which shows through. */
+    .app { --bg: #000; --text: #f1f3f7; --dim: #a7adba; --soft: #c6cbd6; --hint: #a7adba; --focus: #8ab4ff; --bad: #ff9a9a;
+           --warn: #4a3514d9; --warntext: #ffe2ad;
+           --glass: #1f1f2399; --side: #ffffff12; --hover: #ffffff17; --current: #a855f747; --field: #00000040; --bubble: #ffffff1f; --line: #ffffff17;
+           --rim: inset 0 1px 1px -.5px #ffffffa6, inset 0 -1px 1px -.5px #ffffff40, inset 0 0 0 .5px #ffffff2e, inset 0 0 12px #ffffff0d;
+           --lift: 0 6px 20px #0000004d, 0 1px 3px #00000040;
+           --blur: blur(16px) saturate(1.7); --ease: cubic-bezier(.2, .8, .2, 1); --spring: cubic-bezier(.3, 1.5, .5, 1); color-scheme: dark }
+    .app.light { --bg: #eeeef1; --text: #191c22; --dim: #525968; --soft: #434a58; --hint: #525968; --focus: #1a5fd8; --bad: #b3261e;
+           --warn: #fff0cfe0; --warntext: #6b4700;
+           --glass: #ffffff99; --side: #ffffff80; --hover: #ffffffa6; --current: #a855f733; --field: #ffffffa6; --bubble: #ffffffb8; --line: #1b1d221a;
+           --rim: inset 0 1px 1px -.5px #fff, inset 0 -1px 1px -.5px #ffffffb3, inset 0 0 0 .5px #ffffff99, 0 0 0 .5px #1b1d2224;
+           --lift: 0 6px 20px #2a355529, 0 1px 3px #2a35551f; color-scheme: light }
+    /* Without blur, or when the user wants less transparency. */
+    .app.solid { --blur: none; --glass: #1c1c1f; --side: #161618; --hover: #28282c; --field: #0c0c0e; --bubble: #2a2a2e; --warn: #4a3514 }
+    .app.solid.light { --glass: #fff; --side: #fafafb; --hover: #e8e8ec; --field: #f1f1f4; --bubble: #dedee3; --warn: #fff0cf }
     * { box-sizing: border-box; margin: 0 }
     .app, .back { font: 14px/1.4 system-ui, -apple-system, sans-serif; color: var(--text); pointer-events: auto }
-    .app { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(240px, 340px) 1fr;
-           background: var(--bg); user-select: none; -webkit-user-select: none }
+    .app { position: absolute; inset: 0; isolation: isolate; display: grid; grid-template-columns: minmax(240px, 340px) 1fr;
+           background: var(--bg);
+           user-select: none; -webkit-user-select: none }
     [hidden] { display: none !important }
     button { font: inherit; color: inherit; border: 0; background: none; padding: 0; text-align: inherit; cursor: default }
-    button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid #8ab4ff; outline-offset: -2px }
+    button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--focus, #8ab4ff); outline-offset: -2px }
     svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block }
-    .side { display: flex; flex-direction: column; min-height: 0; background: var(--side); border-right: 1px solid var(--edge) }
-    .top { display: flex; align-items: center; justify-content: space-between; padding: 18px 16px 10px 20px }
+    .glass { background: var(--glass); box-shadow: var(--rim), var(--lift); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur) }
+    /* Nothing passes behind the list, so it needs no blur. */
+    .side { display: flex; flex-direction: column; min-height: 0; margin: 14px 0 14px 14px; border-radius: 26px; overflow: hidden;
+            background: var(--side); box-shadow: var(--rim), var(--lift) }
+    .top { display: flex; align-items: center; justify-content: space-between; padding: 16px 14px 12px 22px }
     h1 { font-size: 22px; font-weight: 700 }
-    .icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; color: var(--soft); flex: none }
-    .icon:hover { background: var(--bubble); color: var(--text) }
-    .search { margin: 0 16px 10px; padding: 9px 14px; border: 0; border-radius: 10px; background: var(--field); color: inherit; font: inherit }
-    ::placeholder { color: var(--hint) }
-    .chats { overflow-y: auto; flex: 1; padding: 0 8px 8px }
-    .chat { display: flex; width: 100%; gap: 12px; align-items: center; padding: 9px 12px; border-radius: 12px }
+    .icon { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: var(--soft); flex: none;
+            transition: background-color .2s, color .2s, opacity .2s, scale .32s var(--spring) }
+    .icon:hover { background-color: var(--hover); color: var(--text) }
+    .icon:active { scale: .9 }
+    .search { margin: 0 14px 10px; padding: 9px 16px; border: 0; border-radius: 20px; background: var(--field); color: inherit; font: inherit;
+              box-shadow: inset 0 1px 3px #0000002e, inset 0 0 0 .5px var(--line); -webkit-appearance: none; appearance: none }
+    ::placeholder { color: var(--hint); opacity: 1 }
+    .chats { overflow-y: auto; flex: 1; padding: 4px 10px 12px; border-radius: 18px 18px 0 0 }
+    .chat { display: flex; width: 100%; gap: 12px; align-items: center; padding: 9px 12px; border-radius: 17px; transition: background-color .18s }
     .chat:hover { background: var(--hover) }
-    .chat.current { background: var(--current) }
+    .chat.current { background: var(--current); box-shadow: inset 0 1px 1px -.5px #ffffff80, inset 0 0 0 .5px #ffffff2e }
     .lines { min-width: 0; flex: 1 }
     .line { display: flex; gap: 8px; align-items: baseline }
     .name, .snippet { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 }
     .name { font-weight: 500; font-size: 15px }
     .snippet, .time { color: var(--dim); font-size: 13px }
+    .current .snippet, .current .time { color: var(--soft) }
     .unread .name { font-weight: 700 }
     .unread .snippet { color: var(--text); font-weight: 600 }
-    .dot { width: 10px; height: 10px; border-radius: 50%; background: #a855f7; flex: none; align-self: center }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: #a855f7; box-shadow: inset 0 1px 1px -.5px #ffffffb3; flex: none; align-self: center }
     .online::after { content: ""; display: inline-block; width: 9px; height: 9px; margin-left: 7px; border-radius: 50%; background: #31c46b }
-    .talk { display: flex; flex-direction: column; min-width: 0; min-height: 0 }
-    header { display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--edge); min-height: 65px }
+    /* The conversation fills the pane; the header and the box for writing float over its ends. */
+    .talk { position: relative; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; min-height: 0 }
+    .head, .dock { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 8px; padding: 14px 18px 14px 14px; pointer-events: none }
+    .head > *, .dock > * { pointer-events: auto }
+    .dock:not(:has(> :not([hidden]))) { padding: 0 }
+    header { display: flex; align-items: center; gap: 12px; padding: 7px 10px 7px 20px; border-radius: 28px; min-height: 56px }
     .person { flex: 1; min-width: 0 }
     header .name { font-size: 16px; font-weight: 600 }
-    header .snippet { display: block }
-    .notice { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 20px; background: var(--warn); color: var(--warntext) }
+    header .snippet { display: block; color: var(--soft) }
+    .notice { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 20px; border-radius: 22px; background: var(--warn); color: var(--warntext) }
     .notice button { font-weight: 600; text-decoration: underline; flex: none }
-    .messages { flex: 1; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 2px; overflow-anchor: none }
+    /* Messages fade behind the glass, so that what is on it can be read even without blur.
+       The scroll bar at the side does not. */
+    .messages { position: absolute; inset: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; overflow-anchor: none;
+                padding: calc(var(--head, 84px) + 8px) 26px calc(var(--dock, 78px) + 6px); scroll-padding: var(--head, 84px) 0 var(--dock, 78px);
+                --fade: linear-gradient(#0000 16px, #0006 30px, #0006 calc(var(--head, 84px) - 22px), #000 calc(var(--head, 84px) + 6px),
+                        #000 calc(100% - var(--dock, 78px) - 4px), #0006 calc(100% - var(--dock, 78px) + 22px), #0006 calc(100% - 30px), #0000 calc(100% - 16px)), linear-gradient(#000, #000) right / 15px 100% no-repeat;
+                -webkit-mask: var(--fade); mask: var(--fade) }
     .messages > :first-child { margin-top: auto }
     .note { align-self: center; color: var(--dim); font-size: 12px; padding: 14px 0 8px; text-align: center }
     .message { max-width: 72%; align-self: flex-start }
@@ -360,27 +391,34 @@
     .mine .body { align-items: flex-end }
     .first { margin-top: 12px }
     .author { color: var(--dim); font-size: 12px; padding: 0 12px }
-    .bubble { padding: 8px 13px; border-radius: 18px; background: var(--bubble); white-space: pre-wrap; overflow-wrap: anywhere;
+    .bubble { padding: 8px 14px; border-radius: 20px; background: var(--bubble); white-space: pre-wrap; overflow-wrap: anywhere;
+              box-shadow: inset 0 1px 1px -.5px #ffffff73, inset 0 0 0 .5px #ffffff1f, 0 1px 3px #0000001f;
               user-select: text; -webkit-user-select: text; cursor: text; max-width: 100% }
-    .mine .bubble { background: #8b3fe0; color: #fff }
+    .mine .bubble { background: #8b3fe0; color: #fff; box-shadow: inset 0 1px 1px -.5px #ffffffcc, inset 0 -1px 1px -.5px #ffffff59, inset 0 0 0 .5px #ffffff33, 0 2px 8px #8b3fe040 }
     .bubble.other { font-style: italic; cursor: default }
-    .media { border-radius: 16px; max-width: min(340px, 100%); max-height: 380px; display: block; background: var(--hover) }
-    .state { align-self: flex-end; color: var(--dim); font-size: 11px; padding: 1px 6px 0 }
+    .media { border-radius: 20px; max-width: min(340px, 100%); max-height: 380px; display: block; background: var(--hover); box-shadow: 0 2px 10px #0003 }
+    .state { align-self: flex-end; color: var(--soft); font-size: 11px; padding: 2px 6px 0 }
     .state.failed { color: var(--bad); font-weight: 600 }
     .empty { margin: auto; color: var(--dim); text-align: center; padding: 24px }
-    form { display: flex; align-items: flex-end; gap: 8px; padding: 12px 16px 16px }
-    textarea { flex: 1; resize: none; border: 0; border-radius: 20px; padding: 10px 16px; background: var(--field); color: inherit;
+    form { display: flex; align-items: flex-end; gap: 6px; padding: 5px; border-radius: 28px }
+    form .icon { width: 40px; height: 40px }
+    textarea { flex: 1; min-width: 0; resize: none; border: 0; border-radius: 20px; padding: 10px 14px; background: none; color: inherit;
                font: inherit; max-height: 160px; min-height: 40px }
-    .send { background: #8b3fe0; color: #fff; border-radius: 50%; width: 40px; height: 40px }
-    .send:hover { background: #9d57ea; color: #fff }
-    .send:disabled { opacity: .4 }
-    .files { padding: 8px 20px 0; color: var(--text); display: flex; gap: 10px; align-items: center }
+    .send { background-color: #8b3fe0; color: #fff; box-shadow: inset 0 1px 1px -.5px #ffffffd9, inset 0 0 0 .5px #ffffff40, inset 0 7px 9px -6px #ffffff66, 0 3px 12px #8b3fe066 }
+    .send:hover { background-color: #7a30cc; color: #fff }
+    .send:disabled { opacity: .45 }
+    .files, .error { padding: 9px 18px; border-radius: 20px }
+    .files { color: var(--text); display: flex; gap: 10px; align-items: center; overflow-wrap: anywhere }
     .files button { text-decoration: underline }
-    .error { color: var(--bad); padding: 8px 20px 0; user-select: text; -webkit-user-select: text }
-    .full { position: absolute; inset: 0; background: #000d; display: grid; place-items: center }
-    .full img { max-width: 94vw; max-height: 94vh }
-    .back { position: absolute; left: 16px; bottom: 16px; padding: 10px 16px; border-radius: 20px; background: #8b3fe0;
-            color: #fff; font-weight: 600; box-shadow: 0 4px 16px #0006 }
+    .error { color: var(--bad); user-select: text; -webkit-user-select: text }
+    .full { position: absolute; inset: 0; background: #000000b3; -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); display: grid; place-items: center;
+            pointer-events: auto; animation: appear .2s }
+    .full img { max-width: 94vw; max-height: 94vh; border-radius: 18px; box-shadow: 0 12px 50px #0009 }
+    @keyframes appear { from { opacity: 0 } }
+    .back { position: absolute; left: 16px; bottom: 16px; padding: 11px 18px; border-radius: 22px; background: #8b3fe0eb;
+            -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: #fff; font-weight: 600;
+            box-shadow: inset 0 1px 1px -.5px #ffffffd9, inset 0 -1px 1px -.5px #ffffff59, inset 0 0 0 .5px #ffffff40, 0 6px 20px #0006 }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important } }
   `
   const ICONS = {
     sun: ['M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z', 'M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M19 5l-1.4 1.4M6.4 17.6L5 19'],
@@ -419,23 +457,26 @@
   const original = iconButton('page', 'Pokaż oryginalną stronę (logowanie, PIN, połączenia)')
   const person = el('div', { className: 'person' })
   const theme = iconButton('sun', 'Jasny motyw')
-  const header = el('header', {}, person, theme)
-  const notice = el('div', { className: 'notice', hidden: true }, 'Messenger o coś pyta, np. o kod PIN do szyfrowanych rozmów.',
+  const header = el('header', { className: 'glass' }, person, theme)
+  const notice = el('div', { className: 'notice glass', hidden: true }, 'Messenger o coś pyta, np. o kod PIN do szyfrowanych rozmów.',
     el('button', { type: 'button', textContent: 'Pokaż', onclick: () => setCustom(false) }))
   const messagesBox = el('div', { className: 'messages' })
-  const error = el('div', { className: 'error', hidden: true })
+  const error = el('div', { className: 'error glass', hidden: true })
   const fileNames = el('span')
-  const filesBar = el('div', { className: 'files', hidden: true }, fileNames,
+  const filesBar = el('div', { className: 'files glass', hidden: true }, fileNames,
     el('button', { type: 'button', textContent: 'Usuń', onclick: () => setFiles([]) }))
   const picker = el('input', { type: 'file', multiple: true, hidden: true })
   const attach = iconButton('clip', 'Dołącz zdjęcie lub plik')
   const input = el('textarea', { rows: 1, placeholder: 'Napisz wiadomość' })
   const sendButton = iconButton('send', 'Wyślij', 'icon send')
-  const form = el('form', {}, picker, attach, input, sendButton)
+  const form = el('form', { className: 'glass' }, picker, attach, input, sendButton)
+  const head = el('div', { className: 'head' }, header, notice)
+  const dock = el('div', { className: 'dock' }, error, filesBar, form)
+  const talk = el('div', { className: 'talk' }, head, messagesBox, dock)
   const app = el('div', { className: 'app', lang: 'pl' },
     el('div', { className: 'side' },
       el('div', { className: 'top' }, el('h1', { textContent: 'Czaty' }), original), search, chatsBox),
-    el('div', { className: 'talk' }, header, notice, messagesBox, error, filesBar, form))
+    talk)
   const back = el('button', { className: 'back', type: 'button', textContent: 'Wróć do mojego widoku', onclick: () => setCustom(true) })
   root.append(app, back)
 
@@ -454,7 +495,17 @@
     theme.title = light ? 'Ciemny motyw' : 'Jasny motyw'
     theme.setAttribute('aria-label', theme.title)
   }
-  setTheme(localStorage.getItem(THEME) === 'light')
+  // Like the system and the bar, until the user chooses.
+  const bright = matchMedia('(prefers-color-scheme: light)')
+  const followSystem = () => setTheme((localStorage.getItem(THEME) ?? (bright.matches ? 'light' : 'dark')) === 'light')
+  followSystem()
+  bright.addEventListener('change', followSystem)
+  // WebKit does not know this setting; on macOS the app asks the system.
+  const plainGlass = matchMedia('(prefers-reduced-transparency: reduce)')
+  const blurs = ['backdrop-filter', '-webkit-backdrop-filter'].some(name => window.CSS.supports(name, 'blur(1px)'))
+  const setSolid = () => app.classList.toggle('solid', /*SOLID*/false || plainGlass.matches || !blurs)
+  setSolid()
+  plainGlass.addEventListener('change', setSolid)
   theme.onclick = () => {
     const light = !app.classList.contains('light')
     localStorage.setItem(THEME, light ? 'light' : 'dark')
@@ -574,6 +625,14 @@
   }, true)
 
   let pinned = true, shown = ''
+  // The messages keep clear of the glass that floats over their ends, however tall it gets.
+  const sizes = new ResizeObserver(() => {
+    talk.style.setProperty('--head', `${head.offsetHeight}px`)
+    talk.style.setProperty('--dock', `${dock.offsetHeight}px`)
+    if (pinned) messagesBox.scrollTop = messagesBox.scrollHeight
+  })
+  sizes.observe(head)
+  sizes.observe(dock)
   const draw = () => {
     if (!host.isConnected) document.documentElement.append(host)
     if (astray()) { custom = true; return comeBack() }

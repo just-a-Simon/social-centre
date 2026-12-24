@@ -1,4 +1,5 @@
 //! Catalogue of services, sites added by the user, and the URL rules that go with them.
+use crate::platform;
 use std::sync::RwLock;
 use url::Url;
 
@@ -376,7 +377,11 @@ impl Service {
 
     pub fn init_script(&self) -> Option<String> {
         let paths: Vec<_> = TRANSIENT_PATHS.iter().chain(CALL_PATHS).collect();
-        self.script.map(|script| script.replace("/*PATHS*/[]", &serde_json::json!(paths).to_string()))
+        self.script.map(|script| {
+            script
+                .replace("/*PATHS*/[]", &serde_json::json!(paths).to_string())
+                .replace("/*SOLID*/false", &platform::reduce_transparency().to_string())
+        })
     }
 }
 

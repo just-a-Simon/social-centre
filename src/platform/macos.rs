@@ -12,7 +12,7 @@ pub use auth::{native_unlock_available, verify_user};
 pub use dialog::{ask, fatal, pick_csv};
 use muda::Menu;
 pub use popup::{close_all as close_popups, purge as purge_popups};
-pub use views::{clear_data, forget_strangers, select_all, show_instead, slide};
+pub use views::{clear_data, forget_strangers, reduce_transparency, select_all, show_instead, slide};
 use std::{process::Command, sync::OnceLock};
 use tao::{event_loop::EventLoopProxy, window::Window};
 use wry::{
@@ -68,6 +68,7 @@ pub fn view_created(view: &WebView, index: Option<usize>, _proxy: &EventLoopProx
     // Not for the top bar, which has no index.
     if index.is_some() {
         passkey::install(&view.webview());
+        views::round(&view.webview());
     }
 }
 

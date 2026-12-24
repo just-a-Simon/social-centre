@@ -31,7 +31,7 @@ use vault::Vault;
 use wry::{NewWindowResponse, PageLoadEvent, PermissionResponse, WebContext, WebView, WebViewBuilder};
 use zeroize::Zeroizing;
 
-const BAR_HEIGHT: f64 = 60.0;
+const BAR_HEIGHT: f64 = 76.0;
 /// Single-page apps change their address without a navigation event, so it is polled.
 const SAVE_INTERVAL: Duration = Duration::from_secs(5);
 const PAUSE_MEDIA: &str = "document.querySelectorAll('video,audio').forEach(m => m.pause())";
@@ -858,6 +858,8 @@ fn shell_html(state: &State) -> String {
         .replace("/*BAR*/{}", &bar)
         .replace("/*HEIGHT*/0", &BAR_HEIGHT.to_string())
         .replace("/*MIN*/0", &password::MIN_LENGTH.to_string())
+        .replace("/*FRAMED*/false", &cfg!(target_os = "macos").to_string())
+        .replace("/*SOLID*/false", &platform::reduce_transparency().to_string())
         .replace("/*MOD*/", if cfg!(target_os = "macos") { "⌘" } else { "Ctrl+" })
 }
 

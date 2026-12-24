@@ -1,7 +1,7 @@
 //! Switching between views, and the data they leave behind.
-use crate::{log, services::is_known_domain};
+use crate::{log, platform::child::PAGE_GAP, services::is_known_domain};
 use block2::RcBlock;
-use objc2::{MainThreadMarker, rc::Retained, sel};
+use objc2::{MainThreadMarker, msg_send, rc::Retained, runtime::AnyObject, sel};
 use objc2_app_kit::{
     NSAnimatablePropertyContainer, NSAnimationContext, NSApplication, NSView, NSWorkspace,
 };
@@ -14,6 +14,8 @@ use objc2_web_kit::{
 use std::ptr::NonNull;
 use wry::{WebView, WebViewExtMacOS};
 
+/// The same as `--round` in `shell.html`.
+const PAGE_RADIUS: f64 = 26.0;
 const FADE_SECONDS: f64 = 0.16;
 const SLIDE_SECONDS: f64 = 0.24;
 
@@ -57,6 +59,25 @@ fn seconds(normally: f64) -> f64 {
     if reduce { 0.0 } else { normally }
 }
 
+/// Rounds the corners of a page.
+pub fn round(view: &NSView) {
+    view.setWantsLayer(true);
+    // SAFETY: a view that wants a layer has one, and these are plain setters of `CALayer`.
+    unsafe {
+        let layer: Option<Retained<AnyObject>> = msg_send![view, layer];
+        if let Some(layer) = layer {
+            let _: () = msg_send![&*layer, setCornerRadius: PAGE_RADIUS];
+            let _: () = msg_send![&*layer, setCornerCurve: &*NSString::from_str("continuous")];
+            let _: () = msg_send![&*layer, setMasksToBounds: true];
+        }
+    }
+}
+
+/// WebKit has no media query for this setting.
+pub fn reduce_transparency() -> bool {
+    NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceTransparency()
+}
+
 /// Glides the pages down by `drawer`, which uncovers the list lying under them.
 pub fn slide<'a>(views: impl Iterator<Item = &'a WebView>, drawer: f64) -> bool {
     let views: Vec<_> = views.map(|view| view.webview()).collect();
@@ -66,7 +87,7 @@ pub fn slide<'a>(views: impl Iterator<Item = &'a WebView>, drawer: f64) -> bool 
         for view in &views {
             let view: &NSView = view;
             // The origin is the bottom left corner.
-            view.animator().setFrameOrigin(NSPoint::new(0.0, -drawer));
+            view.animator().setFrameOrigin(NSPoint::new(view.frame().origin.x, PAGE_GAP - drawer));
         }
     });
     NSAnimationContext::runAnimationGroup_completionHandler(&changes, None);

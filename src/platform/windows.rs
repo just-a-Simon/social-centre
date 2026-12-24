@@ -173,6 +173,11 @@ pub fn slide<'a>(_views: impl Iterator<Item = &'a WebView>, _drawer: f64) -> boo
     false
 }
 
+/// WebView2 has a media query for this.
+pub fn reduce_transparency() -> bool {
+    false
+}
+
 pub fn select_all(view: &WebView) {
     crate::report(view.evaluate_script("document.execCommand('selectAll')"));
 }
