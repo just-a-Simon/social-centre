@@ -787,6 +787,7 @@ impl App {
         self.layout();
         self.sync_shell("");
         report(self.shell.focus());
+        log::info("app.locked", json!({}));
     }
 
     /// Where ⌘A should select text.
@@ -1455,7 +1456,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     _ => {}
                 }
             }
-            Event::LoopDestroyed => app.save(),
+            Event::LoopDestroyed => {
+                app.save();
+                // A run without this entry has crashed or was killed.
+                log::info("app.stopped", json!({}));
+            }
             _ => {}
         }
     })
