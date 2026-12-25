@@ -4,7 +4,7 @@
 //! entitlement, which Apple grants on request to registered developers only. The phone
 //! protocol itself (CTAP hybrid) needs just the ordinary Bluetooth permission, so the app
 //! speaks it directly: `passkey.js` passes the request here and gets the signed answer.
-use crate::i18n::{fill, text};
+use crate::{i18n::{Problem, text}, log};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use block2::{DynBlock, RcBlock};
 use btleplug::{
@@ -78,6 +78,7 @@ type Reply = RcBlock<dyn Fn(*mut AnyObject, *mut NSString)>;
 /// The sign-in in progress. There is at most one.
 struct Session {
     id: u64,
+    site: &'static Site,
     window: Retained<NSWindow>,
     reply: Reply,
     alert: Option<Retained<NSAlert>>,
@@ -134,9 +135,13 @@ pub fn install(webview: &WKWebView) {
     }
 }
 
+fn cancelled() -> Problem {
+    CANCELLED.to_owned().into()
+}
+
 /// Abandons the sign-in in progress, if any.
 pub fn cancel() {
-    finish(None, Err(CANCELLED.into()));
+    finish(None, Err(cancelled()));
 }
 
 /// Abandons it only if it belongs to `window`.
@@ -169,17 +174,20 @@ fn receive(
         cancel_for(&window);
         return Err(CANCELLED.into());
     }
-    let request = parse_request(site, &body)?;
+    let request = parse_request(site, &body).inspect_err(|_| {
+        // Not the reason, which may quote the request.
+        log::warn("passkey.failed", json!({ "host": site.host, "error": "Bad request" }));
+    })?;
 
     cancel();
     let id = LAST_ID.with_borrow_mut(|id| {
         *id += 1;
         *id
     });
-    let (cancel, cancelled) = oneshot::channel();
-    SESSION.set(Some(Session { id, window, reply: reply.copy(), alert: None, _cancel: cancel }));
+    let (cancel, abandoned) = oneshot::channel();
+    SESSION.set(Some(Session { id, site, window, reply: reply.copy(), alert: None, _cancel: cancel }));
     thread::spawn(move || {
-        let result = authenticate(id, site, request, cancelled);
+        let result = authenticate(id, site, request, abandoned);
         on_main(move || finish(Some(id), result));
     });
     Ok(())
@@ -212,8 +220,8 @@ fn authenticate(
     id: u64,
     site: &Site,
     request: Request,
-    cancelled: oneshot::Receiver<()>,
-) -> Result<String, String> {
+    abandoned: oneshot::Receiver<()>,
+) -> Result<String, Problem> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
@@ -237,13 +245,13 @@ fn authenticate(
         };
         let answer = runtime.block_on(async {
             tokio::select! {
-                _ = cancelled => Err(CANCELLED.to_owned()),
+                _ = abandoned => Err(cancelled()),
                 result = async {
                     wait_for_bluetooth().await?;
                     let phone = connect_cable_authenticator(CableRequestType::GetAssertion, &ui);
                     let mut phone = tokio::time::timeout(SCAN_TIMEOUT, phone)
                         .await
-                        .map_err(|_| text("passkey.no_phone").to_owned())?
+                        .map_err(|_| Problem::new("passkey.no_phone"))?
                         .map_err(describe)?;
                     phone.get_assertion(assertion, request.options.user_verification).await.map_err(describe)
                 } => result,
@@ -260,13 +268,13 @@ fn credential_json(
     answer: GetAssertionResponse,
     only_credential: Option<Vec<u8>>,
     client_data: &[u8],
-) -> Result<String, String> {
-    let incomplete = || text("passkey.incomplete");
+) -> Result<String, Problem> {
+    let incomplete = || Problem::new("passkey.incomplete");
     let encode = |bytes: &[u8]| URL_SAFE_NO_PAD.encode(bytes);
     let id = answer.credential.map(|c| c.id).or(only_credential).ok_or_else(incomplete)?;
     let mut extensions = json!({});
     if let Some((compressed, size)) = answer.large_blob {
-        let blob = inflate(&compressed, size).ok_or_else(|| text("passkey.damaged"))?;
+        let blob = inflate(&compressed, size).ok_or_else(|| Problem::new("passkey.damaged"))?;
         extensions = json!({ "largeBlob": { "blob": encode(&blob) } });
     }
     Ok(json!({
@@ -295,23 +303,23 @@ fn inflate(compressed: &[u8], size: u32) -> Option<Vec<u8>> {
 
 /// Asking for the state is what makes macOS show its permission prompt. A scan started
 /// before Bluetooth is ready is silently ignored, so wait until it is.
-async fn wait_for_bluetooth() -> Result<(), String> {
+async fn wait_for_bluetooth() -> Result<(), Problem> {
     let wait = async {
-        let failed = |e: btleplug::Error| format!("Bluetooth: {e}");
+        let failed = |e: btleplug::Error| Problem::from(format!("Bluetooth: {e}"));
         let adapters = Manager::new().await.map_err(failed)?.adapters().await.map_err(failed)?;
-        let adapter = adapters.first().ok_or_else(|| text("passkey.no_bluetooth"))?;
+        let adapter = adapters.first().ok_or_else(|| Problem::new("passkey.no_bluetooth"))?;
         loop {
             match adapter.adapter_state().await.map_err(failed)? {
                 CentralState::PoweredOn => return Ok(()),
-                CentralState::PoweredOff => return Err(text("passkey.bluetooth_off").to_owned()),
-                CentralState::Unknown if bluetooth_denied() => return Err(text("passkey.bluetooth_denied").to_owned()),
+                CentralState::PoweredOff => return Err(Problem::new("passkey.bluetooth_off")),
+                CentralState::Unknown if bluetooth_denied() => return Err(Problem::new("passkey.bluetooth_denied")),
                 CentralState::Unknown => tokio::time::sleep(Duration::from_millis(200)).await,
             }
         }
     };
     tokio::time::timeout(BLUETOOTH_TIMEOUT, wait)
         .await
-        .unwrap_or_else(|_| Err(text("passkey.bluetooth_denied").into()))
+        .unwrap_or_else(|_| Err(Problem::new("passkey.bluetooth_denied")))
 }
 
 fn bluetooth_denied() -> bool {
@@ -320,11 +328,16 @@ fn bluetooth_denied() -> bool {
     matches!(authorization, 1 | 2)
 }
 
-fn describe(error: WebauthnCError) -> String {
+fn describe(error: WebauthnCError) -> Problem {
     match error {
-        WebauthnCError::PermissionDenied => text("passkey.bluetooth_denied").into(),
-        WebauthnCError::Ctap(error) => fill("passkey.refused", &[("error", &format!("{error:?}"))]),
-        error => fill("passkey.disconnected", &[("error", &error.to_string())]),
+        WebauthnCError::PermissionDenied => Problem::new("passkey.bluetooth_denied"),
+        WebauthnCError::Ctap(error) => Problem::with("passkey.refused", &[("error", &format!("{error:?}"))]),
+        error => {
+            let error = error.to_string();
+            // What follows the kind of the error may name a device or an address.
+            let kind = error.split(':').next().unwrap_or_default().to_owned();
+            Problem { logged: kind, ..Problem::with("passkey.disconnected", &[("error", &error)]) }
+        }
     }
 }
 
@@ -333,7 +346,7 @@ fn on_main(action: impl FnOnce() + Send + 'static) {
 }
 
 /// Ends the session `id`, or whichever is running, and answers the page.
-fn finish(id: Option<u64>, result: Result<String, String>) {
+fn finish(id: Option<u64>, result: Result<String, Problem>) {
     let session = SESSION.with_borrow_mut(|s| s.take_if(|s| id.is_none_or(|id| s.id == id)));
     let Some(session) = session else { return };
     if let Some(alert) = &session.alert {
@@ -345,10 +358,11 @@ fn finish(id: Option<u64>, result: Result<String, String>) {
             session.reply.call((Retained::as_ptr(&credential).cast_mut().cast(), std::ptr::null_mut()));
         }
         Err(error) => {
-            let reason = NSString::from_str(&error);
+            let reason = NSString::from_str(&error.shown);
             session.reply.call((std::ptr::null_mut(), Retained::as_ptr(&reason).cast_mut()));
-            if error != CANCELLED {
-                let alert = new_alert(text("passkey.failed"), &error, text("dialog.ok"));
+            if error != cancelled() {
+                log::warn("passkey.failed", json!({ "host": session.site.host, "error": error.logged }));
+                let alert = new_alert(text("passkey.failed"), &error.shown, text("dialog.ok"));
                 alert.beginSheetModalForWindow_completionHandler(&session.window, None);
             }
         }
@@ -381,7 +395,7 @@ fn show_code(id: u64, image: &str) {
             if response == NSAlertFirstButtonReturn {
                 // The click has already closed the sheet.
                 SESSION.with_borrow_mut(|s| s.as_mut().filter(|s| s.id == id).map(|s| s.alert.take()));
-                finish(Some(id), Err(CANCELLED.into()));
+                finish(Some(id), Err(cancelled()));
             }
         });
         alert.beginSheetModalForWindow_completionHandler(&session.window, Some(&closed));
@@ -426,7 +440,7 @@ impl UiCallback for PhoneUi {
         let id = self.id;
         match qr_svg(&url) {
             Some(image) => on_main(move || show_code(id, &image)),
-            None => on_main(move || finish(Some(id), Err(text("passkey.no_code").into()))),
+            None => on_main(move || finish(Some(id), Err(Problem::new("passkey.no_code")))),
         }
     }
 
@@ -465,6 +479,14 @@ mod tests {
         assert!(parse_request(apple, &request("apple.com")).is_ok());
         assert!(parse_request(apple, &request("google.com")).is_err());
         assert!(parse_request(apple, "{}").is_err());
+    }
+
+    #[test]
+    fn the_log_does_not_name_devices() {
+        let problem = describe(WebauthnCError::BluetoothError("Anna's phone".into()));
+        assert_eq!(problem.logged, "Bluetooth error");
+        assert!(problem.shown.contains("Anna's phone"));
+        assert_eq!(describe(WebauthnCError::Cancelled).logged, "Cancelled");
     }
 
     /// Apple does not say which account it expects.
