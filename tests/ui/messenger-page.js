@@ -58,3 +58,20 @@ export const write = async (page, text) => {
   await ours(page).fill(text)
   await ours(page).press('Enter')
 }
+
+/** Notes the classes of what begins to brighten. Asks the elements themselves: events come only with a drawn picture,
+ *  and a busy computer may draw none for seconds. */
+export const noteBrightening = page => page.evaluate(() => {
+  window.brightened = new Set()
+  new MutationObserver(records => {
+    for (const { target } of records) {
+      if (target.getAnimations().some(a => a.transitionProperty === 'opacity')) window.brightened.add(target.className)
+    }
+  }).observe(window.shadow, { subtree: true, attributeFilter: ['class'] })
+})
+export const brightened = page => page.evaluate(() => [...window.brightened].sort())
+export const finishBrightening = page => page.evaluate(() => {
+  for (const e of window.shadow.querySelectorAll('*')) {
+    for (const a of e.getAnimations()) if (a.transitionProperty === 'opacity') a.finish()
+  }
+})

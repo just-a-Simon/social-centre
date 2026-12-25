@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { entered, ours, start, write } from './messenger-page.js'
+import { brightened, entered, finishBrightening, noteBrightening, ours, start, write } from './messenger-page.js'
 
 const mine = page => page.locator('.message.mine')
 const opacity = locator => locator.evaluate(e => Number(getComputedStyle(e).opacity))
@@ -21,13 +21,12 @@ test('a message shows at once, pale, and brightens when it is sent', async ({ pa
   expect(await opacity(mine(page))).toBeCloseTo(0.55)
 
   // The status changes without drawing the message again, so the change can be seen.
-  await mine(page).evaluate(row => {
-    window.sameRow = row
-    row.addEventListener('transitionend', e => { window.brightened = e.propertyName })
-  })
+  await mine(page).evaluate(row => { window.sameRow = row })
+  await noteBrightening(page)
   await show(page, 'Hej', 'Wysłano')
-  await expect.poll(() => opacity(mine(page))).toBe(1)
-  await expect.poll(() => page.evaluate(() => window.brightened)).toBe('opacity')
+  await expect.poll(async () => (await brightened(page)).join()).toMatch(/^message mine\b/)
+  await finishBrightening(page)
+  expect(await opacity(mine(page))).toBe(1)
   expect(await mine(page).evaluate(row => row === window.sameRow)).toBe(true)
 })
 
@@ -35,13 +34,13 @@ test('a message that the page shows as already sent brightens too', async ({ pag
   await start(page)
   await write(page, 'Hej')
   await entered(page)
-  await page.evaluate(() => window.shadow.addEventListener('transitionrun', e => {
-    if (e.propertyName === 'opacity' && e.target.matches('.mine:not([data-outgoing])')) window.started = true
-  }))
+  await noteBrightening(page)
   await show(page, 'Hej', 'Wysłano')
-  await expect.poll(() => page.evaluate(() => window.started)).toBe(true)
+  await expect.poll(async () => (await brightened(page)).join()).toMatch(/^message mine\b/)
   await expect(mine(page)).toHaveCount(1)
-  await expect.poll(() => opacity(mine(page))).toBe(1)
+  await expect(page.locator('[data-outgoing]')).toHaveCount(0)
+  await finishBrightening(page)
+  expect(await opacity(mine(page))).toBe(1)
 })
 
 test('a message jumps out of the box where it was written', async ({ page }) => {

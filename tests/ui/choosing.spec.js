@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { ours, sent, start, write } from './messenger-page.js'
+import { brightened, finishBrightening, noteBrightening, ours, sent, start, write } from './messenger-page.js'
 
 const chat = (page, name) => page.locator('.chat', { hasText: name })
 const opacity = locator => locator.evaluate(e => Number(getComputedStyle(e).opacity))
@@ -36,13 +36,11 @@ test('a chosen chat is selected at once, pale, and brightens when it is loaded',
   await page.waitForTimeout(500)
   expect(await opacity(chat(page, 'Bartek'))).toBeCloseTo(0.55)
 
-  await page.evaluate(() => {
-    window.brightened = []
-    window.shadow.addEventListener('transitionend', e => { if (e.propertyName === 'opacity' && e.target.matches('.chat, .messages, .person')) window.brightened.push(e.target.className) })
-    window.arrive()
-  })
+  await noteBrightening(page)
+  await page.evaluate(() => window.arrive())
   await expect(page.locator('.message')).toHaveText('Tu Bartek')
-  await expect.poll(() => page.evaluate(() => window.brightened.sort())).toEqual(['chat current', 'messages', 'person'])
+  await expect.poll(() => brightened(page)).toEqual(['chat current', 'messages', 'person'])
+  await finishBrightening(page)
   expect(await opacity(chat(page, 'Bartek'))).toBe(1)
 })
 
@@ -56,14 +54,15 @@ test('a row that changes while it loads brightens too', async ({ page }) => {
     window.weigh(700)
   })
   await expect(page.locator('.chat.unread')).toHaveText('Bartek')
-  await chat(page, 'Bartek').click()
+  // Playwright's own click waits for drawn pictures too.
+  await chat(page, 'Bartek').evaluate(row => row.click())
+  await noteBrightening(page)
   await page.evaluate(() => {
-    window.shadow.addEventListener('transitionrun', e => { if (e.propertyName === 'opacity' && e.target.matches('.chat.current')) window.started = true })
     window.weigh(400)
     window.arrive()
   })
   await expect(page.locator('.message')).toHaveText('Tu Bartek')
-  await expect.poll(() => page.evaluate(() => window.started)).toBe(true)
+  await expect.poll(() => brightened(page)).toContain('chat current')
 })
 
 test('a message written while the chat loads goes to that chat', async ({ page }) => {
