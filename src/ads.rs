@@ -62,6 +62,9 @@ pub fn page_script() -> String {
     include_str!("ui/hide-ads.js").replace("/*HOSTS*/[]", &json!(hosts).to_string())
 }
 
+/// Plays videos on YouTube without adverts, which the player gets together with the video.
+pub const YOUTUBE_SCRIPT: &str = include_str!("ui/youtube-ads.js");
+
 #[cfg(test)]
 mod tests {
     use super::*;
