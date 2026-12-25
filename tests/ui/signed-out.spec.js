@@ -11,7 +11,13 @@ for (const [name, url, html, want] of [
   ['a guest who searched', 'https://blog.example/w', '<a href=/login>Log in</a><input name=q value=kot><form role=search><input value=kot></form>', true],
   ['fields that nobody typed in', 'https://blog.example/w', '<a href=/login>Log in</a><input type=hidden value=1><input readonly value=1><input type=checkbox><input style="display:none" value=1>', true],
   ['a guest on YouTube', 'https://www.youtube.com/results', '<script>ytcfg = { get: () => false }</script><input name=search_query value=kot>', true],
+  ['a guest on the first page of YouTube', 'https://www.youtube.com/', '<script>ytcfg = { get: () => false }</script>', true],
+  ['a guest on a channel', 'https://www.youtube.com/@watch/shorts', '<script>ytcfg = { get: () => false }</script>', true],
+  ['a video on another site', 'https://www.reddit.com/watch?v=1', '<button>Log In</button>', true],
 
+  ['a guest with a video', 'https://www.youtube.com/watch?v=1', '<script>ytcfg = { get: () => false }</script>', null],
+  ['a guest with a short video', 'https://www.youtube.com/shorts/1', '<script>ytcfg = { get: () => false }</script>', null],
+  ['a guest with a live video', 'https://www.youtube.com/live/1', '<script>ytcfg = { get: () => false }</script>', null],
   ['a typed name', 'https://forum.example/konto', '<input autocomplete=username value=a><input type=password>', null],
   ['a half-filled registration', 'https://forum.example/r', '<input name=email><input type=password autocomplete=new-password><a href=/l>Zaloguj się</a><script>document.querySelector("input").value = "a@b.c"</script>', null],
   ['a draft', 'https://blog.example/w', '<button>Zaloguj</button><textarea>komentarz</textarea>', null],
@@ -20,6 +26,7 @@ for (const [name, url, html, want] of [
   ['an empty field for a code', 'https://x.com/i/flow/verify', '<input autocomplete=one-time-code><a href=/x>Sign in</a>', null],
 
   ['a page of someone signed in', 'https://www.threads.com/', '<button>Post</button>', false],
+  ['someone signed in with a video', 'https://www.youtube.com/watch?v=1', '<script>ytcfg = { get: () => true }</script>', false],
   ['a link to another site', 'https://www.reddit.com/r/x', '<a href="https://a.example">Log in</a>', false],
   ['a link through a redirect', 'https://www.facebook.com/', '<a href="https://l.facebook.com/l.php?u=x">Log in</a>', false],
   ['the second step of signing in', 'https://www.instagram.com/accounts/login/two_factor', '<input name=code><a>Log in</a>', false],
