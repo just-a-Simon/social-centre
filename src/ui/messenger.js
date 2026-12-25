@@ -95,15 +95,27 @@
   let names = {}
   try { names = JSON.parse(localStorage.getItem(NAMES)) ?? {} } catch {}
   const letters = text => text.replace(/[^\p{L}\p{N}]/gu, '')
+  const spaced = text => ` ${text.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `
+  const logLabel = () => log()?.getAttribute('aria-label') ?? ''
+  /** "Messages in conversation with Anna", as in Polish and English. */
+  const endsWithNick = chat => Boolean(letters(chat.nick)) && letters(logLabel()).endsWith(letters(chat.nick))
   /** Whether the conversation on the page is this chat's: it changes a moment after the address. */
   const shows = chat => {
-    const label = letters(log()?.getAttribute('aria-label') ?? ''), nick = letters(chat?.nick ?? '')
-    return Boolean(nick) && label.endsWith(nick)
+    if (!chat) return false
+    const last = chats.filter(endsWithNick)
+    // Other languages may put the name elsewhere.
+    const label = spaced(logLabel())
+    const found = last.length ? last : chats.filter(c => letters(c.nick) && label.includes(spaced(c.nick)))
+    // "Anna Nowak" is not "Nowak". Two names that have nothing in common tell nothing: one may be a word of the label.
+    const longest = found.map(c => spaced(c.nick)).sort((a, b) => b.length - a.length)[0]
+    return Boolean(longest) && spaced(chat.nick) === longest && (last.length > 0 || found.every(c => longest.includes(spaced(c.nick))))
   }
   const learnName = (chat, messages) => {
     // Only a private chat has a link to a profile in its header.
     if (!shows(chat) || !all('a[href]', main()).some(a => a.querySelector('h3'))) return
-    const name = messages.findLast(m => m.name)?.name ?? composer()?.getAttribute('aria-label')?.split(': ').slice(1).join(': ').trim()
+    const name = messages.findLast(m => m.name)?.name
+      // "Write to: Anna Nowak". Where the name does not come last, this could be anything.
+      ?? (endsWithNick(chat) ? composer()?.getAttribute('aria-label')?.split(': ').slice(1).join(': ').trim() : '')
     if (!name || names[chat.id] === name) return
     names[chat.id] = name
     localStorage.setItem(NAMES, JSON.stringify(names))
@@ -167,14 +179,16 @@
 
   const NOT_CONTENT = 'h4, h5, [role=toolbar], [role=button]'
 
-  // What the page says about our message, in Polish and English. Only here do labels matter;
-  // one that is not known shows nothing. Failures go first: "Nie wysłano" is not "Wysłano".
+  // What the page says about our message. Only here do labels matter; one that is not known shows nothing.
+  // Failures go first: "Nie wysłano" is not "Wysłano". The German, Hungarian and Greek ones are names quoted in
+  // Facebook's help, not seen on the page, so they must match exactly. Do not guess others: that help itself uses
+  // several words for one state.
   const STATES = [
     ['failed', /^(nie (udało się )?(wysła|dostarcz)|błąd|(message )?(not (sent|delivered)|failed)|(couldn.?t|could not|can.?t|unable to) (send|deliver))/i],
     ['sending', /^(wysyłanie|sending)/i],
-    ['read', /^(wyświetlon|odczytan|seen|read)/i],
-    ['delivered', /^(dostarczon|delivered)/i],
-    ['sent', /^(wysłano|sent)(?=$|[\s·.,:]*($|\d|przed|teraz|o |just|at |now|a ))/i],
+    ['read', /^(wyświetlon|odczytan|seen|read|(gesehen|látta|διαβάστηκε)$)/i],
+    ['delivered', /^(dostarczon|delivered|(zugestellt|kézbesítve|παραδόθηκε)$)/i],
+    ['sent', /^((wysłano|sent)(?=$|[\s·.,:]*($|\d|przed|teraz|o |just|at |now|a ))|(gesendet|elküldve|στάλθηκε)$)/i],
   ]
   /** How far our message got, or '' when the page does not say. `bubble` is its line. */
   const readState = (e, bubble) => {
@@ -196,8 +210,9 @@
   const readMessage = e => {
     // "At 12:34, Anna Nowak: see you tomorrow"
     const label = e.getAttribute('aria-label') ?? ''
-    const [, time = '', author = '', summary = ''] =
+    const [, time = '', called = '', summary = ''] =
       label.match(/(\d{1,2}[:.]\d{2}(?:\s?[AP]M)?)[^,:]*,\s*([^:]*(?::[^\s][^:]*)*):\s+([\s\S]*)/i) ?? []
+    const author = called.trim() // French has a space before the colon.
     const own = e.getBoundingClientRect()
     // Lines above and below the bubble hold the author and "Sent", "Delivered" or "Seen".
     // The bubble shares its line with the toolbar for reacting, except while being sent.
@@ -209,13 +224,18 @@
       const { width, height } = m.getBoundingClientRect()
       return Math.min(width, height) >= 40 && !(m.tagName === 'IMG' && isEmoji(m))
     })
+    const rtl = getComputedStyle(e).direction === 'rtl'
     const avatar = all('img', e).find(i => {
-      const { width, left } = i.getBoundingClientRect()
-      return width >= 20 && width < 40 && left - own.left < 40 && !isEmoji(i)
+      const { width, left, right } = i.getBoundingClientRect()
+      return width >= 20 && width < 40 && (rtl ? own.right - right : left - own.left) < 40 && !isEmoji(i)
     })
-    // Ours are aligned to the right.
-    const box = (bodies[0]?.parentElement ?? media[0] ?? all('[role=button]', e)[0])?.getBoundingClientRect()
-    const mine = /^(Ty|You)$/.test(author) || (!author && Boolean(box) && own.right - box.right < box.left - own.left)
+    // Ours are aligned to the end of the line. What the page calls us, such as "You", depends on its language.
+    const wide = bodies[0]?.parentElement.getBoundingClientRect().width >= own.width * 0.9
+    const box = ((wide ? bodies[0] : bodies[0]?.parentElement) ?? media[0] ?? all('[role=button]', e)[0])?.getBoundingClientRect()
+    const atLeft = box ? box.left - own.left : 0, atRight = box ? own.right - box.right : 0
+    // Only others have a photo, or their name in the heading; ours says "You sent".
+    const theirs = author && (avatar || all('h4, h5', e).some(h => plain(h) === author))
+    const mine = /^(Ty|You)$/.test(author) || (!theirs && (rtl ? atLeft < atRight : atRight < atLeft))
     const bubble = line ?? bodies[0]
     return {
       element: e, mine, time, author, summary,
