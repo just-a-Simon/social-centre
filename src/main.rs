@@ -464,7 +464,7 @@ impl App {
             Msg::PopupClosed => platform::purge_popups(),
             Msg::DeleteImportFile(path) => {
                 if let Err(error) = std::fs::remove_file(&path) {
-                    self.notify(text("dialog.delete_file_failed"), &error.to_string());
+                    self.login_problem("import_file.delete.failed", text("dialog.delete_file_failed"), error.to_string());
                 }
             }
             // Also for the lock screen, which is what a new user sees first.
@@ -554,7 +554,7 @@ impl App {
             }
             Msg::ForgetLogins => {
                 if let Some(Err(error)) = self.vault.as_ref().map(Vault::clear) {
-                    self.notify(text("dialog.forget_failed"), &error.to_string());
+                    self.login_problem("vault.clear.failed", text("dialog.forget_failed"), error);
                 }
             }
         }
@@ -562,6 +562,13 @@ impl App {
 
     fn notify(&self, title: &str, details: &str) {
         platform::ask(&self.window, title, details, &[text("dialog.ok")], |_| {});
+    }
+
+    /// Something went wrong with the imported logins. The errors never quote them or name the file.
+    fn login_problem(&self, event: &str, title: &str, error: impl Into<Problem>) {
+        let problem = error.into();
+        log::warn(event, json!({ "error": problem.logged }));
+        self.notify(title, &problem.shown);
     }
 
     fn import_logins(&self, path: PathBuf) {
@@ -582,7 +589,7 @@ impl App {
                     },
                 );
             }
-            Err(error) => self.notify(text("dialog.import_failed"), &error.to_string()),
+            Err(error) => self.login_problem("vault.import.failed", text("dialog.import_failed"), error),
         }
     }
 
@@ -596,7 +603,7 @@ impl App {
         }
         let logins = match vault.load() {
             Ok(logins) => logins,
-            Err(error) => return self.notify(text("dialog.read_failed"), &error.to_string()),
+            Err(error) => return self.login_problem("vault.read.failed", text("dialog.read_failed"), error),
         };
         if logins.is_empty() {
             return self.handle(Msg::PickImport);

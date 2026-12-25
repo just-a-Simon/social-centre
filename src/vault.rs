@@ -44,7 +44,7 @@ impl Vault {
             Vault::Password(vault) => Some(vault.read()?),
         };
         Ok(match bytes {
-            Some(bytes) => serde_json::from_slice(&bytes)?,
+            Some(bytes) => parse_saved(&bytes)?,
             None => Vec::new(),
         })
     }
@@ -72,6 +72,14 @@ impl Vault {
         }
         Ok(imported.len())
     }
+}
+
+fn parse_saved(bytes: &[u8]) -> Result<Vec<Login>> {
+    serde_json::from_slice(bytes).map_err(|error| {
+        // Only the place: the message itself may quote a password.
+        let logged = format!("{:?}, line {}, column {}", error.classify(), error.line(), error.column());
+        Problem { logged, ..Problem::new("problem.damaged") }.into()
+    })
 }
 
 /// Reads exports from Chrome, Edge, Safari, Apple Passwords and Firefox.
@@ -151,6 +159,15 @@ mod tests {
         assert_eq!(for_service(&logins, service("messenger")).len(), 1);
         assert_eq!(for_service(&logins, service("facebook")).len(), 1);
         assert_eq!(for_service(&logins, service("x")).len(), 0);
+    }
+
+    #[test]
+    fn a_damaged_list_is_not_quoted() {
+        let error = parse_saved(br#"["hunter2"]"#).err().unwrap();
+        let problem = Problem::from(error);
+        assert_eq!(problem.logged, "Data, line 1, column 10");
+        assert!(!problem.shown.contains("hunter2"));
+        assert!(parse_saved(b"[]").unwrap().is_empty());
     }
 
     #[test]
