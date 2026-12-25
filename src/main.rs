@@ -1144,6 +1144,8 @@ impl App {
         } else {
             builder
         };
+        // In every service, as people post videos everywhere. It does nothing outside YouTube's own pages and frames.
+        let builder = builder.with_initialization_script_for_main_only(ads::YOUTUBE_SCRIPT, false);
         let builder = platform::configure(builder, index, service, &self.proxy);
         let view = self.host.build_content(&self.window, builder)?;
         platform::view_created(&view, Some(index), &self.proxy);

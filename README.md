@@ -122,13 +122,16 @@ Under your latest messages it says how far they got: *Sent*, *Delivered*, *Read*
 
 ### Adverts
 
-There is nothing to turn on. The app works in two ways:
+There is nothing to turn on. The app works in three ways:
 
 1. **Requests to about 150 advertising and tracking networks are refused** by the browser engine itself, before anything is
    sent. A site may still load from its own domain.
 2. **Adverts that a site serves by itself are hidden**, also those that come with scrolling: sponsored posts on Facebook,
    Instagram, Threads, X, LinkedIn, TikTok and Pinterest, adverts between posts on Reddit and Tumblr, between videos on
    YouTube, and next to the page on Facebook, LinkedIn and Twitch. On all sites the empty places of advertising networks go too.
+3. **Videos on YouTube play without adverts**, also without YouTube Premium, on YouTube itself and in frames on other sites.
+   The app takes the list of adverts out of what the player gets with a video, and sponsored videos out of Shorts. An advert
+   that starts anyway is muted and skipped.
 
 A post that is hidden by mistake is worse than an advert that is shown, so when in doubt the app shows it:
 
@@ -140,15 +143,18 @@ A post that is hidden by mistake is worse than an advert that is shown, so when 
 
 What still gets through:
 
-- **Adverts inside videos** on YouTube, Twitch and TikTok, and in stories. For YouTube no requests are refused at all, as its
-  player may stop working without them.
+- **Adverts inside videos** on Twitch and TikTok, in stories, and those that people read out in their own videos on YouTube.
 - **Promoted trends on X, promoted jobs on LinkedIn** and adverts that look like any other part of the page.
 - **Adverts with a label that the app does not know.** It knows labels in its own languages, but nobody has checked them on
   the real pages in each one. When a service changes its page, its sponsored posts may come back until the app is updated.
 - **Sponsored posts that look different from what the app expects.** So far only Reddit and YouTube have been checked on the real
-  pages, without an account. The rest follows descriptions of these pages.
+  pages, both without an account. The rest follows descriptions of these pages.
 - **Smaller networks**, mostly on sites that you add yourself. The list is short and comes with the app; nothing is
   downloaded later.
+
+On YouTube a video may start after up to 20 seconds of silence: its servers seem to wait for as long as the adverts would take. YouTube
+does not allow ad blockers, so it may show a warning, stop playing videos or limit an account, and a change of its player
+can bring adverts back. Requests to advertising networks are not refused there, as that is easy for the page to notice.
 
 Some sites ask you to turn off ad blockers. There is no switch for that yet.
 
@@ -299,6 +305,7 @@ After changing `assets/icon.svg`, run `./scripts/icon.sh` to regenerate the othe
 - **To refuse requests to another network,** add its host to `src/ads/hosts.txt`. The top of the file says what must not be there.
 - **When sponsored posts come back,** start with `SITES` in `src/ui/hide-ads.js`. Add an ordinary post that looks similar
   to `tests/ui/ads.spec.js` as well.
+- **When adverts in videos on YouTube come back,** start with `ADS` in `src/ui/youtube-ads.js`.
 - **When Facebook changes its page,** start with the functions named at the top of `src/ui/messenger.js`.
 
 ## License
