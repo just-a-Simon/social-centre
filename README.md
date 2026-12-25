@@ -131,7 +131,7 @@ There is nothing to turn on. The app works in three ways:
    YouTube, and next to the page on Facebook, LinkedIn and Twitch. On all sites the empty places of advertising networks go too.
 3. **Videos on YouTube play without adverts**, also without YouTube Premium, on YouTube itself and in frames on other sites.
    The app takes the list of adverts out of what the player gets with a video, and sponsored videos out of Shorts. An advert
-   that starts anyway is muted and skipped.
+   that starts anyway is hidden, muted and skipped.
 
 A post that is hidden by mistake is worse than an advert that is shown, so when in doubt the app shows it:
 
