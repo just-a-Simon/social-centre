@@ -5,8 +5,19 @@ const read = name => readFileSync(src(name), 'utf8')
 
 export const TAGS = readdirSync(src('i18n')).map(file => file.replace('.json', ''))
 
+/** Those that `Language::right_to_left` names. */
+export const RIGHT_TO_LEFT = [...read('i18n.rs').match(/\[([^\]]+)\]\.contains\(&self\.tag\)/)[1].matchAll(/"(.+?)"/g)].map(m => m[1])
+
+/** Every language as [tag, name, continent], in the order of the list in i18n.rs. */
+export const LANGUAGES = [...read('i18n.rs').matchAll(/^    "(\w*)" \{\n([^}]+)^    \}/gm)].flatMap(([, continent, lines]) =>
+  [...lines.matchAll(/"([\w-]+)" "(.+)",/g)].map(([, tag, name]) => [tag, name, continent]))
+
 /** What `i18n::section` gives to a page. */
-export const texts = (section, language) => ({ language, texts: JSON.parse(read(`i18n/${language}.json`))[section] })
+export const texts = (section, language) => ({
+  language,
+  direction: RIGHT_TO_LEFT.includes(language) ? 'rtl' : 'ltr',
+  texts: JSON.parse(read(`i18n/${language}.json`))[section],
+})
 
 /** A script exactly as the app has it, before Rust fills in its placeholders; only the texts are there, in `language`. */
 export const script = (name, language = 'pl') =>
@@ -15,13 +26,11 @@ export const script = (name, language = 'pl') =>
 /** The bar, the list of apps and the lock screen, filled in like in `shell_html` in main.rs. */
 export const shell = (language, { bar, framed = false }) => {
   const number = (file, name) => Number(read(file).match(new RegExp(`const ${name}: \\w+ = ([\\d.]+)`))[1])
-  // The names are in i18n.rs, next to the tags.
-  const languages = [...read('i18n.rs').matchAll(/^    "([\w-]+)" "(.+)",$/gm)].map(([, tag, name]) => [tag, name])
   const values = {
     '/*BAR*/{}': JSON.stringify(bar),
     '/*HEIGHT*/0': number('main.rs', 'BAR_HEIGHT'),
     '/*TEXTS*/{}': JSON.stringify(texts('shell', language)),
-    '/*LANGUAGES*/[]': JSON.stringify(languages),
+    '/*LANGUAGES*/[]': JSON.stringify(LANGUAGES),
     '/*MIN*/0': number('password.rs', 'MIN_LENGTH'),
     '/*FRAMED*/false': framed,
     '/*SOLID*/false': false,

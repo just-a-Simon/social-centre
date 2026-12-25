@@ -22,68 +22,59 @@ pub struct Language {
     pub tag: &'static str,
     /// In the language itself.
     pub name: &'static str,
+    /// Also the name of its text in "shell". Only American English, the first on the list, has none.
+    pub continent: &'static str,
     source: &'static str,
     catalog: OnceLock<Catalog>,
 }
 
 macro_rules! languages {
-    ($($tag:literal $name:literal,)*) => {
-        [$(Language {
+    ($($continent:literal { $($tag:literal $name:literal,)* })*) => {
+        [$($(Language {
             tag: $tag,
             name: $name,
+            continent: $continent,
             source: include_str!(concat!("i18n/", $tag, ".json")),
             catalog: OnceLock::new(),
-        }),*]
+        }),*),*]
     };
 }
 
-/// American English, then by name: Latin, Greek, Cyrillic, Armenian and Georgian letters.
-/// `STATES` in the tests says which country needs which. None is written from right to left.
-pub static LANGUAGES: [Language; 44] = languages! {
-    "en-US" "English (US)",
-    "az" "Azərbaycanca",
-    "bs" "Bosanski",
-    "ca" "Català",
-    "cs" "Čeština",
-    "cnr" "Crnogorski",
-    "da" "Dansk",
-    "de" "Deutsch",
-    "et" "Eesti",
-    "es" "Español",
-    "fr" "Français",
-    "ga" "Gaeilge",
-    "hr" "Hrvatski",
-    "is" "Íslenska",
-    "it" "Italiano",
-    "lv" "Latviešu",
-    "lb" "Lëtzebuergesch",
-    "lt" "Lietuvių",
-    "hu" "Magyar",
-    "mt" "Malti",
-    "nl" "Nederlands",
-    "nb" "Norsk bokmål",
-    "nn" "Norsk nynorsk",
-    "pl" "Polski",
-    "pt-PT" "Português",
-    "ro" "Română",
-    "rm" "Rumantsch",
-    "sq" "Shqip",
-    "sk" "Slovenčina",
-    "sl" "Slovenščina",
-    "sr-Latn" "Srpski (latinica)",
-    "fi" "Suomi",
-    "sv" "Svenska",
-    "tr" "Türkçe",
-    "el" "Ελληνικά",
-    "be" "Беларуская",
-    "bg" "Български",
-    "kk" "Қазақша",
-    "mk" "Македонски",
-    "ru" "Русский",
-    "sr-Cyrl" "Српски (ћирилица)",
-    "uk" "Українська",
-    "hy" "Հայերեն",
-    "ka" "ქართული",
+/// The languages that most people speak, from about 60 million up, and Polish.
+///
+/// American English, then by continent. Each language is there once, where the United Nations count
+/// the country that it comes from: Turkish in Asia, Russian in Europe.
+/// Inside a continent they go by name: Latin letters first, then the other scripts.
+pub static LANGUAGES: [Language; 23] = languages! {
+    "" {
+        "en-US" "English (US)",
+    }
+    "europe" {
+        "de" "Deutsch",
+        "es" "Español",
+        "fr" "Français",
+        "it" "Italiano",
+        "pl" "Polski",
+        "pt-PT" "Português",
+        "ru" "Русский",
+    }
+    "asia" {
+        "id" "Bahasa Indonesia",
+        "fil" "Filipino",
+        "tr" "Türkçe",
+        "vi" "Tiếng Việt",
+        "ar" "العربية",
+        "ur" "اردو",
+        "fa" "فارسی",
+        "hi" "हिन्दी",
+        "bn" "বাংলা",
+        "ta" "தமிழ்",
+        "th" "ไทย",
+        "ko" "한국어",
+        "ja" "日本語",
+        "zh-Hans" "简体中文",
+        "zh-Hant" "繁體中文",
+    }
 };
 
 /// Index of the language in use.
@@ -107,10 +98,9 @@ pub fn from_system(preferred: &[String]) -> &'static Language {
     preferred.iter().find_map(|tag| closest(tag)).unwrap_or(&LANGUAGES[0])
 }
 
-/// Our language for a name such as "de-AT", "sr-Latn-RS" or, on Linux, "sr_RS.UTF-8@latin".
+/// Our language for a name such as "de-AT", "zh-Hant-TW" or, on Linux, "de_DE.UTF-8@euro".
 fn closest(name: &str) -> Option<&'static Language> {
     let name = name.to_ascii_lowercase().replace('_', "-");
-    let latin = name.ends_with("@latin");
     let name = name.split(['.', '@']).next().unwrap_or_default();
     let mut parts = name.split('-');
     let language = parts.next().unwrap_or_default();
@@ -118,16 +108,19 @@ fn closest(name: &str) -> Option<&'static Language> {
     let tag = match language {
         "en" => "en-US",
         "pt" => "pt-PT",
-        // Older names, and Norwegian that does not say which.
-        "no" => "nb",
-        "mo" => "ro",
-        "sh" => "sr-Latn",
+        // Older names.
+        "in" => "id",
+        "tl" => "fil",
+        // Dari, the Persian of Afghanistan.
+        "prs" => "fa",
+        "yue" if !rest.contains(&"hans") => "zh-Hant",
+        "yue" => "zh-Hans",
+        // Without a script, that of the place counts.
+        "zh" if rest.contains(&"hant") => "zh-Hant",
+        "zh" if !rest.contains(&"hans") && rest.iter().any(|part| ["tw", "hk", "mo"].contains(part)) => "zh-Hant",
+        "zh" => "zh-Hans",
         // Swiss German is written as German.
         "gsw" => "de",
-        // Without a script, the usual one of the country counts.
-        "sr" if latin || rest.contains(&"latn") => "sr-Latn",
-        "sr" if !rest.contains(&"cyrl") && rest.iter().any(|part| ["me", "ro", "tr"].contains(part)) => "sr-Latn",
-        "sr" => "sr-Cyrl",
         other => other,
     };
     find(tag)
@@ -151,12 +144,22 @@ impl Language {
     }
 
     fn fill(&'static self, key: &'static str, values: &[(&str, &str)]) -> String {
-        insert(self.text(key), values)
+        if !self.right_to_left() {
+            return insert(self.text(key), values);
+        }
+        // Names, addresses and paths go the other way. These two marks, which nobody sees, keep them whole.
+        let whole: Vec<_> = values.iter().map(|(name, value)| (*name, format!("\u{2068}{value}\u{2069}"))).collect();
+        insert(self.text(key), &whole.iter().map(|(name, value)| (*name, value.as_str())).collect::<Vec<_>>())
+    }
+
+    pub fn right_to_left(&self) -> bool {
+        ["ar", "fa", "ur"].contains(&self.tag)
     }
 
     /// What a page needs to show the texts of one section.
     fn section(&self, name: &str) -> Value {
-        json!({ "language": self.tag, "texts": self.catalog().get(name) })
+        let direction = if self.right_to_left() { "rtl" } else { "ltr" };
+        json!({ "language": self.tag, "direction": direction, "texts": self.catalog().get(name) })
     }
 }
 
@@ -238,64 +241,6 @@ mod tests {
     use super::*;
     use std::{collections::BTreeSet, fs, path::Path};
 
-    /// Official languages of the whole state, for every member of the Council of Europe and for
-    /// Belarus, Kazakhstan, Kosovo, Russia and the Vatican. Languages that are official only in a
-    /// part of a country (such as Basque, Welsh or Sámi) are not here, and neither is Latin, which
-    /// belongs to the Holy See and not to the Vatican State.
-    const STATES: &[(&str, &[&str])] = &[
-        ("Albania", &["sq"]),
-        ("Andorra", &["ca"]),
-        ("Armenia", &["hy"]),
-        ("Austria", &["de"]),
-        ("Azerbaijan", &["az"]),
-        ("Belarus", &["be", "ru"]),
-        ("Belgium", &["nl", "fr", "de"]),
-        ("Bosnia and Herzegovina", &["bs", "hr", "sr-Cyrl", "sr-Latn"]),
-        ("Bulgaria", &["bg"]),
-        ("Croatia", &["hr"]),
-        ("Cyprus", &["el", "tr"]),
-        ("Czechia", &["cs"]),
-        ("Denmark", &["da"]),
-        ("Estonia", &["et"]),
-        ("Finland", &["fi", "sv"]),
-        ("France", &["fr"]),
-        ("Georgia", &["ka"]),
-        ("Germany", &["de"]),
-        ("Greece", &["el"]),
-        ("Hungary", &["hu"]),
-        ("Iceland", &["is"]),
-        ("Ireland", &["ga", "en-US"]),
-        ("Italy", &["it"]),
-        ("Kazakhstan", &["kk", "ru"]),
-        ("Kosovo", &["sq", "sr-Cyrl", "sr-Latn"]),
-        ("Latvia", &["lv"]),
-        ("Liechtenstein", &["de"]),
-        ("Lithuania", &["lt"]),
-        ("Luxembourg", &["lb", "fr", "de"]),
-        ("Malta", &["mt", "en-US"]),
-        ("Moldova", &["ro"]),
-        ("Monaco", &["fr"]),
-        ("Montenegro", &["cnr"]),
-        ("Netherlands", &["nl"]),
-        ("North Macedonia", &["mk", "sq"]),
-        ("Norway", &["nb", "nn"]),
-        ("Poland", &["pl"]),
-        ("Portugal", &["pt-PT"]),
-        ("Romania", &["ro"]),
-        ("Russia", &["ru"]),
-        ("San Marino", &["it"]),
-        ("Serbia", &["sr-Cyrl", "sr-Latn"]),
-        ("Slovakia", &["sk"]),
-        ("Slovenia", &["sl"]),
-        ("Spain", &["es"]),
-        ("Sweden", &["sv"]),
-        ("Switzerland", &["de", "fr", "it", "rm"]),
-        ("Turkey", &["tr"]),
-        ("Ukraine", &["uk"]),
-        ("United Kingdom", &["en-US"]),
-        ("Vatican", &["it"]),
-    ];
-
     fn placeholders(text: &str) -> BTreeSet<&str> {
         text.split('{').skip(1).map(|part| part.split_once('}').expect("a closing brace").0).collect()
     }
@@ -309,10 +254,9 @@ mod tests {
     }
 
     #[test]
-    fn every_state_has_its_languages() {
-        let needed: BTreeSet<_> = STATES.iter().flat_map(|(_, tags)| *tags).copied().collect();
-        let ours: BTreeSet<_> = LANGUAGES.iter().map(|language| language.tag).collect();
-        assert_eq!(needed, ours);
+    fn every_language_has_one_file_and_one_name() {
+        let tags: BTreeSet<_> = LANGUAGES.iter().map(|language| language.tag).collect();
+        assert_eq!(tags.len(), LANGUAGES.len());
         let names: BTreeSet<_> = LANGUAGES.iter().map(|language| language.name).collect();
         assert_eq!(names.len(), LANGUAGES.len());
         let files = fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/i18n")).unwrap().count();
@@ -332,6 +276,8 @@ mod tests {
                 // It would underline a letter in the menus of Windows and Linux.
                 assert!(!key.starts_with("menu.") || !text.contains('&'), "{place}");
                 assert!(!text.contains(['<', '\n', '\u{fffd}']), "{place}");
+                // An arrow does not turn around by itself.
+                assert!(!text.contains(if language.right_to_left() { '→' } else { '←' }), "{place}");
                 // The end of a sentence tells whether a translation has lost something.
                 for end in ['…', '?'] {
                     assert_eq!(ends_with(text, end), ends_with(&source[key], end), "{place}");
@@ -341,8 +287,8 @@ mod tests {
     }
 
     fn ends_with(text: &str, end: char) -> bool {
-        // Greek writes ";" and Armenian "՞" inside the word.
-        text.ends_with(end) || (end == '?' && (text.ends_with(';') || text.contains('՞')))
+        // Arabic writes "؟" and Chinese "？".
+        text.ends_with(end) || (end == '?' && text.ends_with(['؟', '？']))
     }
 
     /// See the top of this file.
@@ -351,7 +297,7 @@ mod tests {
         for language in &LANGUAGES {
             for (key, text) in own(language).iter().filter(|(_, text)| text.contains("{count}")) {
                 let (before, after) = text.split_once("{count}").unwrap();
-                assert!(before.trim_end().ends_with(':'), "{} {key}: {text}", language.tag);
+                assert!(before.trim_end().ends_with([':', '：']), "{} {key}: {text}", language.tag);
                 assert!(after.is_empty() || after.starts_with('.'), "{} {key}: {text}", language.tag);
             }
         }
@@ -362,16 +308,23 @@ mod tests {
     fn languages_use_their_own_letters() {
         for language in &LANGUAGES {
             let letters = match language.tag {
-                "el" => 'Ͱ'..='Ͽ',
-                "be" | "bg" | "kk" | "mk" | "ru" | "sr-Cyrl" | "uk" => 'Ѐ'..='ӿ',
-                "hy" => '԰'..='֏',
-                "ka" => 'ა'..='ჿ',
-                // Up to the "ə" of Azerbaijani.
-                _ => 'A'..='ə',
+                "ru" => 'Ѐ'..='ӿ',
+                "ar" | "fa" | "ur" => '\u{600}'..='\u{6ff}',
+                "hi" => '\u{900}'..='\u{97f}',
+                "bn" => '\u{980}'..='\u{9ff}',
+                "ta" => '\u{b80}'..='\u{bff}',
+                "th" => '\u{e00}'..='\u{e7f}',
+                "ja" => 'ぁ'..='\u{9fff}',
+                "zh-Hans" | "zh-Hant" => '一'..='\u{9fff}',
+                "ko" => '가'..='힣',
+                // Up to the "ư" of Vietnamese.
+                _ => 'A'..='ư',
             };
+            // Vietnamese has more, far from the others.
+            let own_letter = |c: char| letters.contains(&c) || (language.tag == "vi" && ('Ạ'..='ỹ').contains(&c));
             for (key, text) in own(language).iter().filter(|(key, _)| *key != "dialog.ok") {
-                assert!(text.chars().any(|c| letters.contains(&c)), "{} {key}: {text}", language.tag);
-                let foreign = |c: char| c.is_alphabetic() && !c.is_ascii() && !letters.contains(&c);
+                assert!(text.chars().any(own_letter), "{} {key}: {text}", language.tag);
+                let foreign = |c: char| c.is_alphabetic() && !c.is_ascii() && !own_letter(c);
                 assert!(!text.chars().any(foreign), "{} {key}: {text}", language.tag);
             }
         }
@@ -421,11 +374,13 @@ mod tests {
         let tag = |names: &[&str]| from_system(&names.iter().map(|n| n.to_string()).collect::<Vec<_>>()).tag;
         for (system, ours) in [
             ("de-AT", "de"), ("de_CH.UTF-8", "de"), ("gsw-CH", "de"), ("pl", "pl"), ("PL-pl", "pl"),
-            ("en-GB", "en-US"), ("pt-BR", "pt-PT"), ("fr-BE", "fr"), ("ca-ES-valencia", "ca"),
-            ("nb-NO", "nb"), ("nn_NO.UTF-8", "nn"), ("no", "nb"), ("ro-MD", "ro"), ("mo", "ro"),
-            ("sr", "sr-Cyrl"), ("sr-RS", "sr-Cyrl"), ("sr_RS.UTF-8", "sr-Cyrl"), ("sr_RS.UTF-8@latin", "sr-Latn"),
-            ("sr_RS@latin", "sr-Latn"), ("sr-Latn-RS", "sr-Latn"), ("sr-Cyrl-ME", "sr-Cyrl"), ("sr-ME", "sr-Latn"),
-            ("sh", "sr-Latn"), ("cnr-ME", "cnr"), ("az-Latn-AZ", "az"), ("kk-KZ", "kk"), ("be_BY.UTF-8", "be"),
+            ("en-GB", "en-US"), ("pt-BR", "pt-PT"), ("fr-BE", "fr"), ("ru_UA.UTF-8", "ru"),
+            ("de_DE.UTF-8@euro", "de"), ("es-419", "es"), ("tr", "tr"), ("bn_BD", "bn"),
+            ("zh-Hans-CN", "zh-Hans"), ("zh-Hant-TW", "zh-Hant"), ("zh_CN.UTF-8", "zh-Hans"), ("zh_TW.UTF-8", "zh-Hant"),
+            ("zh-HK", "zh-Hant"), ("zh_MO", "zh-Hant"), ("zh-SG", "zh-Hans"), ("zh", "zh-Hans"), ("zh-Hans-HK", "zh-Hans"),
+            ("yue-Hant-HK", "zh-Hant"), ("yue-Hans-CN", "zh-Hans"), ("in", "id"),
+            ("tl-PH", "fil"), ("fa-AF", "fa"), ("prs-AF", "fa"),
+            ("ar-EG", "ar"), ("ja-JP", "ja"), ("ko_KR.UTF-8", "ko"), ("vi-VN", "vi"),
         ] {
             assert_eq!(tag(&[system]), ours, "{system}");
         }
@@ -433,8 +388,8 @@ mod tests {
             assert_eq!(tag(&[language.tag]), language.tag);
         }
         // The next one that we have, or American English.
-        assert_eq!(tag(&["ja-JP", "eu-ES", "es-ES", "fr"]), "es");
-        for unknown in [&["ja-JP"][..], &["C"], &[""], &["-"], &["плохо"], &[]] {
+        assert_eq!(tag(&["uk-UA", "eu-ES", "es-ES", "fr"]), "es");
+        for unknown in [&["cs-CZ"][..], &["sr_RS@latin"], &["C"], &[""], &["-"], &["плохо"], &[]] {
             assert_eq!(tag(unknown), "en-US", "{unknown:?}");
         }
     }
@@ -442,10 +397,31 @@ mod tests {
     #[test]
     fn a_missing_text_is_in_english() {
         static PARTIAL: Language =
-            Language { tag: "xx", name: "", source: r#"{"menu":{"back":"kcaB"}}"#, catalog: OnceLock::new() };
+            Language { tag: "xx", name: "", continent: "", source: r#"{"menu":{"back":"kcaB"}}"#, catalog: OnceLock::new() };
         assert_eq!(PARTIAL.text("menu.back"), "kcaB");
         assert_eq!(PARTIAL.text("menu.forward"), "Forward");
         assert_eq!(PARTIAL.section("loading")["texts"]["page"], "Loading page");
+    }
+
+    #[test]
+    fn some_languages_go_from_right_to_left() {
+        for language in &LANGUAGES {
+            let first = language.name.chars().next().unwrap();
+            assert_eq!(language.right_to_left(), ('\u{590}'..='\u{6ff}').contains(&first), "{}", language.tag);
+        }
+        // What is put in keeps its own direction.
+        assert_eq!(find("ar").unwrap().fill("dialog.not_opened", &[("name", "X (Twitter)")]), "تعذّر فتح: \u{2068}X (Twitter)\u{2069}");
+        assert_eq!(LANGUAGES[0].fill("dialog.not_opened", &[("name", "X")]), "Could not open: X");
+        assert_eq!(find("ar").unwrap().section("shell")["direction"], "rtl");
+    }
+
+    /// The pages show one group for each, under this name.
+    #[test]
+    fn continents_have_a_name() {
+        assert!(LANGUAGES[0].continent.is_empty());
+        for language in &LANGUAGES[1..] {
+            assert!(["europe", "asia"].contains(&language.continent), "{}", language.tag);
+        }
     }
 
     #[test]

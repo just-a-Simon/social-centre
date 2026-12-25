@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { open, script, shell, TAGS, texts } from './helpers.js'
+import { LANGUAGES, open, RIGHT_TO_LEFT, script, shell, TAGS, texts } from './helpers.js'
 import { ours, sent, start, write } from './messenger-page.js'
 
 const SERVICES = [
@@ -22,14 +22,77 @@ const speak = (page, language) => page.evaluate(now => setLanguage(now), texts('
 const commands = page => page.evaluate(() => window.sent.filter(message => message.startsWith('language:')))
 
 test('languages are listed by their own names, and the current one is chosen', async ({ page }) => {
-  await showShell(page, 'uk')
+  await showShell(page, 'ru')
   await lock(page, 'password')
   const picker = page.locator('main .language select')
-  await expect(picker).toHaveValue('uk')
+  await expect(picker).toHaveValue('ru')
   const names = await picker.locator('option').allTextContents()
   expect(names).toHaveLength(TAGS.length)
-  expect(names).toEqual(expect.arrayContaining(['English (US)', 'Polski', 'Українська', 'Ελληνικά', 'Српски (ћирилица)', 'Srpski (latinica)']))
-  await expect(page.locator('html')).toHaveAttribute('lang', 'uk')
+  expect(names).toEqual(expect.arrayContaining(['English (US)', 'Polski', 'Русский', '한국어', '简体中文', '繁體中文']))
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ru')
+})
+
+test('languages are grouped by continent, under names in the current language', async ({ page }) => {
+  await showShell(page, 'pl')
+  await lock(page, 'password')
+  const picker = page.locator('main .language select')
+  const groups = () => picker.evaluate(e => [...e.children].map(c => c.matches('optgroup') ? [c.label, c.children.length] : c.value))
+  const count = continent => LANGUAGES.filter(language => language[2] === continent).length
+  expect(count('europe') + count('asia')).toBe(TAGS.length - 1)
+  expect(await groups()).toEqual(['en-US', ['Europa', count('europe')], ['Azja', count('asia')]])
+  await expect(picker.locator('optgroup[label=Azja] option[value=ja]')).toHaveText('日本語')
+  await speak(page, 'ja')
+  expect(await groups()).toEqual(['en-US', ['ヨーロッパ', count('europe')], ['アジア', count('asia')]])
+  await expect(picker).toHaveValue('ja')
+})
+
+test('some languages go from right to left, and back', async ({ page }) => {
+  await showShell(page, 'ar')
+  await showList(page)
+  const middle = selector => page.locator(selector).evaluate(e => { const { left, right } = e.getBoundingClientRect(); return (left + right) / 2 })
+  const icons = () => page.locator('#apps button:visible').evaluateAll(all => all.map(b => b.getBoundingClientRect().left))
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+  expect(await middle('#search')).toBeGreaterThan(await middle('#drawer .language'))
+  // The user has put the icons in this order, and their numbers follow it.
+  const order = await icons()
+  expect(order).toEqual([...order].sort((a, b) => a - b))
+  // The next app is on the left.
+  const chosen = () => middle('.app.selected')
+  await page.locator('#search').press('ArrowDown')
+  const first = await chosen()
+  await page.locator('#search').press('ArrowLeft')
+  expect(await chosen()).toBeLessThan(first)
+  // The mark behind the chosen theme is where its name is, and the arrow goes to the next one on that side.
+  const themes = page.locator('#themes button')
+  await themes.nth(1).click()
+  const off = () => page.evaluate(() => {
+    const { left } = themes.getBoundingClientRect(), mark = getComputedStyle(themes, '::before')
+    const start = themes.clientWidth - parseFloat(mark.insetInlineStart) - parseFloat(mark.width) + new DOMMatrix(mark.transform).e
+    return Math.abs(left + start - themes.querySelectorAll('button')[1].getBoundingClientRect().left)
+  })
+  await expect.poll(off).toBeLessThan(3)
+  await speak(page, 'fa')
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+  await speak(page, 'en-US')
+  await expect(page.locator('html')).toHaveAttribute('dir', 'ltr')
+  expect(await middle('#search')).toBeLessThan(await middle('#drawer .language'))
+  expect(await icons()).toEqual(order)
+})
+
+test('Messenger turns around, but the messages keep their own direction', async ({ page }) => {
+  await start(page, 'en-US')
+  await page.evaluate(() => window.showMessages(window.row('Anna', 'Cześć!'), window.row('Ty', 'שלום!', 'Wysłano 2 min temu')))
+  const place = selector => page.locator(selector).first().evaluate(e => { const { left, right } = e.getBoundingClientRect(); return (left + right) / 2 })
+  expect(await place('.side')).toBeLessThan(await place('.talk'))
+  expect(await place('.message:not(.mine)')).toBeLessThan(await place('.message.mine'))
+  for (const tag of RIGHT_TO_LEFT) {
+    await page.evaluate(detail => dispatchEvent(new CustomEvent('social-centre-language', { detail })), JSON.stringify(texts('messenger', tag)))
+    expect(await place('.side')).toBeGreaterThan(await place('.talk'))
+    expect(await place('.message:not(.mine)')).toBeGreaterThan(await place('.message.mine'))
+    await expect(page.locator('.bubble').first()).toHaveCSS('unicode-bidi', 'plaintext')
+  }
+  await write(page, 'سلام')
+  await expect.poll(() => sent(page)).toEqual(['سلام'])
 })
 
 test('another language on the lock screen keeps what is typed', async ({ page }) => {
@@ -62,8 +125,8 @@ test('every state of the lock screen has its words', async ({ page }) => {
     await expect(page.locator('#unlock')).toHaveText(french[action])
   }
   await page.evaluate(() => setBusy())
-  await speak(page, 'fi')
-  await expect(page.locator('#unlock')).toHaveText(texts('shell', 'fi').texts.deleting)
+  await speak(page, 'it')
+  await expect(page.locator('#unlock')).toHaveText(texts('shell', 'it').texts.deleting)
   await expect(page.locator('#unlock')).toBeDisabled()
 })
 
@@ -88,9 +151,9 @@ test('another language keeps the list open, the search and the counts', async ({
 })
 
 test('a group is found by its name in the current language', async ({ page }) => {
-  await showShell(page, 'hu')
+  await showShell(page, 'es')
   await showList(page)
-  await page.locator('#search').fill(texts('shell', 'hu').texts.social.toUpperCase())
+  await page.locator('#search').fill(texts('shell', 'es').texts.social.toUpperCase())
   await expect(page.locator('.app')).toHaveCount(2)
 })
 
@@ -109,6 +172,8 @@ test('the list of languages does not close the list of apps', async ({ page }) =
 const cutOff = (page, box, selector) => page.evaluate(([box, selector]) => {
   const outer = document.querySelector(box).getBoundingClientRect()
   return [...document.querySelectorAll(selector)].filter(e => e.offsetParent).filter(e => {
+    // The list scrolls, and tall letters make it longer.
+    if (e.closest('#list')) e.scrollIntoView({ block: 'nearest' })
     const { left, right, top, bottom } = e.getBoundingClientRect()
     return left < outer.left || right > outer.right || top < outer.top || bottom > outer.bottom
       || top < 0 || bottom > innerHeight || e.scrollWidth > e.clientWidth + 1
@@ -158,27 +223,27 @@ test('Messenger changes its words and nothing else', async ({ page }) => {
     window.changed = 0
     new MutationObserver(all => { window.changed += all.length }).observe(document.querySelector('[role=main]'), { subtree: true, childList: true, attributes: true })
   })
-  const now = JSON.stringify(texts('messenger', 'el'))
+  const now = JSON.stringify(texts('messenger', 'hi'))
   const change = detail => page.evaluate(detail => dispatchEvent(new CustomEvent('social-centre-language', { detail })), detail)
   await change(now)
-  const { texts: greek } = texts('messenger', 'el')
-  await expect(ours(page)).toHaveAttribute('placeholder', greek.write)
+  const { texts: hindi } = texts('messenger', 'hi')
+  await expect(ours(page)).toHaveAttribute('placeholder', hindi.write)
   await expect(ours(page)).toHaveValue('Not sent yet')
   const named = await page.evaluate(() => [...window.shadow.querySelectorAll('*')].flatMap(e => Object.values(e.says ?? {})).filter(Boolean))
   expect(named.length).toBeGreaterThan(10)
-  expect(named.filter(name => !(name in greek))).toEqual([])
+  expect(named.filter(name => !(name in hindi))).toEqual([])
   // The same elements, so whatever plays or is scrolled goes on.
   expect(await page.evaluate(() => window.before.length && window.before.every(e => e.isConnected))).toBe(true)
   expect(await page.evaluate(() => window.changed)).toBe(0)
   // Facebook's page is still in Polish, and is still understood.
   await page.evaluate(() => window.showMessages(window.row('Anna', 'Cześć'), window.row('Ty', 'Hej', 'Wysłano 2 min temu')))
   await expect(page.locator('.message')).toHaveText(['Cześć', 'Hej'])
-  await expect(page.getByText(greek.sent, { exact: true })).toBeVisible()
-  await write(page, 'Γεια')
-  await expect.poll(() => sent(page)).toEqual(['Γεια'])
+  await expect(page.getByText(hindi.sent, { exact: true })).toBeVisible()
+  await write(page, 'नमस्ते')
+  await expect.poll(() => sent(page)).toEqual(['नमस्ते'])
   // The scripts of a view keep the language it was opened with.
   await page.reload()
-  await expect(ours(page)).toHaveAttribute('placeholder', greek.write)
+  await expect(ours(page)).toHaveAttribute('placeholder', hindi.write)
 })
 
 test('the cover of a page that opens speaks the language of the app', async ({ page }) => {
@@ -186,13 +251,13 @@ test('the cover of a page that opens speaks the language of the app', async ({ p
     const attach = Element.prototype.attachShadow
     Element.prototype.attachShadow = function (options) { return window.shadow = attach.call(this, { ...options, mode: 'open' }) }
   })
-  await page.addInitScript({ content: script('loading', 'ka').replace('/*OPENED*/0', 'Date.now()') })
+  await page.addInitScript({ content: script('loading', 'bn').replace('/*OPENED*/0', 'Date.now()') })
   await page.route('**/*', route => route.request().url().endsWith('.png')
     ? new Promise(() => {}) : route.fulfill({ contentType: 'text/html', body: '<!doctype html><img src=/slow.png>' }))
   await page.goto('https://slow.test/', { waitUntil: 'commit' })
-  const { texts: georgian } = texts('loading', 'ka')
-  await expect(page.locator('.text')).toHaveText(georgian.progress.replace('{percent}', '65'))
-  await expect(page.locator('.track')).toHaveAttribute('aria-label', georgian.page)
+  const { texts: bengali } = texts('loading', 'bn')
+  await expect(page.locator('.text')).toHaveText(bengali.progress.replace('{percent}', '65'))
+  await expect(page.locator('.track')).toHaveAttribute('aria-label', bengali.page)
 })
 
 /** The Rust tests check that every text is used; this one that every text that is asked for exists. */
@@ -204,7 +269,7 @@ test('pages ask only for texts that exist', async ({ page }) => {
   expect(asked.length).toBeGreaterThan(10)
   expect(asked.filter(name => !(name in known))).toEqual([])
   const { texts: messenger } = texts('messenger', 'en-US')
-  const code = script('messenger', 'en-US').replace(/^.*let \{ language, texts \} = .*$/m, '')
+  const code = script('messenger', 'en-US').replace(/^.*let \{ language, direction, texts \} = .*$/m, '')
   const names = [
     ...[...code.matchAll(/\b(?:title|ariaLabel|textContent|placeholder|alt): '(\w+)'/g)].map(m => m[1]),
     ...[...code.matchAll(/(?:setError|new Error)\('(\w+)'\)/g)].map(m => m[1]),

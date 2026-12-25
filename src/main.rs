@@ -1254,7 +1254,7 @@ fn bar(state: &State) -> String {
 fn shell_html(state: &State) -> String {
     // "</" would end the script element early.
     let bar = bar(state).replace("</", "<\\/");
-    let languages: Vec<_> = i18n::LANGUAGES.iter().map(|language| [language.tag, language.name]).collect();
+    let languages: Vec<_> = i18n::LANGUAGES.iter().map(|language| [language.tag, language.name, language.continent]).collect();
     include_str!("ui/shell.html")
         .replace("/*BAR*/{}", &bar)
         .replace("/*HEIGHT*/0", &BAR_HEIGHT.to_string())
@@ -1572,7 +1572,7 @@ mod tests {
         }
         assert!(matches!(Msg::parse("slot:4"), Some(Msg::Slot(4))));
         assert!(matches!(Msg::parse("theme:waves"), Some(Msg::Theme("waves"))));
-        assert!(matches!(Msg::parse("language:sr-Latn"), Some(Msg::Language(l)) if l.tag == "sr-Latn"));
+        assert!(matches!(Msg::parse("language:zh-Hans"), Some(Msg::Language(l)) if l.tag == "zh-Hans"));
         assert!(matches!(Msg::parse("drawer:300"), Some(Msg::Drawer(300.0))));
         assert!(matches!(Msg::parse("site:https://a.pl/b:c"), Some(Msg::AddSite(a)) if a == "https://a.pl/b:c"));
     }

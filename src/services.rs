@@ -576,10 +576,10 @@ mod tests {
     fn messenger_script_gets_the_paths() {
         let script = service("messenger").init_script().unwrap();
         assert!(script.contains("[\"/login\","));
-        assert!(script.contains("{\"language\":\"en-US\",\"texts\":{"));
+        assert!(script.contains("{\"direction\":\"ltr\",\"language\":\"en-US\",\"texts\":{"));
         assert!(service("x").init_script().is_none() && service("x").translation().is_none());
         // One text inside a script, which the page parses itself.
-        assert!(service("messenger").translation().unwrap().contains("{ detail: \"{\\\"language\\\":"));
+        assert!(service("messenger").translation().unwrap().contains("{ detail: \"{\\\"direction\\\":\\\"ltr\\\",\\\"language\\\":"));
     }
 
     #[test]
