@@ -1,4 +1,5 @@
 //! macOS: WebKit, Touch ID and the Keychain.
+mod ads;
 mod auth;
 mod dialog;
 mod language;
@@ -8,7 +9,7 @@ mod views;
 
 pub use super::child::Host;
 use super::SecretResult;
-use crate::{Msg, services::{self, Service}};
+use crate::{Msg, ads::{hosts, rules}, services::{self, Service}};
 pub use language::{languages, use_language};
 pub use auth::{native_unlock_available, verify_user};
 pub use dialog::{ask, fatal, pick_csv};
@@ -75,10 +76,18 @@ pub fn configure<'a>(
 
 pub fn view_created(view: &WebView, index: Option<usize>, _proxy: &EventLoopProxy<Msg>) {
     // Not for the top bar, which has no index.
-    if index.is_some() {
+    if let Some(index) = index {
+        if services::get(index).refuses_ad_requests() {
+            ads::attach(view.manager());
+        }
         passkey::install(&view.webview());
         views::round(&view.webview());
     }
+}
+
+/// Pages opened later refuse requests to advertising networks.
+pub fn prepare_ads() {
+    ads::prepare(&rules(hosts()));
 }
 
 pub fn open_popup(

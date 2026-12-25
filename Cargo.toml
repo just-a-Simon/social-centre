@@ -42,6 +42,7 @@ webauthn-rs-proto = "0.6.3"
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.19"
 webkit2gtk = "3"
+webkit2gtk-sys = { version = "3", features = ["v2_24"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 webview2-com = "0.39"
@@ -58,6 +59,11 @@ windows = { version = "0.62", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+# Opens a window, so it has to run on the main thread.
+[[test]]
+name = "ads"
+harness = false
 
 [build-dependencies]
 winresource = "0.1"
