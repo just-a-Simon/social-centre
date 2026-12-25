@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { answer, open } from './helpers.js'
+import { answer, open, script } from './helpers.js'
 
 // True closes the page, so whatever the user could lose has to give null.
 for (const [name, url, html, want] of [
@@ -29,3 +29,14 @@ for (const [name, url, html, want] of [
     expect(await answer(page, 'signed-out')).toBe(want)
   })
 }
+
+test('null: a window for signing in is open', async ({ page }) => {
+  await page.addInitScript({ content: script('keeps-awake') })
+  await open(page, 'https://www.reddit.com/r/x', '<button>Log In</button>')
+  await page.evaluate(() => { document.querySelector('button').onclick = () => { window.w = window.open('/login', 'login', 'width=300,height=300') } })
+  await page.click('button')
+  await page.waitForFunction(() => window.w)
+  expect(await answer(page, 'signed-out')).toBe(null)
+  await page.evaluate(() => window.w.close())
+  await expect.poll(() => answer(page, 'signed-out')).toBe(true)
+})
