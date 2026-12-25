@@ -1,0 +1,69 @@
+# Development
+
+How to build and test Social Centre, and where to change what.
+
+## Building
+
+You need Rust 1.92 or newer on macOS. The Linux and Windows packages are built in Docker, from any system.
+
+```sh
+./scripts/macos.sh arm64        # or x86_64; building for the other CPU needs rustup
+./scripts/linux.sh arm64        # or amd64
+./scripts/windows.sh            # both CPUs
+```
+
+The results go to `dist/`.
+
+After changing `assets/icon.svg`, run `./scripts/icon.sh` to regenerate the other icon files. It needs macOS and Chrome.
+
+## Testing
+
+```sh
+cargo test
+cargo clippy --all-targets
+```
+
+`cargo test` also opens a small hidden window and checks that the engine of your system refuses adverts. The pages come
+from the test itself. On Linux it needs a display, such as the one from `xvfb-run`, and is skipped without it.
+
+The scripts that run inside pages, such as the Messenger view, have tests of their own. They need Node.js and run the
+scripts in WebKit on small made-up pages, without any network or account:
+
+```sh
+cd tests/ui
+npm ci && npx playwright install webkit    # once
+npm test
+```
+
+GitHub Actions builds and tests every pull request on Linux and Windows, and every change on `main` on macOS as well. It
+also runs clippy and looks for known vulnerabilities in the dependencies. As pull requests are not tested on macOS, run
+`cargo test` and `cargo clippy --all-targets` on a Mac before merging.
+
+## Where things are
+
+| Path | What it does |
+|---|---|
+| `src/main.rs`, `src/menu.rs` | window, switching between services, menu |
+| `src/services.rs` | list of services, added sites and the rules for addresses |
+| `src/platform/` | everything that depends on the system |
+| `src/password.rs`, `src/vault.rs` | master password, importing and storing logins |
+| `src/i18n.rs`, `src/i18n/` | languages: the list, the choice at the first start, the texts |
+| `src/ads.rs`, `src/ads/hosts.txt` | which requests are refused; `ads.rs` in `src/platform/` hands the list to the engine |
+| `src/state.rs`, `src/log.rs` | saved state, log |
+| `src/ui/` | bar, lock screen, Messenger view, unread counts, noticing who is signed out, hiding adverts, filling in logins, passkeys |
+| `tests/ui/` | tests of the scripts that run inside pages |
+| `tests/ads.rs` | test of refusing requests, in the real engine |
+| `vendor/webauthn-authenticator-rs/` | phone passkey protocol, a copy with [small changes](../vendor/webauthn-authenticator-rs/README.md) |
+
+## Common changes
+
+- **To add a service,** add an entry to `SERVICES` in `src/services.rs` and its icon to `src/ui/icons/`.
+- **To correct a translation,** edit its file in `src/i18n/`. Keep the names and what is in braces, such as `{name}`.
+- **To add a text,** add it to `en-US.json` and to all the other files; `cargo test` names what is missing.
+- **To add a language,** add its file and its entry under its continent in `LANGUAGES` in `src/i18n.rs`.
+- **To refuse requests to another network,** add its host to `src/ads/hosts.txt`. The top of the file says what must not
+  be there.
+- **When sponsored posts come back,** start with `SITES` in `src/ui/hide-ads.js`. Add an ordinary post that looks
+  similar to `tests/ui/ads.spec.js` as well.
+- **When adverts in videos on YouTube come back,** start with `ADS` in `src/ui/youtube-ads.js`.
+- **When Facebook changes its page,** start with the functions named at the top of `src/ui/messenger.js`.
