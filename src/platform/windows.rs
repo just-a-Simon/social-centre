@@ -38,7 +38,8 @@ use windows::{
             Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT},
             WindowsAndMessaging::{
                 EnumWindows, GetWindowThreadProcessId, IDYES, IsWindowVisible, MB_DEFBUTTON2,
-                MB_ICONERROR, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, MB_YESNO, MessageBoxW, PostMessageW,
+                MB_ICONERROR, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, MB_RIGHT, MB_RTLREADING, MB_YESNO,
+                MESSAGEBOX_STYLE, MessageBoxW, PostMessageW,
                 WM_CLOSE,
             },
         },
@@ -350,11 +351,16 @@ pub fn pick_csv(window: &Window, done: impl Fn(PathBuf) + Send + 'static) {
     });
 }
 
+/// Message boxes do not notice by themselves that a text goes from right to left.
+fn reading() -> MESSAGEBOX_STYLE {
+    if i18n::current().right_to_left() { MB_RTLREADING | MB_RIGHT } else { MESSAGEBOX_STYLE(0) }
+}
+
 /// For when there is no window to show anything in. Waits for the user.
 pub fn fatal(title: &str, text: &str) {
     let (title, text) = (HSTRING::from(title), HSTRING::from(text));
     // SAFETY: the strings outlive the call.
-    unsafe { MessageBoxW(None, &text, &title, MB_OK | MB_ICONERROR) };
+    unsafe { MessageBoxW(None, &text, &title, MB_OK | MB_ICONERROR | reading()) };
 }
 
 /// Shows a message. `done` receives the index of the chosen button; the first is the default.
@@ -372,6 +378,7 @@ pub fn ask(
     } else {
         MB_OK | MB_ICONINFORMATION
     };
+    let style = style | reading();
     let (title, text) = (HSTRING::from(title), HSTRING::from(text));
     thread::spawn(move || {
         // SAFETY: the strings outlive the call.

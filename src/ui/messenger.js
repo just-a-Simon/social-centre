@@ -32,10 +32,10 @@
   // ---------------------------------------------------------------- Our own texts
 
   // In the language of the app, unlike the page, which has the one of the Facebook account.
-  let { language, texts } = /*TEXTS*/{}
+  let { language, direction, texts } = /*TEXTS*/{}
   // The app may have changed it since it opened this view.
   const LANGUAGE = 'social-centre-language'
-  try { ({ language, texts } = JSON.parse(sessionStorage.getItem(LANGUAGE)) ?? { language, texts }) } catch {}
+  try { ({ language, direction, texts } = JSON.parse(sessionStorage.getItem(LANGUAGE)) ?? { language, direction, texts }) } catch {}
   /** Gives `e` texts by their names, such as `{ title: 'send' }`, and keeps the names for a change of language. */
   const say = (e, names) => {
     e.says = { ...e.says, ...names }
@@ -366,9 +366,9 @@
     svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block }
     .glass { background: var(--glass); box-shadow: var(--rim), var(--lift); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur) }
     /* Nothing passes behind the list, so it needs no blur. */
-    .side { display: flex; flex-direction: column; min-height: 0; margin: 14px 0 14px 14px; border-radius: 26px; overflow: hidden;
+    .side { display: flex; flex-direction: column; min-height: 0; margin-block: 14px; margin-inline-start: 14px; border-radius: 26px; overflow: hidden;
             background: var(--side); box-shadow: var(--rim), var(--lift) }
-    .top { display: flex; align-items: center; justify-content: space-between; padding: 16px 14px 12px 22px }
+    .top { display: flex; align-items: center; justify-content: space-between; padding-block: 16px 12px; padding-inline: 22px 14px }
     h1 { font-size: 22px; font-weight: 700 }
     .icon { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: var(--soft); flex: none;
             transition: background-color .2s, color .2s, opacity .2s, scale .32s var(--spring) }
@@ -390,13 +390,13 @@
     .unread .name { font-weight: 700 }
     .unread .snippet { color: var(--text); font-weight: 600 }
     .dot { width: 10px; height: 10px; border-radius: 50%; background: #a855f7; box-shadow: inset 0 1px 1px -.5px #ffffffb3; flex: none; align-self: center }
-    .online::after { content: ""; display: inline-block; width: 9px; height: 9px; margin-left: 7px; border-radius: 50%; background: #31c46b }
+    .online::after { content: ""; display: inline-block; width: 9px; height: 9px; margin-inline-start: 7px; border-radius: 50%; background: #31c46b }
     /* The conversation fills the pane; the header and the box for writing float over its ends. */
     .talk { position: relative; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; min-height: 0 }
-    .head, .dock { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 8px; padding: 14px 18px 14px 14px; pointer-events: none }
+    .head, .dock { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 8px; padding-block: 14px; padding-inline: 14px 18px; pointer-events: none }
     .head > *, .dock > * { pointer-events: auto }
     .dock:not(:has(> :not([hidden]))) { padding: 0 }
-    header { display: flex; align-items: center; gap: 12px; padding: 7px 10px 7px 20px; border-radius: 28px; min-height: 56px }
+    header { display: flex; align-items: center; gap: 12px; padding-block: 7px; padding-inline: 20px 10px; border-radius: 28px; min-height: 56px }
     .person { flex: 1; min-width: 0 }
     header .name { font-size: 16px; font-weight: 600 }
     header .snippet { display: block; color: var(--soft) }
@@ -407,8 +407,12 @@
     .messages { position: absolute; inset: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; overflow-anchor: none;
                 padding: calc(var(--head, 84px) + 8px) 26px calc(var(--dock, 78px) + 6px); scroll-padding: var(--head, 84px) 0 var(--dock, 78px);
                 --fade: linear-gradient(#0000 16px, #0006 30px, #0006 calc(var(--head, 84px) - 22px), #000 calc(var(--head, 84px) + 6px),
-                        #000 calc(100% - var(--dock, 78px) - 4px), #0006 calc(100% - var(--dock, 78px) + 22px), #0006 calc(100% - 30px), #0000 calc(100% - 16px)), linear-gradient(#000, #000) right / 15px 100% no-repeat;
+                        #000 calc(100% - var(--dock, 78px) - 4px), #0006 calc(100% - var(--dock, 78px) + 22px), #0006 calc(100% - 30px), #0000 calc(100% - 16px)), linear-gradient(#000, #000) var(--bar, right) / 15px 100% no-repeat;
                 -webkit-mask: var(--fade); mask: var(--fade) }
+    /* From right to left, the scroll bar is on the other side. Names and messages keep the direction of their own words. */
+    .app[dir=rtl] { --bar: left }
+    .app[dir=rtl] :is(.name, .snippet, .author, .bubble, textarea) { unicode-bidi: plaintext }
+    .app[dir=rtl] :is(.name, .snippet, .author) { text-align: right }
     .messages > :first-child { margin-top: auto }
     .note { align-self: center; color: var(--dim); font-size: 12px; padding: 14px 0 8px; text-align: center }
     .message { max-width: 72%; align-self: flex-start }
@@ -501,11 +505,11 @@
   const head = el('div', { className: 'head' }, header, notice)
   const dock = el('div', { className: 'dock' }, error, filesBar, form)
   const talk = el('div', { className: 'talk' }, head, messagesBox, dock)
-  const app = el('div', { className: 'app', lang: language },
+  const app = el('div', { className: 'app', lang: language, dir: direction },
     el('div', { className: 'side' },
       el('div', { className: 'top' }, say(el('h1'), { textContent: 'chats' }), original), search, chatsBox),
     talk)
-  const back = say(el('button', { className: 'back', type: 'button', onclick: () => setCustom(true) }), { textContent: 'back' })
+  const back = say(el('button', { className: 'back', dir: direction, type: 'button', onclick: () => setCustom(true) }), { textContent: 'back' })
   root.append(app, back)
 
   // Tells the app that ⌘A should select text here.
@@ -713,9 +717,11 @@
   const jump = row => {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const from = input.getBoundingClientRect(), to = row.getBoundingClientRect()
+    // Our messages are at the end of the line.
+    const [side, transformOrigin] = direction === 'rtl' ? ['left', '0 100%'] : ['right', '100% 100%']
     row.animate([
-      { transformOrigin: '100% 100%', transform: `translate(${from.right - to.right}px, ${from.bottom - to.bottom}px) scale(.8)` },
-      { transformOrigin: '100% 100%', transform: 'none' },
+      { transformOrigin, transform: `translate(${from[side] - to[side]}px, ${from.bottom - to.bottom}px) scale(.8)` },
+      { transformOrigin, transform: 'none' },
     ], { duration: 420, easing: 'cubic-bezier(.3, 1.3, .5, 1)' })
   }
 
@@ -851,9 +857,10 @@
   addEventListener(LANGUAGE, e => {
     const now = JSON.parse(e.detail)
     if (now.language === language) return
-    ;({ language, texts } = now)
+    ;({ language, direction, texts } = now)
     sessionStorage.setItem(LANGUAGE, e.detail)
     app.lang = language
+    app.dir = back.dir = direction
     for (const e of all('*', root)) if (e.says) say(e, {})
   })
 

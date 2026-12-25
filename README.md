@@ -32,7 +32,7 @@ It is small because it uses the browser engine that comes with your system.
 - **Sign-in help.** Import passwords from your browser and fill them in with a shortcut. On macOS you can also use a
   passkey from your phone for Google and Apple.
 - **A bar of your own.** Choose the icons, their order and one of two themes: classic or slow black-and-white waves.
-- **44 languages.** It starts in the language of your system, and you can [change it](#language) at any time.
+- **23 languages.** It starts in the language of your system, and you can [change it](#language) at any time.
 - **A look of glass**, dark or light like your system. With less transparency or motion set in the system, the app
   follows; on macOS a change of transparency shows after a restart, and on Linux that setting is not read.
 
@@ -78,11 +78,15 @@ On the first start the app speaks the language of your system, or American Engli
 another at the top of the list of apps or on the lock screen. It changes at once, and pages, unsent text and passwords
 that you are typing stay as they were. Until you choose, the app keeps following the system.
 
-It has the official languages of all European countries: Albanian, Armenian, Azerbaijani, Belarusian, Bosnian,
-Bulgarian, Catalan, Croatian, Czech, Danish, Dutch, English (US), Estonian, Finnish, French, Georgian, German, Greek,
-Hungarian, Icelandic, Irish, Italian, Kazakh, Latvian, Lithuanian, Luxembourgish, Macedonian, Maltese, Montenegrin,
-Norwegian (Bokmål and Nynorsk), Polish, Portuguese, Romanian, Romansh, Russian, Serbian (Cyrillic and Latin), Slovak,
-Slovenian, Spanish, Swedish, Turkish and Ukrainian.
+It has the languages that most people speak, from about 60 million up, and Polish. The list is grouped by continent,
+with American English first:
+
+- **Europe:** French, German, Italian, Polish, Portuguese, Russian and Spanish.
+- **Asia:** Arabic, Bengali, Chinese (simplified and traditional), Filipino, Hindi, Indonesian, Japanese, Korean,
+  Persian, Tamil, Thai, Turkish, Urdu and Vietnamese.
+
+In Arabic, Persian and Urdu the app is laid out from right to left. The icons on the bar keep your order, and messages
+keep the direction of their own words.
 
 > The translations were made by a machine and have not been checked by people who speak these languages.
 > [Corrections are welcome.](#where-things-are)
@@ -243,7 +247,7 @@ After changing `assets/icon.svg`, run `./scripts/icon.sh` to regenerate the othe
 - **To add a service,** add an entry to `SERVICES` in `src/services.rs` and its icon to `src/ui/icons/`.
 - **To correct a translation,** edit its file in `src/i18n/`. Keep the names and what is in braces, such as `{name}`.
 - **To add a text,** add it to `en-US.json` and to all the other files; `cargo test` names what is missing.
-- **To add a language,** add its file, its entry in `LANGUAGES` and its country in `STATES`, both in `src/i18n.rs`.
+- **To add a language,** add its file and its entry under its continent in `LANGUAGES` in `src/i18n.rs`.
 - **When Facebook changes its page,** start with the functions named at the top of `src/ui/messenger.js`.
 
 ## License

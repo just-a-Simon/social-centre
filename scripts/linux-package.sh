@@ -17,8 +17,8 @@ for file in src/i18n/*.json; do
   case $tag in
     en-US) key=Comment ;;
     pt-PT) key='Comment[pt]' ;;
-    sr-Cyrl) key='Comment[sr]' ;;
-    sr-Latn) key='Comment[sr@latin]' ;;
+    zh-Hans) key='Comment[zh_CN]' ;;
+    zh-Hant) key='Comment[zh_TW]' ;;
     *) key="Comment[$tag]" ;;
   esac
   text=$(sed -n 's/^ *"summary": "\(.*\)"$/\1/p' "$file")

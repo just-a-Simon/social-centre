@@ -310,10 +310,10 @@ mod tests {
             crate::i18n::from_system(&languages_in(read)).tag
         };
         assert_eq!(tag(&[("LANG", "de_AT.UTF-8")]), "de");
-        assert_eq!(tag(&[("LANG", "de_AT.UTF-8"), ("LC_MESSAGES", "sr_RS@latin")]), "sr-Latn");
-        assert_eq!(tag(&[("LANG", "de_AT.UTF-8"), ("LC_ALL", "cs_CZ.UTF-8")]), "cs");
+        assert_eq!(tag(&[("LANG", "de_AT.UTF-8"), ("LC_MESSAGES", "zh_TW.UTF-8")]), "zh-Hant");
+        assert_eq!(tag(&[("LANG", "de_AT.UTF-8"), ("LC_ALL", "ko_KR.UTF-8")]), "ko");
         assert_eq!(tag(&[("LANG", "de_AT.UTF-8"), ("LANGUAGE", "eu:es:fr")]), "es");
-        assert_eq!(tag(&[("LANG", "ka_GE.UTF-8"), ("LANGUAGE", "eu")]), "ka");
+        assert_eq!(tag(&[("LANG", "hi_IN.UTF-8"), ("LANGUAGE", "eu")]), "hi");
         assert_eq!(tag(&[("LANG", "C.UTF-8"), ("LANGUAGE", "pl")]), "en-US");
         assert_eq!(tag(&[]), "en-US");
     }

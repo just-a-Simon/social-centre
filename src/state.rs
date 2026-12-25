@@ -271,10 +271,10 @@ mod tests {
         // Saving other things does not choose a language.
         state.save(&path).unwrap();
         assert_eq!(State::load(&path).unwrap().language, None);
-        state.language = Some("uk".into());
+        state.language = Some("ru".into());
         state.save(&path).unwrap();
         assert_eq!(State::load(&path).unwrap(), state);
-        fs::write(&path, r#"{"language":"tlh","theme":"waves"}"#).unwrap();
+        fs::write(&path, r#"{"language":"cs","theme":"waves"}"#).unwrap();
         let state = State::load(&path).unwrap();
         fs::remove_file(&path).unwrap();
         assert_eq!((state.language, state.theme.as_str()), (None, "waves"));

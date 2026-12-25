@@ -3,7 +3,7 @@
 (() => {
   // This also runs on every page visited later, which needs no cover.
   if (Date.now() - /*OPENED*/0 > 15000) return
-  const { language, texts } = /*TEXTS*/{}
+  const { language, direction, texts } = /*TEXTS*/{}
   const el = (className, ...children) => {
     const e = document.createElement('div')
     e.className = className
@@ -12,6 +12,7 @@
   }
   const host = document.createElement('div')
   host.lang = language
+  host.dir = direction
   const root = host.attachShadow({ mode: 'closed' })
   const sheet = new CSSStyleSheet()
   sheet.replaceSync(`
