@@ -11,20 +11,38 @@
     if (/(^|\.)pinterest\.com$/.test(location.hostname)) {
       return [...document.scripts].some(s => s.textContent.includes('"is_authenticated":false'))
     }
+    // Facebook's public pages have two of these: one at the top and one in a window.
+    if (/(^|\.)facebook\.com$/.test(location.hostname) && [...document.querySelectorAll('input[name=pass]')].some(visible)) return true
     // Two fields mean a change of the password or a new account.
     const passwords = [...document.querySelectorAll('input[type=password]')].filter(visible)
     if (passwords.length === 1 && passwords[0].autocomplete !== 'new-password') return true
     if ([...document.querySelectorAll('input[autocomplete~=username]')].some(visible)) return true
-    if (/^\/(login|signin|uas\/login)\b/.test(location.pathname)) return true
+    if (/^\/(login|signin|uas\/login|authwall)\b/.test(location.pathname)) return true
     // WhatsApp's screen with the QR code.
     if (document.querySelector('[data-testid^=link_device_qr]')) return true
-    const offer = /^(log ?in|sign ?in|zaloguj( się)?)$/i
+    // The buttons of Reddit, TikTok and Twitch say what they are in every language.
+    const button = '#login-button, #header-login-button, #top-right-action-bar-login-button, [data-a-target=login-button]'
+    if ([...document.querySelectorAll(button)].some(visible)) return true
     // People post links with such names too. Those lead to other sites, some through l.facebook.com and the like.
     const site = host => host.split('.').slice(-2).join('.')
     const ours = e => !/^https?:$/.test(e.protocol)
       || (site(e.hostname) === site(location.hostname) && !/^(l|lm|out)\./.test(e.hostname))
-    return [...document.querySelectorAll('a, button, [role=button]')]
-      .some(e => offer.test((e.textContent || e.ariaLabel || '').trim()) && ours(e) && visible(e))
+    const label = e => (e.textContent || e.ariaLabel || '').trim()
+    // A link to the sign-in page, whatever it is called. Only at the top of the page: elsewhere anyone may have
+    // posted it, and in a menu it may add another account. Instagram and Threads do not mark their top.
+    const signIn = /^\/((accounts|auth|users?)\/)?(log[-_]?in|sign[-_]?in)(\/[a-z]{2})?\/?$/i
+    const top = /(^|\.)(instagram|threads)\.com$/.test(location.hostname) ? '*' : 'header, nav, [role=banner], [role=navigation]'
+    const content = 'main, article, dialog, [role=main], [role=article], [role=dialog], [role=menu]'
+    const leadsToSignIn = e => signIn.test(e.pathname) && !/\badd/i.test(e.search) && !/\w[./]\w/.test(label(e))
+      && e.closest(top) && !e.closest(content)
+    if ([...document.querySelectorAll('a[href]')].some(e => leadsToSignIn(e) && ours(e) && visible(e))) return true
+    // Last, words, for buttons that say nothing else. Only those that mean nothing but signing in: "Se connecter" is
+    // also LinkedIn's "Connect", and "Anmelden" may be for a newsletter. A missing one only keeps the page open.
+    const offer = new RegExp(`^(${[
+      'log ?in', 'sign ?in', 'zaloguj( się)?', 'einloggen', 'inloggen', 'logga in', 'logg inn', 'log ind', 'kirjaudu sisään',
+      'iniciar sesión', 'iniciar sessão', 'bejelentkezés', 'giriş yap', 'oturum aç',
+    ].join('|')})$`, 'i')
+    return [...document.querySelectorAll('a, button, [role=button]')].some(e => offer.test(label(e)) && ours(e) && visible(e))
   }
   // Text that the user has typed, or a code that they may have gone to look for.
   // What was searched for is in the address, so it is not lost.
