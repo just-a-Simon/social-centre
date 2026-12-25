@@ -1,7 +1,9 @@
 //! Linux: WebKitGTK. There is no unlock prompt that works on every desktop, so the
 //! app always uses its own master password here.
+mod ads;
+
 use super::SecretResult;
-use crate::{BAR_HEIGHT, Msg, i18n::{Problem, text}, services::{self, Service}};
+use crate::{BAR_HEIGHT, Msg, ads::{hosts, rules}, i18n::{Problem, text}, services::{self, Service}, state};
 use gtk::prelude::*;
 use muda::Menu;
 use std::{cell::Cell, path::PathBuf, rc::Rc};
@@ -152,6 +154,11 @@ pub fn configure<'a>(
 pub fn view_created(view: &WebView, index: Option<usize>, proxy: &EventLoopProxy<Msg>) {
     let Some(index) = index else { return };
     let view = view.webview();
+    if services::get(index).refuses_ad_requests()
+        && let Some(page) = view.user_content_manager()
+    {
+        ads::attach(page);
+    }
     let crashed = proxy.clone();
     view.connect_web_process_terminated(move |_, _| {
         let _ = crashed.send_event(Msg::Crashed(index));
@@ -175,6 +182,11 @@ pub fn view_created(view: &WebView, index: Option<usize>, proxy: &EventLoopProxy
             let _ = proxy.send_event(Msg::Downloaded(index, host, !ended.get()));
         });
     });
+}
+
+/// Pages opened later refuse requests to advertising networks.
+pub fn prepare_ads() {
+    ads::prepare(&rules(hosts()), &state::data_dir().join("ads"));
 }
 
 /// wry can open popups by itself, but leaves an empty window behind when the page calls

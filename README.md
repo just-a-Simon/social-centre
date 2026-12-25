@@ -29,6 +29,8 @@ It is small because it uses the browser engine that comes with your system.
   awake, and so does a page with unsent text or a chosen photo, a call, something playing, a download or an open
   sign-in window.
 - **A calmer Messenger.** Only chats, names and the conversation, in a dark or light look.
+- **Fewer adverts.** Requests to advertising networks are refused and sponsored posts are hidden, without an extension.
+  [What it can and cannot do](#adverts)
 - **Sign-in help.** Import passwords from your browser and fill them in with a shortcut. On macOS you can also use a
   passkey from your phone for Google and Apple.
 - **A bar of your own.** Choose the icons, their order and one of two themes: classic or slow black-and-white waves.
@@ -118,6 +120,44 @@ It is dark or light like your system until you choose with the button in the hea
 
 Under your latest messages it says how far they got: *Sent*, *Delivered*, *Read* or *Not delivered*.
 
+### Adverts
+
+There is nothing to turn on. The app works in two ways:
+
+1. **Requests to about 150 advertising and tracking networks are refused** by the browser engine itself, before anything is
+   sent. A site may still load from its own domain.
+2. **Adverts that a site serves by itself are hidden**, also those that come with scrolling: sponsored posts on Facebook,
+   Instagram, Threads, X, LinkedIn, TikTok and Pinterest, adverts between posts on Reddit and Tumblr, between videos on
+   YouTube, and next to the page on Facebook, LinkedIn and Twitch. On all sites the empty places of advertising networks go too.
+
+A post that is hidden by mistake is worse than an advert that is shown, so when in doubt the app shows it:
+
+- A post disappears only with a sign that ordinary posts do not have, or with a label such as *Sponsored* in the place where
+  others have their date. The size of a frame or its place on the page is never enough.
+- Chats are not searched at all: Messenger, WhatsApp, Discord, Snapchat and messages in other services. Windows that wait
+  for an answer, such as those about cookies, sign-in forms, captchas and players stay too.
+- Paid partnerships of people you follow are posts, not adverts.
+
+What still gets through:
+
+- **Adverts inside videos** on YouTube, Twitch and TikTok, and in stories. For YouTube no requests are refused at all, as its
+  player may stop working without them.
+- **Promoted trends on X, promoted jobs on LinkedIn** and adverts that look like any other part of the page.
+- **Adverts with a label that the app does not know.** It knows labels in its own languages, but nobody has checked them on
+  the real pages in each one. When a service changes its page, its sponsored posts may come back until the app is updated.
+- **Sponsored posts that look different from what the app expects.** So far only Reddit and YouTube have been checked on the real
+  pages, without an account. The rest follows descriptions of these pages.
+- **Smaller networks**, mostly on sites that you add yourself. The list is short and comes with the app; nothing is
+  downloaded later.
+
+Some sites ask you to turn off ad blockers. There is no switch for that yet.
+
+| System | How requests are refused | Differences |
+|---|---|---|
+| macOS | content rules of WebKit, as in Safari's blockers | also in the windows that pages open |
+| Linux | content filters of WebKitGTK | not in the windows that pages open |
+| Windows | WebView2 asks the app about addresses that look like adverts | not in the windows that pages open; WebView2 older than version 122 does not ask about frames of other sites |
+
 ## Shortcuts
 
 | Action | macOS | Windows and Linux |
@@ -161,7 +201,8 @@ see you as they would in a browser.
 - If the file with these gets damaged, a copy, `state.json.broken`. Until you delete it, the data of other sites is not
   cleaned up on macOS.
 - For Messenger: people's names and the addresses of the top 20 chats, so that the list shows at once. Never messages.
-- An error log without passwords, messages or addresses. It never leaves your computer.
+- An error log without passwords, messages or addresses. It never leaves your computer. It does not say which adverts
+  were refused or hidden.
 
 These are in `~/Library/Application Support/SocialCentre` on macOS, `%LOCALAPPDATA%\SocialCentre` on Windows and
 `~/.local/share/SocialCentre` on Linux. The Messenger names and chats are kept with the data of the page.
@@ -194,6 +235,7 @@ These are in `~/Library/Application Support/SocialCentre` on macOS, `%LOCALAPPDA
 
 | Problem | What to do |
 |---|---|
+| Adverts from other networks show up everywhere | Look for `ads.filter.unavailable` in the log: the engine did not accept the list. |
 | Nothing starts on Windows 10 | Install the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) from Microsoft. |
 | Messenger shows no chats | Click the window button next to **Chats** and check whether the page asks for a sign-in or a PIN. |
 | No QR code for a passkey | Turn on Bluetooth and allow it for Social Centre in **System Settings → Privacy & Security → Bluetooth**. |
@@ -225,7 +267,10 @@ npm ci && npx playwright install webkit    # once
 npm test
 ```
 
-The results go to `dist/`. GitHub Actions builds and tests every change on `main` on all three systems, and
+`cargo test` also opens a small hidden window and checks that the engine of your system refuses adverts. The pages come from
+the test itself. On Linux it needs a display, such as the one from `xvfb-run`, and is skipped without it.
+
+The results of the builds go to `dist/`. GitHub Actions builds and tests every change on `main` on all three systems, and
 every pull request on Linux and Windows. It also runs clippy and looks for known vulnerabilities in the
 dependencies. Run `cargo test` and `cargo clippy --all-targets` on a Mac before merging.
 
@@ -240,15 +285,20 @@ After changing `assets/icon.svg`, run `./scripts/icon.sh` to regenerate the othe
 | `src/platform/` | everything that depends on the system |
 | `src/password.rs`, `src/vault.rs` | master password, importing and storing logins |
 | `src/i18n.rs`, `src/i18n/` | languages: the list, the choice at the first start, the texts |
+| `src/ads.rs`, `src/ads/hosts.txt` | which requests are refused; `ads.rs` in `src/platform/` hands the list to the engine |
 | `src/state.rs`, `src/log.rs` | saved state, error log |
-| `src/ui/` | bar, lock screen, Messenger view, unread counts, noticing who is signed out, filling in logins, passkeys |
+| `src/ui/` | bar, lock screen, Messenger view, unread counts, noticing who is signed out, hiding adverts, filling in logins, passkeys |
 | `tests/ui/` | tests of the scripts that run inside pages |
+| `tests/ads.rs` | test of refusing requests, in the real engine |
 | `vendor/webauthn-authenticator-rs/` | phone passkey protocol, a copy with [small changes](vendor/webauthn-authenticator-rs/README.md) |
 
 - **To add a service,** add an entry to `SERVICES` in `src/services.rs` and its icon to `src/ui/icons/`.
 - **To correct a translation,** edit its file in `src/i18n/`. Keep the names and what is in braces, such as `{name}`.
 - **To add a text,** add it to `en-US.json` and to all the other files; `cargo test` names what is missing.
 - **To add a language,** add its file and its entry under its continent in `LANGUAGES` in `src/i18n.rs`.
+- **To refuse requests to another network,** add its host to `src/ads/hosts.txt`. The top of the file says what must not be there.
+- **When sponsored posts come back,** start with `SITES` in `src/ui/hide-ads.js`. Add an ordinary post that looks similar
+  to `tests/ui/ads.spec.js` as well.
 - **When Facebook changes its page,** start with the functions named at the top of `src/ui/messenger.js`.
 
 ## License
@@ -260,6 +310,9 @@ Parts by others keep their own terms:
 - `vendor/webauthn-authenticator-rs/` is under the [Mozilla Public License 2.0](vendor/webauthn-authenticator-rs/LICENSE).
 - The service icons come from [simple-icons](https://github.com/simple-icons/simple-icons) (CC0 1.0).
 - Libraries listed in `Cargo.toml` are under their own licenses.
+
+The list of advertising networks was written for this project. Larger ones, such as [EasyList](https://easylist.to/pages/licence.html),
+are under the GPL 3 or CC BY-SA 3.0, and those terms would then apply to parts of this app as well.
 
 Social Centre is an independent project, not affiliated with or endorsed by any of the services it shows. Their names and
 logos are trademarks of their owners.

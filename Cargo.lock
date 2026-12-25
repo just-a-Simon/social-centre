@@ -3810,6 +3810,7 @@ dependencies = [
  "webauthn-authenticator-rs",
  "webauthn-rs-proto",
  "webkit2gtk",
+ "webkit2gtk-sys",
  "webview2-com",
  "windows 0.62.2",
  "windows-future 0.3.2",

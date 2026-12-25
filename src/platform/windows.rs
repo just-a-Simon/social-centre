@@ -1,7 +1,9 @@
 //! Windows: WebView2, Windows Hello and DPAPI.
+mod ads;
+
 pub use super::child::Host;
 use super::SecretResult;
-use crate::{Msg, i18n::{self, Problem}, services::{self, Service}, state};
+use crate::{Msg, ads::{hosts, is_ad, patterns}, i18n::{self, Problem}, services::{self, Service}, state};
 use muda::Menu;
 use std::{
     os::windows::ffi::OsStringExt,
@@ -231,6 +233,12 @@ pub fn configure<'a>(
 pub fn view_created(view: &WebView, index: Option<usize>, proxy: &EventLoopProxy<Msg>) {
     if let Some(index) = index {
         watch_for_crashes(view, index, proxy.clone());
+        let service = services::get(index);
+        if service.refuses_ad_requests()
+            && let Err(error) = ads::attach(view, patterns(hosts()), |url| is_ad(hosts(), url, |host| service.owns_host(host)))
+        {
+            crate::log::warn("ads.filter.unavailable", serde_json::json!({ "code": error.code().to_string() }));
+        }
     }
     let proxy = proxy.clone();
     let handler = AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
@@ -295,6 +303,9 @@ fn shortcut(key: u32, shift: bool) -> Option<String> {
     };
     Some(command.into())
 }
+
+/// Nothing to prepare: each page gets its own filter in `view_created`.
+pub fn prepare_ads() {}
 
 /// WebView2 makes the window itself, so its later navigations are not checked here.
 pub fn open_popup(

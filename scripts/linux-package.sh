@@ -5,7 +5,8 @@ cpu=$1
 out=${OUT:-/dist}
 target=${CARGO_TARGET_DIR:-target}
 cargo clippy --release --locked --all-targets -- -D warnings
-cargo test --release --locked
+# One of the tests opens a window.
+xvfb-run -a cargo test --release --locked
 cargo build --release --locked
 root=$(mktemp -d)
 install -Dm755 "$target/release/social-centre" "$root/usr/bin/social-centre"

@@ -1,6 +1,7 @@
 // No console window next to the app on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod ads;
 mod i18n;
 mod log;
 mod menu;
@@ -1083,7 +1084,6 @@ impl App {
         let gate = self.gate.clone();
         // No IPC handler here: web pages get no way to talk to the app.
         let builder = WebViewBuilder::new_with_web_context(&mut self.web_context)
-            .with_url(self.state.url_for(index))
             .with_back_forward_navigation_gestures(true)
             .with_accept_first_mouse(true)
             .with_visible(visible)
@@ -1139,9 +1139,16 @@ impl App {
                 // Also in frames, which may have players and windows of their own.
                 .with_initialization_script_for_main_only(KEEPS_AWAKE, false)
         };
+        let builder = if service.hides_ads() {
+            builder.with_initialization_script_for_main_only(ads::page_script(), true)
+        } else {
+            builder
+        };
         let builder = platform::configure(builder, index, service, &self.proxy);
         let view = self.host.build_content(&self.window, builder)?;
         platform::view_created(&view, Some(index), &self.proxy);
+        // Only now: on Windows, requests can be blocked only by what was there before the page.
+        view.load_url(self.state.url_for(index))?;
         Ok(view)
     }
 
@@ -1378,6 +1385,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     let mut web_context = WebContext::new((!cfg!(target_os = "macos")).then_some(web_dir));
 
+    platform::prepare_ads();
     let host = platform::Host::new(&window);
     let shell_proxy = proxy.clone();
     let shell = WebViewBuilder::new_with_web_context(&mut web_context)

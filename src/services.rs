@@ -342,6 +342,17 @@ impl Service {
         self.domains.iter().any(|d| in_domain(host, d))
     }
 
+    /// Whether sponsored posts are looked for. Never in chats: nothing may hide a message there.
+    pub fn hides_ads(&self) -> bool {
+        self.category != CHATS
+    }
+
+    /// Whether requests to advertising networks are refused. YouTube asks them before a video and may refuse to play
+    /// without an answer, while its adverts come from its own hosts anyway.
+    pub fn refuses_ad_requests(&self) -> bool {
+        self.id != "youtube"
+    }
+
     /// Whether signing in to one of the two signs in to the other.
     pub fn shares_account(&self, other: &Service) -> bool {
         self.id != other.id && self.domains.iter().any(|d| other.domains.contains(d))
@@ -570,6 +581,18 @@ mod tests {
         assert!(!service("tiktok").allows("https://x.com/home"));
         assert!(!service("messenger").allows("https://business.facebook.com/"));
         assert!(service("facebook").allows("https://business.facebook.com/"));
+    }
+
+    #[test]
+    fn chats_are_never_searched_for_adverts() {
+        for id in ["messenger", "whatsapp", "discord", "snapchat"] {
+            assert!(!service(id).hides_ads(), "{id}");
+        }
+        for id in ["facebook", "instagram", "x", "tiktok", "linkedin", "reddit", "youtube"] {
+            assert!(service(id).hides_ads(), "{id}");
+        }
+        assert!(get(add_custom("adverts.example").unwrap()).hides_ads());
+        assert!(!service("youtube").refuses_ad_requests() && service("messenger").refuses_ad_requests());
     }
 
     #[test]
