@@ -246,6 +246,8 @@ struct Sleep {
     refused: HashMap<usize, &'static str>,
     /// How many files each is downloading.
     downloads: HashMap<usize, usize>,
+    /// When each last opened a window, for signing in perhaps.
+    windows: HashMap<usize, Instant>,
 }
 
 impl Sleep {
@@ -281,6 +283,17 @@ impl Sleep {
         index != active && !keep_alive && self.due.get(&index).is_some_and(|&when| now >= when)
     }
 
+    fn window_opened(&mut self, index: usize, now: Instant) {
+        self.start(index, now);
+        self.windows.insert(index, now);
+    }
+
+    /// Whether closing the page would break off a download or, perhaps, signing in. Not every window can be
+    /// followed until it closes: frames of other sites, such as Google's button, open their own.
+    fn is_busy(&self, index: usize, now: Instant) -> bool {
+        self.is_downloading(index) || self.windows.get(&index).is_some_and(|&when| now < when + Self::AFTER)
+    }
+
     fn is_downloading(&self, index: usize) -> bool {
         self.downloads.contains_key(&index)
     }
@@ -302,6 +315,7 @@ impl Sleep {
         self.due.remove(&index);
         self.refused.remove(&index);
         self.downloads.remove(&index);
+        self.windows.remove(&index);
     }
 }
 
@@ -443,7 +457,7 @@ impl App {
             Msg::Strayed(index, host) => self.come_back(index, host),
             Msg::MaySleep(index, None) => self.fall_asleep(index),
             Msg::MaySleep(index, Some(reason)) => self.stay_awake(index, reason),
-            Msg::PopupOpened(index) => self.sleep.start(index, Instant::now()),
+            Msg::PopupOpened(index) => self.sleep.window_opened(index, Instant::now()),
             Msg::Downloading(index) => self.sleep.download_started(index),
             Msg::Downloaded(index, host, true) => {
                 self.sleep.download_ended(index);
@@ -908,6 +922,10 @@ impl App {
         let before = self.accounts[index].signed_out;
         self.accounts[index].note(signed_out);
         if self.accounts[index].is_signed_out() && index != self.active {
+            // It is asked again every few seconds.
+            if self.sleep.is_busy(index, Instant::now()) {
+                return;
+            }
             log::info("webview.closed", json!({ "service": services::get(index).id, "reason": "signed_out" }));
             self.close(index);
         } else if before && !signed_out {
@@ -1490,6 +1508,26 @@ mod tests {
         for reason in Sleep::REASONS {
             assert!(MAY_SLEEP.contains(&format!("'{reason}'")) || KEEPS_AWAKE.contains(&format!("'{reason}'")), "{reason}");
         }
+    }
+
+    #[test]
+    fn a_download_or_a_new_window_keeps_a_guest_page_open() {
+        let (mut sleep, now) = (Sleep::default(), Instant::now());
+        assert!(!sleep.is_busy(1, now));
+        sleep.download_started(1);
+        assert!(sleep.is_busy(1, now));
+        sleep.download_ended(1);
+        assert!(!sleep.is_busy(1, now));
+
+        sleep.window_opened(1, now);
+        assert!(sleep.is_busy(1, now + Duration::from_secs(599)));
+        assert!(!sleep.is_busy(1, now + Duration::from_secs(600)));
+        assert!(!sleep.is_busy(2, now));
+        // Looking at the page does not end what goes on in the window.
+        sleep.start(1, now);
+        assert!(sleep.is_busy(1, now));
+        sleep.forget(1);
+        assert!(!sleep.is_busy(1, now));
     }
 
     #[test]

@@ -38,5 +38,7 @@
   const anyUnfinished = root => [...root.querySelectorAll('*')]
     .some(e => (unfinished(e) && visible(e)) || (e.shadowRoot && anyUnfinished(e.shadowRoot)))
   if (!signedOut()) return false
+  // Something plays, or a window is open where someone may be signing in; `keeps-awake.js` knows.
+  if (window[Symbol.for('social-centre-awake')]?.()) return null
   return anyUnfinished(document) ? null : true
 })()
