@@ -185,8 +185,8 @@ These are in `~/Library/Application Support/SocialCentre` on macOS, `%LOCALAPPDA
   Choose its icon to try again.
 - **On Windows,** a separate window opened by a page is not checked again when it moves on to another address.
 - **A service you are not signed in to** is closed within seconds of leaving it and loads again when you choose it. That
-  also goes for sites you only browse as a guest. A page stays open while it holds text you have typed or waits for a
-  code from a message.
+  also goes for sites you only browse as a guest. A page stays open while it holds text you have typed, waits for a
+  code from a message, downloads a file or has a sign-in window open.
 - **Unsent text** survives switching and locking, but not a restart.
 
 ## Troubleshooting
