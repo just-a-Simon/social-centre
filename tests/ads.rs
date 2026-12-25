@@ -62,7 +62,7 @@ fn answer(stream: TcpStream, port: u16, requests: &Requests) -> std::io::Result<
         let ad = format!("http://{AD_HOST}:{port}{name}");
         format!(
             "<!doctype html><img src='{ad}/ad.png'><script src='{ad}/ad.js'></script><iframe src='{ad}/frame'></iframe>
-             <img src='http://127.0.0.1:{port}{name}/picture?from={AD_HOST}/'>"
+             <img src='http://127.0.0.1:{port}{name}/picture?from={AD_HOST}:{port}/'>"
         )
     });
     requests.lock().unwrap().push(format!("{host}{path}"));
@@ -94,13 +94,19 @@ fn prepare() {
     engine::prepare(&ads::rules(ads::hosts().chain([AD_HOST])), &std::env::temp_dir().join("social-centre-ads-test"));
 }
 
-fn attach(view: &WebView) {
+/// `port` is a part of the address on Windows, where a pattern covers only the usual one.
+#[cfg_attr(not(windows), allow(unused_variables))]
+fn attach(view: &WebView, port: u16) {
     #[cfg(target_os = "macos")]
     engine::attach(wry::WebViewExtMacOS::manager(view));
     #[cfg(target_os = "linux")]
     engine::attach(webkit2gtk::WebViewExt::user_content_manager(&wry::WebViewExtUnix::webview(view)).unwrap());
     #[cfg(windows)]
-    engine::attach(view, ads::patterns([AD_HOST].into_iter()), |url| ads::is_ad([AD_HOST].into_iter(), url, |_| false)).unwrap();
+    {
+        let host = format!("{AD_HOST}:{port}");
+        let patterns: Vec<_> = ads::patterns([host.as_str()].into_iter()).collect();
+        engine::attach(view, patterns.into_iter(), |url| ads::is_ad([AD_HOST].into_iter(), url, |_| false)).unwrap();
+    }
 }
 
 fn main() {
@@ -136,7 +142,7 @@ fn main() {
     };
     let (plain, filtered) = (new_view(), new_view());
     prepare();
-    attach(&filtered);
+    attach(&filtered, port);
 
     let load = move |view: &WebView, host: &str, name: &str| view.load_url(&format!("http://{host}:{port}/{name}/page")).unwrap();
     // Whether each of these was asked for. Pictures may be asked for twice.
@@ -162,6 +168,7 @@ fn main() {
             own = true;
             // On Windows the app itself tells which hosts belong to the site.
             if cfg!(windows) {
+                println!("adverts were refused and the rest was loaded");
                 exit(0);
             }
             return load(&filtered, AD_HOST, "own");
