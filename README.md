@@ -149,6 +149,7 @@ see you as they would in a browser.
 
 - It protects the app window. It does not encrypt your signed-in sessions on the disk; use FileVault, BitLocker or LUKS
   for that.
+- Locking closes the windows that pages have opened, and they cannot open new ones until you unlock.
 - The master password cannot be recovered. **I forgot my password** deletes the imported logins and
   signs you out everywhere. If that is interrupted, the app finishes it at the next start before anything else.
 - If Touch ID or Windows Hello worked before but is missing now, you can try again or start over in the same way.

@@ -18,9 +18,11 @@ use serde_json::json;
 use services::{NewWindow, unread_from_title};
 use state::{State, THEMES};
 use std::{
+    cell::{Cell, RefCell},
     collections::{HashMap, HashSet},
     path::PathBuf,
     process::ExitCode,
+    rc::Rc,
     sync::Arc,
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -319,6 +321,34 @@ impl Sleep {
     }
 }
 
+/// Keeps pages from opening windows over the lock screen. They go on running under it, and may ask for
+/// a window without a click.
+#[derive(Default)]
+struct Gate {
+    unlocked: Cell<bool>,
+    /// The services that were refused a window since the app was locked.
+    refused: RefCell<HashSet<usize>>,
+}
+
+impl Gate {
+    fn set_unlocked(&self, unlocked: bool) {
+        self.unlocked.set(unlocked);
+        self.refused.borrow_mut().clear();
+    }
+
+    /// What the service at `index` gets when it is allowed `wanted`.
+    fn check(&self, index: usize, wanted: NewWindow) -> NewWindow {
+        if self.unlocked.get() || wanted != NewWindow::Popup {
+            return wanted;
+        }
+        // Once is enough: a page may try again and again.
+        if self.refused.borrow_mut().insert(index) {
+            log::info("popup.blocked", json!({ "service": services::get(index).id, "reason": "locked" }));
+        }
+        NewWindow::Block
+    }
+}
+
 struct App {
     // Fields are dropped in order: web views before the context and the window.
     shell: WebView,
@@ -344,6 +374,8 @@ struct App {
     active: usize,
     /// Present only while unlocked.
     vault: Option<Vault>,
+    /// Open while there is a vault.
+    gate: Rc<Gate>,
     native_unlock: bool,
     /// Already in the log; saving is tried again every few seconds.
     save_failed: bool,
@@ -413,6 +445,7 @@ impl App {
                             log::error("unlock.marker.failed", json!({ "error": error.to_string() }));
                         }
                         self.vault = Some(vault);
+                        self.gate.set_unlocked(true);
                         self.sync_shell("");
                         // Without the old state, the user's own sites would look like strangers.
                         if !self.state_unread && !state::broken_path(&self.state_path).exists() {
@@ -738,6 +771,7 @@ impl App {
     fn lock(&mut self) {
         self.save();
         self.vault = None;
+        self.gate.set_unlocked(false);
         self.drawer = 0.0;
         platform::close_popups(&self.window, &self.shell);
         for index in 0..self.views.len() {
@@ -1038,6 +1072,7 @@ impl App {
         let service = services::get(index);
         let visible = index == self.active;
         let (title, load, popup) = (self.proxy.clone(), self.proxy.clone(), self.proxy.clone());
+        let gate = self.gate.clone();
         // No IPC handler here: web pages get no way to talk to the app.
         let builder = WebViewBuilder::new_with_web_context(&mut self.web_context)
             .with_url(self.state.url_for(index))
@@ -1065,7 +1100,7 @@ impl App {
                 };
                 let _ = load.send_event(msg);
             })
-            .with_new_window_req_handler(move |url, features| match service.new_window(&url) {
+            .with_new_window_req_handler(move |url, features| match gate.check(index, service.new_window(&url)) {
                 NewWindow::Popup => {
                     let _ = popup.send_event(Msg::PopupOpened(index));
                     platform::open_popup(features, service, &popup)
@@ -1362,6 +1397,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         unread_misses: Misses::default(),
         active: state.active_index(),
         vault: None,
+        gate: Rc::default(),
         native_unlock: check_native_unlock(),
         save_failed: false,
         quit: false,
@@ -1599,6 +1635,25 @@ mod tests {
         assert!(!account.is_signed_out() && !account.is_signed_in());
         account.note(false);
         assert!(account.is_signed_in());
+    }
+
+    #[test]
+    fn no_window_opens_over_the_lock_screen() {
+        let gate = Gate::default();
+        // Locked from the start.
+        assert_eq!(gate.check(1, NewWindow::Popup), NewWindow::Block);
+        gate.set_unlocked(true);
+        assert_eq!(gate.check(1, NewWindow::Popup), NewWindow::Popup);
+        assert_eq!(gate.check(1, NewWindow::Block), NewWindow::Block);
+        gate.set_unlocked(false);
+        assert!(gate.refused.borrow().is_empty());
+        for _ in 0..2 {
+            assert_eq!(gate.check(1, NewWindow::Popup), NewWindow::Block);
+        }
+        assert_eq!(gate.refused.borrow().len(), 1);
+        // A file shows no window.
+        let file = || NewWindow::Download("https://cdn.fbsbx.com/a".into());
+        assert_eq!(gate.check(1, file()), file());
     }
 
     #[test]
