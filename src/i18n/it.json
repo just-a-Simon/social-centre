@@ -159,9 +159,12 @@
     "chats": "Chat",
     "search": "Cerca nell’elenco",
     "original": "Mostra la pagina originale (accesso, PIN, chiamate)",
+    "original_plain": "Mostra la pagina originale",
+    "home": "Vai a {name}",
     "light": "Tema chiaro",
     "dark": "Tema scuro",
-    "asks": "Messenger chiede qualcosa, per esempio il PIN delle chat cifrate.",
+    "asks": "{name} chiede qualcosa, per esempio il PIN delle chat cifrate.",
+    "asks_plain": "{name} chiede qualcosa.",
     "show": "Mostra",
     "back": "Torna alla mia vista",
     "remove": "Rimuovi",
@@ -184,8 +187,8 @@
     "not_opened": "La conversazione non si è aperta. Sceglila di nuovo.",
     "not_ready": "La conversazione non è ancora pronta.",
     "no_attaching": "Impossibile allegare il file.",
-    "file_refused": "Messenger non ha accettato il file.",
-    "text_refused": "Messenger non ha accettato il testo.",
+    "file_refused": "{name} non ha accettato il file.",
+    "text_refused": "{name} non ha accettato il testo.",
     "unsure": "Non si sa se il messaggio è stato inviato. Controlla nella vista originale."
   }
 }

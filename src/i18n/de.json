@@ -159,9 +159,12 @@
     "chats": "Chats",
     "search": "Liste durchsuchen",
     "original": "Originalseite anzeigen (Anmeldung, PIN, Anrufe)",
+    "original_plain": "Originalseite anzeigen",
+    "home": "Zu {name}",
     "light": "Helles Design",
     "dark": "Dunkles Design",
-    "asks": "Messenger fragt etwas ab, zum Beispiel die PIN für verschlüsselte Chats.",
+    "asks": "{name} fragt etwas ab, zum Beispiel die PIN für verschlüsselte Chats.",
+    "asks_plain": "{name} fragt etwas ab.",
     "show": "Anzeigen",
     "back": "Zurück zu meiner Ansicht",
     "remove": "Entfernen",
@@ -184,8 +187,8 @@
     "not_opened": "Die Unterhaltung wurde nicht geöffnet. Wähle sie noch einmal aus.",
     "not_ready": "Die Unterhaltung ist noch nicht bereit.",
     "no_attaching": "Die Datei kann nicht angehängt werden.",
-    "file_refused": "Messenger hat die Datei nicht angenommen.",
-    "text_refused": "Messenger hat den Text nicht angenommen.",
+    "file_refused": "{name} hat die Datei nicht angenommen.",
+    "text_refused": "{name} hat den Text nicht angenommen.",
     "unsure": "Es ist nicht bekannt, ob die Nachricht gesendet wurde. Sieh in der Originalansicht nach."
   }
 }

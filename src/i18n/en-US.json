@@ -159,9 +159,12 @@
     "chats": "Chats",
     "search": "Search the list",
     "original": "Show the original page (sign-in, PIN, calls)",
+    "original_plain": "Show the original page",
+    "home": "Go to {name}",
     "light": "Light theme",
     "dark": "Dark theme",
-    "asks": "Messenger is asking for something, such as the PIN for encrypted chats.",
+    "asks": "{name} is asking for something, such as the PIN for encrypted chats.",
+    "asks_plain": "{name} is asking for something.",
     "show": "Show",
     "back": "Back to my view",
     "remove": "Remove",
@@ -184,8 +187,8 @@
     "not_opened": "The conversation did not open. Choose it again.",
     "not_ready": "The conversation is not ready yet.",
     "no_attaching": "The file cannot be attached.",
-    "file_refused": "Messenger did not accept the file.",
-    "text_refused": "Messenger did not accept the text.",
+    "file_refused": "{name} did not accept the file.",
+    "text_refused": "{name} did not accept the text.",
     "unsure": "It is not known whether the message was sent. Check in the original view."
   }
 }

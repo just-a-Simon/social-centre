@@ -159,9 +159,12 @@
     "chats": "Discussions",
     "search": "Rechercher dans la liste",
     "original": "Afficher la page d’origine (connexion, code PIN, appels)",
+    "original_plain": "Afficher la page d’origine",
+    "home": "Aller sur {name}",
     "light": "Thème clair",
     "dark": "Thème sombre",
-    "asks": "Messenger demande quelque chose, par exemple le code PIN des discussions chiffrées.",
+    "asks": "{name} demande quelque chose, par exemple le code PIN des discussions chiffrées.",
+    "asks_plain": "{name} demande quelque chose.",
     "show": "Afficher",
     "back": "Revenir à ma vue",
     "remove": "Retirer",
@@ -184,8 +187,8 @@
     "not_opened": "La conversation ne s’est pas ouverte. Choisissez-la de nouveau.",
     "not_ready": "La conversation n’est pas encore prête.",
     "no_attaching": "Impossible de joindre le fichier.",
-    "file_refused": "Messenger n’a pas accepté le fichier.",
-    "text_refused": "Messenger n’a pas accepté le texte.",
+    "file_refused": "{name} n’a pas accepté le fichier.",
+    "text_refused": "{name} n’a pas accepté le texte.",
     "unsure": "Impossible de savoir si le message a été envoyé. Vérifiez dans la vue d’origine."
   }
 }

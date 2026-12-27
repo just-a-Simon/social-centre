@@ -159,9 +159,12 @@
     "chats": "Czaty",
     "search": "Szukaj na liście",
     "original": "Pokaż oryginalną stronę (logowanie, PIN, połączenia)",
+    "original_plain": "Pokaż oryginalną stronę",
+    "home": "Otwórz {name}",
     "light": "Jasny motyw",
     "dark": "Ciemny motyw",
-    "asks": "Messenger o coś pyta, np. o kod PIN do szyfrowanych rozmów.",
+    "asks": "{name} o coś pyta, np. o kod PIN do szyfrowanych rozmów.",
+    "asks_plain": "{name} o coś pyta.",
     "show": "Pokaż",
     "back": "Wróć do mojego widoku",
     "remove": "Usuń",
@@ -184,8 +187,8 @@
     "not_opened": "Rozmowa się nie otworzyła. Wybierz ją jeszcze raz.",
     "not_ready": "Rozmowa nie jest jeszcze gotowa.",
     "no_attaching": "Nie można dołączyć pliku.",
-    "file_refused": "Messenger nie przyjął pliku.",
-    "text_refused": "Messenger nie przyjął tekstu.",
+    "file_refused": "{name} nie przyjął pliku.",
+    "text_refused": "{name} nie przyjął tekstu.",
     "unsure": "Nie wiadomo, czy wiadomość wyszła. Sprawdź w oryginalnym widoku."
   }
 }
