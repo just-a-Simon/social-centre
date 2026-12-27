@@ -99,6 +99,61 @@ test('a click opens the chat on the page, and a message goes there', async ({ pa
   await expect.poll(() => sent(page)).toEqual([['/direct/t/22/', 'Do Bartka', 0]])
 })
 
+test('a click that the page forgets is repeated', async ({ page }) => {
+  await start(page)
+  await expect(names(page)).toHaveCount(3)
+  await page.evaluate(() => {
+    const row = document.querySelectorAll('#rows [role=button]')[1], click = row.onclick
+    window.forgotten = 0
+    row.onclick = () => { window.forgotten++; row.onclick = click }
+  })
+  await names(page).nth(1).click()
+  await expect(page.locator('.message')).toHaveText('Nowe')
+  expect(await page.evaluate(() => [window.forgotten, window.instagram.opened])).toEqual([1, ['22']])
+})
+
+test('of two chats chosen quickly, the last one opens', async ({ page }) => {
+  await start(page)
+  await expect(names(page)).toHaveCount(3)
+  await page.evaluate(() => { for (const row of document.querySelectorAll('#rows [role=button]')) { const click = row.onclick; row.onclick = () => { row.onclick = click } } })
+  await names(page).nth(1).click()
+  await names(page).nth(0).click()
+  await expect(page.locator('.message')).toHaveText([/W grupie/, /Też/])
+  await page.waitForTimeout(1500)
+  expect(await page.evaluate(() => window.instagram.opened)).toEqual(['33'])
+})
+
+test('a chat that the page has no row for never costs a draft', async ({ page }) => {
+  await start(page)
+  await expect(names(page)).toHaveCount(3)
+  await page.evaluate(() => { document.querySelector('#rows').replaceChildren(); window.same = true })
+  await ours(page).fill('Szkic')
+  await names(page).nth(1).click()
+  await page.waitForTimeout(2500)
+  expect(await page.evaluate(() => window.same)).toBe(true)
+  await names(page).nth(2).click()
+  await expect(ours(page)).toHaveValue('Szkic')
+  await ours(page).fill('')
+  const [request] = await Promise.all([page.waitForRequest('**/direct/t/22/'), names(page).nth(1).click()])
+  expect(request.isNavigationRequest()).toBe(true)
+})
+
+test('what plays stops when the view gives way to the page', async ({ page }) => {
+  await start(page)
+  await page.evaluate(() => {
+    const put = window.eval('put'), refs = window.eval('refs')
+    put('voice', { attachment_cdn_url: '/voice.mp4' })
+    window.message('p1', 1, 2, { type: 'AudiosContent', audio_attachments: refs(['voice']) })
+    window.showMessages('11', ['p1', 'a2', 'a1'])
+    window.paused = 0
+    HTMLMediaElement.prototype.pause = () => { window.paused++ }
+  })
+  await expect(page.locator('audio')).toHaveCount(1)
+  expect(await page.evaluate(() => window.paused)).toBe(0)
+  await page.evaluate(() => history.pushState(null, '', '/reels/'))
+  await expect.poll(() => page.evaluate(() => window.paused)).toBeGreaterThan(0)
+})
+
 test('a message written while the page still opens the chat waits for it', async ({ page }) => {
   await start(page)
   await page.evaluate(() => { window.instagram.delay = 1200 })
@@ -121,6 +176,14 @@ for (const [name, change] of [
   await expect(page.locator('.error')).toHaveText(texts('instagram', 'pl').texts.not_ready, { timeout: 12000 })
   expect(await sent(page)).toEqual([])
   await expect(ours(page)).toHaveValue('Tajne')
+})
+
+test('where nobody may write, the page says why', async ({ page }) => {
+  await start(page)
+  await expect(ours(page)).toBeVisible()
+  await page.evaluate(() => { document.querySelector('[data-pagelet^=IGDComposer]').innerHTML = '<div>Nie możesz tu pisać.</div><div>Więcej</div>' })
+  await expect(page.locator('.dock')).toHaveText('Nie możesz tu pisać.', { useInnerText: true })
+  await expect(ours(page)).toBeHidden()
 })
 
 test('photos go with the text, but not files that the page would not show', async ({ page }) => {
