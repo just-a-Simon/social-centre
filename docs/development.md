@@ -49,8 +49,9 @@ also runs clippy and looks for known vulnerabilities in the dependencies. As pul
 | `src/password.rs`, `src/vault.rs` | master password, importing and storing logins |
 | `src/i18n.rs`, `src/i18n/` | languages: the list, the choice at the first start, the texts |
 | `src/ads.rs`, `src/ads/hosts.txt` | which requests are refused; `ads.rs` in `src/platform/` hands the list to the engine |
+| `src/video.rs` | which computers get H.264 instead of heavier videos: up to 8 GB of memory or 4 threads |
 | `src/state.rs`, `src/log.rs` | saved state, log |
-| `src/ui/` | bar, lock screen, Messenger view, unread counts, noticing who is signed out, noticing which pages are light, hiding adverts, filling in logins, passkeys |
+| `src/ui/` | bar, lock screen, Messenger view, unread counts, noticing who is signed out, noticing which pages are light, choosing lighter videos, hiding adverts, filling in logins, passkeys |
 | `tests/ui/` | tests of the scripts that run inside pages |
 | `tests/ads.rs` | test of refusing requests, in the real engine |
 | `vendor/webauthn-authenticator-rs/` | phone passkey protocol, a copy with [small changes](../vendor/webauthn-authenticator-rs/README.md) |
@@ -67,4 +68,5 @@ also runs clippy and looks for known vulnerabilities in the dependencies. As pul
   similar to `tests/ui/ads.spec.js` as well.
 - **When adverts in videos on YouTube come back,** start with `ADS` in `src/ui/youtube-ads.js`.
 - **When a page is dark or light by mistake on Windows,** start with `src/ui/dark.js`. It decides what WebView2 darkens.
+- **When a video does not play on a weak computer,** start with `src/ui/light-video.js`. A page may offer no H.264.
 - **When Facebook changes its page,** start with the functions named at the top of `src/ui/messenger.js`.

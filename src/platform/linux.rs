@@ -141,6 +141,14 @@ pub fn slide<'a>(_views: impl Iterator<Item = &'a WebView>, _drawer: f64) -> boo
 /// WebKit cannot darken pages by itself.
 pub fn darken(_view: &WebView, _on: bool) {}
 
+/// How many bytes of memory this computer has.
+pub fn memory() -> Option<u64> {
+    // "MemTotal:       16303428 kB"
+    let info = std::fs::read_to_string("/proc/meminfo").ok()?;
+    let total = info.lines().find_map(|line| line.strip_prefix("MemTotal:"))?;
+    total.trim().strip_suffix(" kB")?.parse::<u64>().ok().map(|kib| kib * 1024)
+}
+
 /// WebKitGTK does not report such a setting.
 pub fn reduce_transparency() -> bool {
     false

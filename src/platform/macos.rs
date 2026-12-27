@@ -48,6 +48,11 @@ pub fn attach_menu(menu: &Menu, _window: &Window) -> muda::Result<()> {
 /// The app bundle provides the icon.
 pub fn set_window_icon(_window: &Window) {}
 
+/// How many bytes of memory this computer has.
+pub fn memory() -> Option<u64> {
+    Some(objc2_foundation::NSProcessInfo::processInfo().physicalMemory())
+}
+
 pub fn configure<'a>(
     builder: WebViewBuilder<'a>,
     index: usize,
