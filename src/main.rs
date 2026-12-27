@@ -32,7 +32,7 @@ use tao::{
     dpi::LogicalSize,
     event::{Event, StartCause, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy},
-    window::{ResizeDirection, Window, WindowBuilder},
+    window::{ResizeDirection, Theme, Window, WindowBuilder},
 };
 use vault::Vault;
 use wry::{NewWindowResponse, PageLoadEvent, PermissionResponse, WebContext, WebView, WebViewBuilder};
@@ -1194,6 +1194,7 @@ impl App {
         let builder = platform::configure(builder, index, service, &self.proxy);
         let view = self.host.build_content(&self.window, builder)?;
         platform::view_created(&view, Some(index), &self.proxy);
+        platform::darken(&view, self.window.theme() == Theme::Dark);
         // Only now: on Windows, requests can be blocked only by what was there before the page.
         view.load_url(self.state.url_for(index))?;
         Ok(view)
@@ -1521,6 +1522,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
                         app.layout();
                         app.sync_size();
+                    }
+                    WindowEvent::ThemeChanged(theme) => {
+                        app.views.iter().flatten().for_each(|view| platform::darken(view, theme == Theme::Dark));
                     }
                     WindowEvent::CloseRequested => *control_flow = ControlFlow::Exit,
                     _ => {}

@@ -16,7 +16,7 @@ use std::{
 };
 use tao::{event_loop::EventLoopProxy, platform::windows::{IconExtWindows, WindowBuilderExtWindows, WindowExtWindows}, window::{Icon, Window, WindowBuilder}};
 use webview2_com::{
-    AcceleratorKeyPressedEventHandler, ClearBrowsingDataCompletedHandler, ProcessFailedEventHandler,
+    AcceleratorKeyPressedEventHandler, CallDevToolsProtocolMethodCompletedHandler, ClearBrowsingDataCompletedHandler, ProcessFailedEventHandler,
     Microsoft::Web::WebView2::Win32::{
         COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN,
         COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED,
@@ -205,6 +205,25 @@ pub fn clear_data(shell: &WebView, done: impl Fn(Result<(), Problem>) + Send + '
     }
 }
 
+/// Lets the engine give dark colours to light pages, such as those for signing in to Facebook. `dark.js` keeps it away from
+/// pages that are dark by themselves. Lasts as long as the view, also on pages visited later.
+pub fn darken(view: &WebView, on: bool) {
+    let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|result, _| {
+        if let Err(error) = result {
+            crate::log::warn("darkening.unavailable", serde_json::json!({ "code": error.code().to_string() }));
+        }
+        Ok(())
+    }));
+    let options = HSTRING::from(serde_json::json!({ "enabled": on }).to_string());
+    // SAFETY: called on the thread that owns the web view, which copies the texts.
+    let called = unsafe {
+        view.webview().CallDevToolsProtocolMethod(w!("Emulation.setAutoDarkModeOverride"), &options, &done)
+    };
+    if let Err(error) = called {
+        crate::log::warn("darkening.unavailable", serde_json::json!({ "code": error.code().to_string() }));
+    }
+}
+
 /// WebView2 has a media query for this.
 pub fn reduce_transparency() -> bool {
     false
@@ -224,6 +243,7 @@ pub fn configure<'a>(
     builder
         // Keep Edge's own ⟨Ctrl+P⟩, ⟨F5⟩ and similar shortcuts.
         .with_browser_accelerator_keys(true)
+        .with_initialization_script_for_main_only(include_str!("../ui/dark.js"), true)
         .with_download_started_handler(move |_, _| {
             let _ = started.send_event(Msg::Downloading(index));
             true

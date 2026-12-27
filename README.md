@@ -37,6 +37,8 @@ It is small because it uses the browser engine that comes with your system.
 - **23 languages.** It starts in the language of your system, and you can [change it](#language) at any time.
 - **A look of glass**, dark or light like your system. With less transparency or motion set in the system, the app
   follows; on macOS a change of transparency shows after a restart, and on Linux that setting is not read.
+- **Dark everywhere on Windows.** While the system is dark, pages without a dark look of their own, such as those for
+  signing in to Facebook and WhatsApp, are darkened as well.
 
 ## Install
 

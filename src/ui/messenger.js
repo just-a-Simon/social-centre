@@ -367,11 +367,12 @@
            --rim: inset 0 1px 1px -.5px #ffffffa6, inset 0 -1px 1px -.5px #ffffff40, inset 0 0 0 .5px #ffffff2e, inset 0 0 12px #ffffff0d;
            --lift: 0 6px 20px #0000004d, 0 1px 3px #00000040;
            --blur: blur(16px) saturate(1.7); --ease: cubic-bezier(.2, .8, .2, 1); --spring: cubic-bezier(.3, 1.5, .5, 1); color-scheme: dark }
+    /* "only" keeps the engine from darkening it when the user wants it light on a dark system; see dark.js. */
     .app.light { --bg: #eeeef1; --text: #191c22; --dim: #525968; --soft: #434a58; --hint: #525968; --focus: #1a5fd8; --bad: #b3261e;
            --warn: #fff0cfe0; --warntext: #6b4700;
            --glass: #ffffff99; --side: #ffffff80; --hover: #ffffffa6; --current: #a855f733; --field: #ffffffa6; --bubble: #ffffffb8; --line: #1b1d221a;
            --rim: inset 0 1px 1px -.5px #fff, inset 0 -1px 1px -.5px #ffffffb3, inset 0 0 0 .5px #ffffff99, 0 0 0 .5px #1b1d2224;
-           --lift: 0 6px 20px #2a355529, 0 1px 3px #2a35551f; color-scheme: light }
+           --lift: 0 6px 20px #2a355529, 0 1px 3px #2a35551f; color-scheme: only light }
     /* Without blur, or when the user wants less transparency. */
     .app.solid { --blur: none; --glass: #1c1c1f; --side: #161618; --hover: #28282c; --field: #0c0c0e; --bubble: #2a2a2e; --warn: #4a3514 }
     .app.solid.light { --glass: #fff; --side: #fafafb; --hover: #e8e8ec; --field: #f1f1f4; --bubble: #dedee3; --warn: #fff0cf }
