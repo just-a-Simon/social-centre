@@ -97,6 +97,7 @@
   /* All that floats in the window fills it and has its corners, and so has all that lies on the bar. */
   .titleless { --side: 4px; --below: 4px; --round: 8px; --bar: 8px; --sheet: 8px; --gap: 4px; --between: 4px }
   .titleless :is(nav button, #tools, #window, #window button), .titleless #apps::before { border-radius: 8px }
+  .titleless main :is(.card, input, select, button, #unlock) { border-radius: 8px }
   .titleless #grip { display: block; position: absolute; inset: 0 0 auto; height: /*HEIGHT*/0px; app-region: drag }
   .titleless :is(nav > :not(canvas), .card, #stretch, #window) { app-region: no-drag }
   .titleless:not(.maximized) #stretch { display: block; position: absolute; z-index: 3; inset: 0 0 auto; height: 4px; cursor: ns-resize }
