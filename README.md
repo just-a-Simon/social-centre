@@ -24,7 +24,7 @@ It is small because it uses the browser engine that comes with your system.
 - **One lock for everything.** Touch ID, Windows Hello or a master password.
 - **Unread counts on the icons**, also for services you have not opened yet.
 - **Nothing gets lost when you switch.** Conversations, scroll positions and unsent text stay as they were.
-- **No memory spent on services you do not use.** A page where nobody is signed in is closed when you switch away.
+- **No memory spent on services you do not use.** A page where nobody is signed in is closed two minutes after you leave it.
   Others sleep after 10 minutes out of sight and open again at the last address. Messenger, WhatsApp and Discord stay
   awake, and so does a page with unsent text or a chosen photo, a call, something playing, a download or an open
   sign-in window.
@@ -100,8 +100,8 @@ keep the direction of their own words.
 ### Filling in passwords
 
 1. Export your passwords to a CSV file from Chrome, Edge, Firefox, Safari or Apple Passwords.
-2. Choose **Accounts → Import Logins from a CSV File…**. Only logins for the 16 built-in services
-   are kept.
+2. Choose **Accounts → Import Logins from a CSV File…**. On Windows, right-click the key on the bar for this
+   menu. Only logins for the 16 built-in services are kept.
 3. Let the app delete the CSV file when it offers to: it holds **all** your passwords as plain text.
 4. On a sign-in page press ⌘⇧L / Ctrl+Shift+L. With several accounts, ⌘⇧K / Ctrl+Shift+K fills in the next one.
 
@@ -159,7 +159,7 @@ see you as they would in a browser.
 - **A site that always redirects to another domain** goes back to its home page three times and is then closed.
   Choose its icon to try again.
 - **On Windows,** a separate window opened by a page is not checked again when it moves on to another address.
-- **A service you are not signed in to** is closed within seconds of leaving it and loads again when you choose it. That
+- **A service you are not signed in to** is closed two minutes after you leave it and loads again when you choose it. That
   also goes for sites you only browse as a guest. A page stays open while it holds text you have typed, waits for a
   code from a message, downloads a file or has a sign-in window open. So does a video on YouTube, which sleeps after 10
   minutes like the pages of services you are signed in to.

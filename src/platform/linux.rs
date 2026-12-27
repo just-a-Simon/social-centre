@@ -7,7 +7,7 @@ use crate::{BAR_HEIGHT, Msg, ads::{hosts, rules}, i18n::{Problem, text}, service
 use gtk::prelude::*;
 use muda::Menu;
 use std::{cell::Cell, path::PathBuf, rc::Rc};
-use tao::{event_loop::EventLoopProxy, platform::unix::WindowExtUnix, window::Window};
+use tao::{event_loop::EventLoopProxy, platform::unix::WindowExtUnix, window::{Window, WindowBuilder}};
 use webkit2gtk::{DownloadExt, LoadEvent, URIRequestExt, WebContextExt, WebViewExt};
 use wry::{
     NewWindowFeatures, NewWindowResponse, Result, WebView, WebViewBuilder, WebViewBuilderExtUnix,
@@ -100,6 +100,11 @@ pub fn attach_menu(menu: &Menu, window: &Window) -> muda::Result<()> {
 /// The icon theme finds the file that the package installs.
 pub fn set_window_icon(_window: &Window) {
     gtk::Window::set_default_icon_name("social-centre");
+}
+
+/// The desktop draws the title bar.
+pub fn frame(builder: WindowBuilder) -> WindowBuilder {
+    builder
 }
 
 /// The views share one row, so the old one has to go first.

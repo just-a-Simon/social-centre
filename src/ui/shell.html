@@ -12,13 +12,16 @@
     --rim: inset 0 1px 1px -.5px #ffffffa6, inset 0 -1px 1px -.5px #ffffff40, inset 0 0 0 .5px #ffffff2e, inset 0 0 12px #ffffff0d;
     --lift: 0 6px 20px #0000004d, 0 1px 3px #00000040;
     /* The space at the sides and the corners of the page: the same as in child.rs and views.rs. */
-    --side: clamp(14px, 2vw, 36px); --round: 26px; --edge: 0 0 0 1px #ffffff33, 0 -1px 0 .5px #ffffff40;
+    --side: clamp(14px, 2vw, 36px); --below: 14px; --round: 26px; --bar: 30px; --sheet: 24px;
+    /* Around the bar, and between the list and the page. */
+    --gap: 8px; --between: 12px;
+    --edge: 0 0 0 1px #ffffff33, 0 -1px 0 .5px #ffffff40, inset 0 0 0 2px #ffffff33;
     --ease: cubic-bezier(.2, .8, .2, 1); --spring: cubic-bezier(.3, 1.5, .5, 1);
   }
   @media (prefers-color-scheme: light) {
     :root {
       --base: #eeeef1; --text: #191c22; --soft: #434a58; --dim: #525968; --focus: #1a5fd8; --bad: #b3261e;
-      --drop: #c3c3ca; --edge: 0 0 0 1px #fff, 0 0 0 1.5px #1b1d2224;
+      --drop: #c3c3ca; --edge: 0 0 0 1px #fff, 0 0 0 1.5px #1b1d2224, inset 0 0 0 2px #fff;
       --glass: #ffffff8c; --fill: #ffffff80; --hover: #ffffffd9; --field: #ffffffa6; --line: #1b1d221a;
       --rim: inset 0 1px 1px -.5px #fff, inset 0 -1px 1px -.5px #ffffffb3, inset 0 0 0 .5px #ffffff99, 0 0 0 .5px #1b1d2224;
       --lift: 0 6px 20px #2a355529, 0 1px 3px #2a35551f;
@@ -43,7 +46,7 @@
   .solid .glass, .solid #apps::before { -webkit-backdrop-filter: none; backdrop-filter: none }
 
   nav { display: none; position: relative; z-index: 1; grid-template-columns: 1fr auto 1fr; align-items: center;
-        height: calc(/*HEIGHT*/0px - 16px); margin: 8px var(--side); padding: 0 10px; border-radius: 30px;
+        height: calc(/*HEIGHT*/0px - 2 * var(--gap)); margin: var(--gap) var(--side); padding: 0 10px; border-radius: var(--bar);
         background: var(--glass); box-shadow: var(--rim), 0 2px 8px #0003 }
   .unlocked nav { display: grid }
   .unlocked main { display: none }
@@ -51,8 +54,8 @@
   #apps, #tools { display: flex; position: relative }
   #apps { grid-column: 2; gap: 12px; --size: 38px }
   /* The waves go from black to white, so the icons need denser glass to stand out on both. */
-  html:not(.solid) .waves { --glass: #1f1f23d1 }
-  @media (prefers-color-scheme: light) { html:not(.solid) .waves { --glass: #ffffffd1 } }
+  html:not(.solid) :is(.waves, .waves ~ #window) { --glass: #1f1f23d1 }
+  @media (prefers-color-scheme: light) { html:not(.solid) :is(.waves, .waves ~ #window) { --glass: #ffffffd1 } }
   /* The pane under the icons. Not a box of its own, so that it does not count in measuring them. */
   #apps::before { content: ""; position: absolute; inset: -5px -9px; border-radius: 18px; pointer-events: none }
   #tools { grid-column: 3; justify-self: end; gap: 2px; border-radius: 21px }
@@ -89,15 +92,33 @@
   .listing #open svg { transform: rotate(45deg) }
   #tools svg, #open svg, main svg, .remove svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round }
 
-  /* The bright edge around the page, which lies on this. */
-  #frame { display: none; position: absolute; left: var(--side); right: var(--side); top: /*HEIGHT*/0px; bottom: 14px;
+  /* Where the window has no title bar, on Windows: a place to move it by, its upper edge and its buttons. */
+  #grip, #stretch, #window { display: none }
+  /* All that floats in the window fills it and has its corners, and so has all that lies on the bar. */
+  .titleless { --side: 4px; --below: 4px; --round: 8px; --bar: 8px; --sheet: 8px; --gap: 4px; --between: 4px }
+  .titleless :is(nav button, #tools, #window, #window button), .titleless #apps::before { border-radius: 8px }
+  .titleless #grip { display: block; position: absolute; inset: 0 0 auto; height: /*HEIGHT*/0px; app-region: drag }
+  .titleless :is(nav > :not(canvas), .card, #stretch, #window) { app-region: no-drag }
+  .titleless:not(.maximized) #stretch { display: block; position: absolute; z-index: 3; inset: 0 0 auto; height: 4px; cursor: ns-resize }
+  .titleless #window { display: flex; gap: 2px; position: absolute; z-index: 2; top: calc(var(--gap) + 10px); inset-inline-end: calc(var(--side) + 10px) }
+  .titleless nav { column-gap: 17px }
+  .titleless #tools { margin-inline-end: 132px }
+  #window button { width: 40px; height: 40px; padding: 13px; border-radius: 50%; color: var(--soft); transition: background-color .22s, color .22s }
+  #window button:hover { background-color: var(--hover); color: var(--text) }
+  #window #close:hover { background-color: #d92d30; color: #fff }
+  #window svg { width: 100%; height: 100%; display: block; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round }
+  #window .back, .maximized #window .full { display: none }
+  .maximized #window .back { display: inline }
+
+  /* The bright edge around the page, which lies on this. Its inner part fills the steps of the corners on Windows. */
+  #frame { display: none; position: absolute; left: var(--side); right: var(--side); top: /*HEIGHT*/0px; bottom: var(--below);
            border-radius: var(--round); box-shadow: var(--edge), 0 8px 26px #0000002e; transition: transform .24s ease-in-out }
   .unlocked #frame:not([hidden]) { display: block }
   .listing #frame { transform: translateY(380px) }
 
   /* Lies under the pages, which slide down to show it. */
-  #drawer { display: none; position: absolute; left: var(--side); right: var(--side); top: /*HEIGHT*/0px; height: 368px; padding: 16px 18px 12px;
-            border-radius: 24px; flex-direction: column; gap: 10px; visibility: hidden; opacity: 0; transform: translateY(-14px) scale(.985);
+  #drawer { display: none; position: absolute; left: var(--side); right: var(--side); top: /*HEIGHT*/0px; height: calc(380px - var(--between)); padding: 16px 18px 12px;
+            border-radius: var(--sheet); flex-direction: column; gap: 10px; visibility: hidden; opacity: 0; transform: translateY(-14px) scale(.985);
             transition: opacity .2s, transform .24s var(--ease), visibility 0s .24s }
   .unlocked #drawer { display: flex }
   .listing #drawer { visibility: visible; opacity: 1; transform: none; transition: opacity .2s, transform .36s var(--ease) }
@@ -187,6 +208,7 @@
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important } }
 </style>
 <body>
+<div id="grip"></div>
 <nav data-label="apps">
   <canvas id="decor"></canvas>
   <button id="open" class="glass" data-title="list" data-key="A" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
@@ -196,6 +218,12 @@
     <button id="lock" data-title="lock" data-key="L"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
   </div>
 </nav>
+<div id="window" class="glass">
+  <button id="minimize" data-title="minimize"><svg viewBox="0 0 14 14"><path d="M2 7h10"/></svg></button>
+  <button id="maximize" data-title="maximize"><svg viewBox="0 0 14 14"><rect class="full" x="2" y="2" width="10" height="10" rx="2"/><path class="back" d="M5 4V3.5A1.5 1.5 0 0 1 6.5 2h4A1.5 1.5 0 0 1 12 3.5v4A1.5 1.5 0 0 1 10.5 9H10M3.5 5h5A1.5 1.5 0 0 1 10 6.5v4A1.5 1.5 0 0 1 8.5 12h-5A1.5 1.5 0 0 1 2 10.5v-4A1.5 1.5 0 0 1 3.5 5z"/></svg></button>
+  <button id="close" data-title="close"><svg viewBox="0 0 14 14"><path d="M2.5 2.5l9 9M11.5 2.5l-9 9"/></svg></button>
+</div>
+<div id="stretch"></div>
 <p id="news" role="status"></p>
 <div id="frame" hidden></div>
 <section id="drawer" class="glass" data-label="list" inert>
@@ -270,7 +298,9 @@
 
   // ---------------------------------------------------------------- Look
 
-  // Only macOS has room around the page.
+  const titleless = /*TITLELESS*/false
+  document.documentElement.classList.toggle('titleless', titleless)
+  // On Linux there is no room around the page.
   document.getElementById('frame').hidden = !/*FRAMED*/false
   // WebKit does not know this setting; on macOS the app asks the system.
   const plain = matchMedia('(prefers-reduced-transparency: reduce)')
@@ -301,7 +331,7 @@
     b.innerHTML = '<span class="badge"></span><span class="saved" aria-hidden="true">✓</span>'
     drawIcon(b, s)
     nameButton(b, s)
-    b.onclick = () => { if (!dragged) { send('select:' + i); closeList() } }
+    b.onclick = () => { if (!dragged) { setActive(i); send('select:' + i); closeList() } }
     b.onkeydown = e => {
       const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key], from = order.indexOf(i), to = from + step
       if (!e.altKey || !step || to < 0 || to >= order.length) return
@@ -324,7 +354,7 @@
   }
   /** Many icons get smaller instead of running into the buttons at the sides. */
   const fit = () => {
-    const n = order.length, room = nav.clientWidth - 2 * 112, size = Math.max(22, Math.min(38, (room - (n - 1) * 12) / n))
+    const n = order.length, room = nav.clientWidth - 2 * 112 - (titleless ? 132 : 0), size = Math.max(22, Math.min(38, (room - (n - 1) * 12) / n))
     apps.style.setProperty('--size', size + 'px')
     apps.style.gap = Math.max(5, Math.min(12, (room - n * size) / Math.max(1, n - 1))) + 'px'
   }
@@ -513,8 +543,13 @@
   })
   // Typing scrolls to the text cursor, but the bar has to stay where it is.
   addEventListener('scroll', () => scrollTo(0, 0))
-  // The user went back to the page.
-  addEventListener('blur', () => { if (!dragged && !picking) closeList() })
+  // The user went back to the page. On Windows the focus also leaves for a moment when the app gives it to the bar.
+  let leaving
+  addEventListener('blur', () => {
+    clearTimeout(leaving)
+    if (!dragged && !picking) leaving = setTimeout(closeList, 60)
+  })
+  addEventListener('focus', () => clearTimeout(leaving))
 
   /** Drags an app from the list onto the bar. */
   const dragIn = (down, row, tile, i) => {
@@ -634,6 +669,18 @@
   addEventListener('resize', () => { fit(); animate() })
 
   for (const id of ['fill', 'lock']) document.getElementById(id).onclick = () => send(id)
+  document.getElementById('minimize').onclick = () => send('minimize')
+  document.getElementById('maximize').onclick = () => send('maximize')
+  document.getElementById('close').onclick = () => send('quit')
+  document.getElementById('stretch').onpointerdown = e => { if (!e.button) send('stretch') }
+  const setMaximized = maximized => {
+    document.documentElement.classList.toggle('maximized', maximized)
+    const b = document.getElementById('maximize')
+    b.dataset.title = maximized ? 'restore' : 'maximize'
+    b.title = b.ariaLabel = texts[b.dataset.title]
+  }
+  // Without a menu bar, on Windows, this is where the menu of accounts is.
+  document.getElementById('fill').addEventListener('contextmenu', () => send('accounts'))
   const error = document.getElementById('error')
   const [form, password, repeat, unlock, reset, hint] =
     ['form', 'password', 'repeat', 'unlock', 'reset', 'hint'].map(id => document.getElementById(id))

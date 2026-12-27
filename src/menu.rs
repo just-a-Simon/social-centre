@@ -9,6 +9,9 @@ pub struct AppMenu {
     pub bar: Menu,
     /// The services, in the order of their icons.
     services: Submenu,
+    /// Also opens on its own, where there is no menu bar.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub accounts: Submenu,
     labels: Labels,
 }
 
@@ -112,7 +115,7 @@ impl AppMenu {
             ])?;
             bar.append(&window)?;
         }
-        let menu = Self { bar, services, labels };
+        let menu = Self { bar, services, accounts, labels };
         menu.set_services(order)?;
         Ok(menu)
     }

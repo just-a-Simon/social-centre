@@ -1,10 +1,12 @@
 //! Windows: WebView2, Windows Hello and DPAPI.
 mod ads;
+mod views;
 
 pub use super::child::Host;
+pub use views::{resized, show_instead, slide};
 use super::SecretResult;
 use crate::{Msg, ads::{hosts, is_ad, patterns}, i18n::{self, Problem}, services::{self, Service}, state};
-use muda::Menu;
+use muda::{ContextMenu, Menu, Submenu};
 use std::{
     os::windows::ffi::OsStringExt,
     path::PathBuf,
@@ -12,7 +14,7 @@ use std::{
     rc::Rc,
     thread,
 };
-use tao::{event_loop::EventLoopProxy, platform::windows::{IconExtWindows, WindowExtWindows}, window::{Icon, Window}};
+use tao::{event_loop::EventLoopProxy, platform::windows::{IconExtWindows, WindowBuilderExtWindows, WindowExtWindows}, window::{Icon, Window, WindowBuilder}};
 use webview2_com::{
     AcceleratorKeyPressedEventHandler, ClearBrowsingDataCompletedHandler, ProcessFailedEventHandler,
     Microsoft::Web::WebView2::Win32::{
@@ -157,20 +159,27 @@ pub fn store_secret(bytes: &[u8]) -> SecretResult<()> {
     Ok(state::write_private(&secret_path(), &dpapi(bytes, true)?)?)
 }
 
-pub fn attach_menu(menu: &Menu, window: &Window) -> muda::Result<()> {
+/// Windows would put the menu into the window, under its title. The bar and the shortcuts, which `view_created`
+/// catches, do the same without it. The rest is in `show_accounts`.
+pub fn attach_menu(_menu: &Menu, _window: &Window) -> muda::Result<()> {
+    Ok(())
+}
+
+/// Opens the menu of accounts at the mouse, and waits until it closes.
+pub fn show_accounts(menu: &Submenu, window: &Window) {
     // SAFETY: the handle belongs to a window that lives as long as the app.
-    unsafe { menu.init_for_hwnd(window.hwnd()) }
+    unsafe { menu.show_context_menu_for_hwnd(window.hwnd(), None) };
+}
+
+/// No title bar: the shell has the buttons of the window and the place to move it by. The system still rounds the
+/// corners, casts the shadow and resizes the window by its edges.
+pub fn frame(builder: WindowBuilder) -> WindowBuilder {
+    builder.with_decorations(false).with_undecorated_shadow(true)
 }
 
 /// Uses the icon that `build.rs` embeds as resource 1.
 pub fn set_window_icon(window: &Window) {
     window.set_window_icon(Icon::from_resource(1, None).ok());
-}
-
-/// The old view goes only after the new one is there, so nothing flashes in between.
-pub fn show_instead(_old: Option<&WebView>, new: &WebView, covered: impl Fn() + 'static) {
-    crate::report(new.set_visible(true));
-    covered();
 }
 
 pub fn forget_strangers(_shell: &WebView, _sites: Vec<String>) {}
@@ -194,11 +203,6 @@ pub fn clear_data(shell: &WebView, done: impl Fn(Result<(), Problem>) + Send + '
     if let Err(error) = started() {
         done(Err(describe(error)));
     }
-}
-
-/// Nothing to animate here; the layout makes room for the list.
-pub fn slide<'a>(_views: impl Iterator<Item = &'a WebView>, _drawer: f64) -> bool {
-    false
 }
 
 /// WebView2 has a media query for this.
