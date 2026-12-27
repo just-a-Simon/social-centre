@@ -159,9 +159,12 @@
     "chats": "Sohbetler",
     "search": "Listede ara",
     "original": "Özgün sayfayı göster (giriş, PIN, aramalar)",
+    "original_plain": "Özgün sayfayı göster",
+    "home": "{name} sayfasına git",
     "light": "Açık tema",
     "dark": "Koyu tema",
-    "asks": "Messenger bir şey soruyor, örneğin şifreli sohbetlerin PIN’ini.",
+    "asks": "{name} bir şey soruyor, örneğin şifreli sohbetlerin PIN’ini.",
+    "asks_plain": "{name} bir şey soruyor.",
     "show": "Göster",
     "back": "Kendi görünümüme dön",
     "remove": "Kaldır",
@@ -184,8 +187,8 @@
     "not_opened": "Konuşma açılmadı. Yeniden seçin.",
     "not_ready": "Konuşma henüz hazır değil.",
     "no_attaching": "Dosya eklenemiyor.",
-    "file_refused": "Messenger dosyayı kabul etmedi.",
-    "text_refused": "Messenger metni kabul etmedi.",
+    "file_refused": "{name} dosyayı kabul etmedi.",
+    "text_refused": "{name} metni kabul etmedi.",
     "unsure": "Mesajın gönderilip gönderilmediği bilinmiyor. Özgün görünümde kontrol edin."
   }
 }

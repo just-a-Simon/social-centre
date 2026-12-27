@@ -27,6 +27,7 @@ see you as they would in a browser.
 - If the file with these gets damaged, a copy, `state.json.broken`. Until you delete it, the data of other sites is not
   cleaned up on macOS.
 - For Messenger: people's names and the addresses of the top 20 chats, so that the list shows at once. Never messages.
+- For Instagram: nothing but the look you have chosen. Its view reads names, photos and messages from the open page.
 - A log, `social-centre.log`: errors, and events such as starting, locking and closing a page. It holds no passwords,
   messages or full addresses, does not say which adverts were refused or hidden, and never leaves your computer.
 
@@ -36,6 +37,6 @@ These are in `~/Library/Application Support/SocialCentre` on macOS, `%LOCALAPPDA
 ## Services stay separate
 
 - A service shows only its own pages and what signing in needs. Links to other sites do not open, not even in your
-  browser; in the Messenger view they are plain text that you can copy.
+  browser; in our view of chats they are plain text that you can copy.
 - Pages have no way to talk to the app, except for passkey requests from the sign-in pages of Google and Apple.
 - On macOS, data left by sites other than your services is deleted after unlocking.

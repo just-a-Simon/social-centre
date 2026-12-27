@@ -159,9 +159,12 @@
     "chats": "Mga chat",
     "search": "Maghanap sa listahan",
     "original": "Ipakita ang orihinal na page (pag-sign in, PIN, mga tawag)",
+    "original_plain": "Ipakita ang orihinal na page",
+    "home": "Pumunta sa {name}",
     "light": "Maliwanag na tema",
     "dark": "Madilim na tema",
-    "asks": "May hinihingi ang Messenger, halimbawa ang PIN para sa mga naka-encrypt na chat.",
+    "asks": "May hinihingi ang {name}, halimbawa ang PIN para sa mga naka-encrypt na chat.",
+    "asks_plain": "May hinihingi ang {name}.",
     "show": "Ipakita",
     "back": "Bumalik sa view ko",
     "remove": "Alisin",
@@ -184,8 +187,8 @@
     "not_opened": "Hindi nabuksan ang pag-uusap. Piliin ito ulit.",
     "not_ready": "Hindi pa handa ang pag-uusap.",
     "no_attaching": "Hindi ma-attach ang file.",
-    "file_refused": "Hindi tinanggap ng Messenger ang file.",
-    "text_refused": "Hindi tinanggap ng Messenger ang text.",
+    "file_refused": "Hindi tinanggap ng {name} ang file.",
+    "text_refused": "Hindi tinanggap ng {name} ang text.",
     "unsure": "Hindi tiyak kung naipadala ang mensahe. Tingnan sa orihinal na view."
   }
 }

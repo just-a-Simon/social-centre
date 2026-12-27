@@ -159,9 +159,12 @@
     "chats": "聊天",
     "search": "搜索列表",
     "original": "显示原始页面（登录、PIN 码、通话）",
+    "original_plain": "显示原始页面",
+    "home": "前往 {name}",
     "light": "浅色主题",
     "dark": "深色主题",
-    "asks": "Messenger 需要你输入内容，例如加密聊天的 PIN 码。",
+    "asks": "{name} 需要你输入内容，例如加密聊天的 PIN 码。",
+    "asks_plain": "{name} 需要你输入内容。",
     "show": "显示",
     "back": "返回我的视图",
     "remove": "移除",
@@ -184,8 +187,8 @@
     "not_opened": "对话未打开。请重新选择。",
     "not_ready": "对话尚未准备好。",
     "no_attaching": "无法添加该文件。",
-    "file_refused": "Messenger 未接受该文件。",
-    "text_refused": "Messenger 未接受该文字。",
+    "file_refused": "{name} 未接受该文件。",
+    "text_refused": "{name} 未接受该文字。",
     "unsure": "不确定消息是否已发送。请在原始页面中查看。"
   }
 }

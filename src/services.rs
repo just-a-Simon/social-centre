@@ -15,12 +15,15 @@ pub struct Service {
     pub color: &'static str,
     /// Keep running at full speed while hidden (calls, incoming messages).
     pub keep_alive: bool,
-    /// Runs on the service's pages; Messenger uses it to draw its own view.
+    /// Runs on the service's pages; Messenger and Instagram use it to draw their chats, with `CHATS_VIEW` in it.
     script: Option<&'static str>,
     /// Reads the unread count from the page: text, or null when the page does not say.
     /// Without it the count comes from the page title.
     pub unread: Option<&'static str>,
 }
+
+/// Draws the chats of the services that have a `script`.
+const CHATS_VIEW: &str = include_str!("ui/chats.js");
 
 const CHATS: &str = "chats";
 const SOCIAL: &str = "social";
@@ -66,7 +69,7 @@ pub const SERVICES: &[Service] = &[
         icon: include_str!("ui/icons/instagram.svg"),
         color: "#e1306c",
         keep_alive: false,
-        script: None,
+        script: Some(include_str!("ui/instagram.js")),
         unread: None,
     },
     Service {
@@ -422,17 +425,28 @@ impl Service {
         let paths: Vec<_> = TRANSIENT_PATHS.iter().chain(CALL_PATHS).collect();
         self.script.map(|script| {
             script
+                .replace("/*CHATS*/", CHATS_VIEW)
                 .replace("/*PATHS*/[]", &serde_json::json!(paths).to_string())
                 .replace("/*SOLID*/false", &platform::reduce_transparency().to_string())
-                .replace("/*TEXTS*/{}", &i18n::section("messenger").to_string())
+                .replace("/*TEXTS*/{}", &self.view_texts())
         })
+    }
+
+    /// The texts of the view, which name the service in some places.
+    fn view_texts(&self) -> String {
+        i18n::section("messenger").to_string().replace("{name}", self.name)
+    }
+
+    /// Whether the page is covered from the start by a view of ours, which shows by itself that it loads.
+    pub fn is_covered(&self) -> bool {
+        self.id == "messenger"
     }
 
     /// Changes the language of the view that `init_script` draws.
     pub fn translation(&self) -> Option<String> {
-        let texts = i18n::section("messenger").to_string();
         self.script.map(|_| {
-            format!("dispatchEvent(new CustomEvent('social-centre-language', {{ detail: {} }}))", serde_json::json!(texts))
+            let texts = serde_json::json!(self.view_texts());
+            format!("dispatchEvent(new CustomEvent('social-centre-language', {{ detail: {texts} }}))")
         })
     }
 }

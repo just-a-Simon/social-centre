@@ -159,9 +159,12 @@
     "chats": "Đoạn chat",
     "search": "Tìm trong danh sách",
     "original": "Hiển thị trang gốc (đăng nhập, mã PIN, cuộc gọi)",
+    "original_plain": "Hiển thị trang gốc",
+    "home": "Đi tới {name}",
     "light": "Chủ đề sáng",
     "dark": "Chủ đề tối",
-    "asks": "Messenger đang yêu cầu thông tin, ví dụ mã PIN cho đoạn chat được mã hóa.",
+    "asks": "{name} đang yêu cầu thông tin, ví dụ mã PIN cho đoạn chat được mã hóa.",
+    "asks_plain": "{name} đang yêu cầu thông tin.",
     "show": "Hiển thị",
     "back": "Quay lại giao diện của tôi",
     "remove": "Gỡ",
@@ -184,8 +187,8 @@
     "not_opened": "Cuộc trò chuyện chưa mở. Hãy chọn lại.",
     "not_ready": "Cuộc trò chuyện chưa sẵn sàng.",
     "no_attaching": "Không thể đính kèm tệp.",
-    "file_refused": "Messenger không chấp nhận tệp.",
-    "text_refused": "Messenger không chấp nhận văn bản.",
+    "file_refused": "{name} không chấp nhận tệp.",
+    "text_refused": "{name} không chấp nhận văn bản.",
     "unsure": "Không rõ tin nhắn đã được gửi hay chưa. Hãy kiểm tra trong trang gốc."
   }
 }

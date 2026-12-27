@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs'
 
 const src = name => new URL(`../../src/${name}`, import.meta.url)
-const read = name => readFileSync(src(name), 'utf8')
+/** On Windows, Git may end the lines of all files in its own way. */
+const read = name => readFileSync(src(name), 'utf8').replaceAll('\r\n', '\n')
 
 export const TAGS = readdirSync(src('i18n')).map(file => file.replace('.json', ''))
 
@@ -12,16 +13,18 @@ export const RIGHT_TO_LEFT = [...read('i18n.rs').match(/\[([^\]]+)\]\.contains\(
 export const LANGUAGES = [...read('i18n.rs').matchAll(/^    "(\w*)" \{\n([^}]+)^    \}/gm)].flatMap(([, continent, lines]) =>
   [...lines.matchAll(/"([\w-]+)" "(.+)",/g)].map(([, tag, name]) => [tag, name, continent]))
 
-/** What `i18n::section` gives to a page. */
+/** What `i18n::section` gives to a page. The views of chats share their texts, which name the service. */
+const VIEWS = { messenger: 'Messenger', instagram: 'Instagram' }
 export const texts = (section, language) => ({
   language,
   direction: RIGHT_TO_LEFT.includes(language) ? 'rtl' : 'ltr',
-  texts: JSON.parse(read(`i18n/${language}.json`))[section],
+  texts: JSON.parse(JSON.stringify(JSON.parse(read(`i18n/${language}.json`))[section in VIEWS ? 'messenger' : section])
+    .replaceAll('{name}', VIEWS[section] ?? '{name}')),
 })
 
 /** A script exactly as the app has it, before Rust fills in its placeholders; only the texts are there, in `language`. */
 export const script = (name, language = 'pl') =>
-  read(`ui/${name}.js`).replace('/*TEXTS*/{}', () => JSON.stringify(texts(name, language)))
+  read(`ui/${name}.js`).replace('/*CHATS*/', () => read('ui/chats.js')).replace('/*TEXTS*/{}', () => JSON.stringify(texts(name, language)))
 
 /** The bar, the list of apps and the lock screen, filled in like in `shell_html` in main.rs. */
 export const shell = (language, { bar, framed = false, titleless = false }) => {
