@@ -4,11 +4,13 @@
 
 # Social Centre
 
-**All your social apps in one window, behind one lock. Runs on macOS, Windows and Linux.**
+**Move between your messengers faster, in one place that is only for social media.**
+
+All your social apps in one window, behind one lock. Runs on macOS, Windows and Linux.
 
 [![Rust 2024](https://img.shields.io/badge/Rust-2024-dea584?logo=rust&logoColor=white)](Cargo.toml) [![UI: wry](https://img.shields.io/badge/UI-wry-b7410e)](https://github.com/tauri-apps/wry) [![Platform: macOS, Windows, Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-444444)](#install) [![License: MIT](https://img.shields.io/badge/license-MIT-4c9a4c)](LICENSE) [![Build status](https://github.com/just-a-Simon/social-centre/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/just-a-Simon/social-centre/actions/workflows/build.yml)
 
-[Install](#install) · [Features](#features) · [First steps](#first-steps) · [Shortcuts](#shortcuts) · [Privacy](#privacy) · [Troubleshooting](#troubleshooting) · [Development](#development)
+[Purpose](#purpose) · [Install](#install) · [Features](#features) · [First steps](#first-steps) · [Shortcuts](#shortcuts) · [Privacy](#privacy) · [Troubleshooting](#troubleshooting) · [Development](#development)
 
 </div>
 
@@ -16,6 +18,17 @@ Social Centre keeps Messenger, Facebook, Instagram, X, TikTok and other services
 Switch between them with a click or a shortcut, see at a glance where something new is waiting, and lock them all at once.
 
 It is small because it uses the browser engine that comes with your system.
+
+## Purpose
+
+The main goal of Social Centre is to get you from one messenger to the next faster, whether you talk to clients and
+colleagues for business or keep in touch with people you know.
+
+- **For business and for contact.** Every service is one click or shortcut away, so you reply sooner and do not search
+  for the right tab.
+- **One central place.** Your messengers and social networks are together, and you always know where to look for them.
+- **Only for social media.** The app is meant for browsing social media and for nothing else. It does not replace your
+  browser: links that lead to other sites do not open in it.
 
 ## Features
 
