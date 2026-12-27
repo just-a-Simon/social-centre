@@ -278,3 +278,14 @@ test('pages ask only for texts that exist', async ({ page }) => {
   expect(names.length).toBeGreaterThan(10)
   expect(names.filter(name => !(name in messenger))).toEqual([])
 })
+
+test('the list closes for a page, but not when the focus comes right back', async ({ page }) => {
+  await showShell(page)
+  await showList(page)
+  await page.evaluate(() => { dispatchEvent(new Event('blur')); dispatchEvent(new Event('focus')) })
+  // Longer than the list waits for the focus.
+  await page.waitForTimeout(200)
+  await expect(page.locator('body')).toHaveClass(/listing/)
+  await page.evaluate(() => dispatchEvent(new Event('blur')))
+  await expect(page.locator('body')).not.toHaveClass(/listing/)
+})

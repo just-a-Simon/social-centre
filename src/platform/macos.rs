@@ -17,7 +17,7 @@ use muda::Menu;
 pub use popup::{close_all as close_popups, purge as purge_popups};
 pub use views::{clear_data, forget_strangers, reduce_transparency, select_all, show_instead, slide};
 use std::{process::Command, sync::OnceLock};
-use tao::{event_loop::EventLoopProxy, window::Window};
+use tao::{event_loop::EventLoopProxy, window::{Window, WindowBuilder}};
 use wry::{
     BackgroundThrottlingPolicy, NewWindowFeatures, NewWindowResponse, WebView, WebViewBuilder,
     WebViewBuilderExtDarwin, WebViewExtMacOS,
@@ -84,6 +84,14 @@ pub fn view_created(view: &WebView, index: Option<usize>, _proxy: &EventLoopProx
         views::round(&view.webview());
     }
 }
+
+/// The system draws the title bar.
+pub fn frame(builder: WindowBuilder) -> WindowBuilder {
+    builder
+}
+
+/// The rounded corners follow the size of the page by themselves.
+pub fn resized(_view: &WebView) {}
 
 /// Pages opened later refuse requests to advertising networks.
 pub fn prepare_ads() {

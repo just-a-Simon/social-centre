@@ -32,13 +32,17 @@ use tao::{
     dpi::LogicalSize,
     event::{Event, StartCause, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy},
-    window::{Window, WindowBuilder},
+    window::{ResizeDirection, Window, WindowBuilder},
 };
 use vault::Vault;
 use wry::{NewWindowResponse, PageLoadEvent, PermissionResponse, WebContext, WebView, WebViewBuilder};
 use zeroize::Zeroizing;
 
+#[cfg(not(windows))]
 const BAR_HEIGHT: f64 = 76.0;
+/// The bar is as high there, but has less space around it.
+#[cfg(windows)]
+const BAR_HEIGHT: f64 = 68.0;
 /// Single-page apps change their address without a navigation event, so it is polled.
 const SAVE_INTERVAL: Duration = Duration::from_secs(5);
 const PAUSE_MEDIA: &str = "document.querySelectorAll('video,audio').forEach(m => m.pause())";
@@ -49,7 +53,7 @@ const IS_EDITING: &str = "(() => {
   return Boolean(e) && (e.isContentEditable || e.matches('textarea, iframe, [data-editing], '
     + 'input:not([type=button], [type=checkbox], [type=radio], [type=submit], [type=range], [type=file])'))
 })()";
-/// Pages that nobody is signed in to are closed when hidden.
+/// Pages that nobody is signed in to are closed soon after they are hidden.
 const IS_SIGNED_OUT: &str = include_str!("ui/signed-out.js");
 /// Services out of sight are closed after a while, unless something there would be lost.
 const MAY_SLEEP: &str = include_str!("ui/may-sleep.js");
@@ -115,9 +119,17 @@ pub enum Msg {
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     PopupClosed,
     Quit,
+    Minimize,
+    /// Or back to the size from before.
+    Maximize,
+    /// The user pulls the top edge of the window.
+    Stretch,
     FillLogin,
     FillNextLogin,
     LoginFilled(bool),
+    /// Show the menu of accounts, where there is no menu bar.
+    #[cfg(windows)]
+    Accounts,
     PickImport,
     Import(PathBuf),
     DeleteImportFile(PathBuf),
@@ -133,6 +145,9 @@ impl Msg {
             "unlock" => Msg::Unlock,
             "reset" => Msg::AskReset,
             "quit" => Msg::Quit,
+            "minimize" => Msg::Minimize,
+            "maximize" => Msg::Maximize,
+            "stretch" => Msg::Stretch,
             "lock" => Msg::Lock,
             "reload" => Msg::Reload,
             "back" => Msg::Back,
@@ -142,6 +157,8 @@ impl Msg {
             "select-all" => Msg::SelectAll,
             "fill" => Msg::FillLogin,
             "switch-login" => Msg::FillNextLogin,
+            #[cfg(windows)]
+            "accounts" => Msg::Accounts,
             "import" => Msg::PickImport,
             "forget" => Msg::AskForgetLogins,
             _ => {
@@ -251,12 +268,16 @@ struct Sleep {
     downloads: HashMap<usize, usize>,
     /// When each last opened a window, for signing in perhaps.
     windows: HashMap<usize, Instant>,
+    /// When the user last looked at each and went elsewhere.
+    left: HashMap<usize, Instant>,
 }
 
 impl Sleep {
     const AFTER: Duration = Duration::from_secs(10 * 60);
     /// For a page that has something to lose.
     const AGAIN: Duration = Duration::from_secs(60);
+    /// For a page that nobody is signed in to, so that going back to it at once does not load it again.
+    const LINGER: Duration = Duration::from_secs(2 * 60);
     /// All that `may-sleep.js` answers. Anything else came from the page and must not reach the log.
     const REASONS: [&str; 7] = ["loading", "media", "text", "file", "frame", "window", "objects"];
 
@@ -273,6 +294,17 @@ impl Sleep {
     fn start(&mut self, index: usize, now: Instant) {
         self.due.insert(index, now + Self::AFTER);
         self.refused.remove(&index);
+    }
+
+    /// The user goes to another service.
+    fn leave(&mut self, index: usize, now: Instant) {
+        self.start(index, now);
+        self.left.insert(index, now);
+    }
+
+    /// Whether the user may still come back at any moment.
+    fn lingers(&self, index: usize, now: Instant) -> bool {
+        self.left.get(&index).is_some_and(|&when| now < when + Self::LINGER)
     }
 
     /// Asks again later. Returns whether the reason is new and so worth a line in the log.
@@ -319,6 +351,7 @@ impl Sleep {
         self.refused.remove(&index);
         self.downloads.remove(&index);
         self.windows.remove(&index);
+        self.left.remove(&index);
     }
 }
 
@@ -355,7 +388,7 @@ struct App {
     shell: WebView,
     /// Created after unlocking, one after another. Switching only toggles visibility, so open chats, scroll
     /// positions and half-written messages stay as they were. Out of sight, most are closed after `Sleep::AFTER`.
-    /// Those that nobody is signed in to are closed when hidden, to save memory.
+    /// Those that nobody is signed in to are closed after `Sleep::LINGER`, to save memory.
     views: Vec<Option<WebView>>,
     /// As long as `views`.
     accounts: Vec<Account>,
@@ -398,6 +431,7 @@ impl App {
     fn handle(&mut self, msg: Msg) {
         match msg {
             Msg::ShellReady => {
+                self.sync_size();
                 self.sync_shell("");
                 // Also finishes a reset that was interrupted.
                 if self.locked() && matches!(self.lock_mode(), "native" | "resetting") {
@@ -428,6 +462,13 @@ impl App {
             Msg::Reset if self.locked() => self.reset(),
             Msg::DataCleared(result) => self.finish_reset(result),
             Msg::Quit => self.quit = true,
+            Msg::Minimize => self.window.set_minimized(true),
+            Msg::Maximize => self.window.set_maximized(!self.window.is_maximized()),
+            Msg::Stretch => {
+                if let Err(error) = self.window.drag_resize_window(ResizeDirection::North) {
+                    log::warn("window.stretch.failed", json!({ "error": error.to_string() }));
+                }
+            }
             Msg::SelectAll => platform::select_all(self.focused_view()),
             Msg::List if self.locked() || !self.window.is_focused() => {
                 platform::select_all(self.focused_view());
@@ -579,6 +620,8 @@ impl App {
             }
             Msg::LoginFilled(true) => {}
             Msg::LoginFilled(false) => self.notify(text("dialog.no_fields"), text("dialog.no_fields_text")),
+            #[cfg(windows)]
+            Msg::Accounts => platform::show_accounts(&self.menu.accounts, &self.window),
             Msg::PickImport => {
                 let proxy = self.proxy.clone();
                 platform::pick_csv(&self.window, move |path| {
@@ -836,12 +879,15 @@ impl App {
     fn select(&mut self, index: usize) {
         let previous = self.active;
         if index != previous {
-            self.sleep.start(previous, Instant::now());
+            self.sleep.leave(previous, Instant::now());
             self.pause(previous);
             self.next_login = 0;
         }
         self.active = index;
+        // Written to the disk within `SAVE_INTERVAL`, as that would take time here.
         self.state.active = services::get(index).id.into();
+        // First, as opening a page takes a moment.
+        self.run_shell(&format!("setActive({index})"));
         if self.views[index].is_none() {
             self.crashes.forget(index);
             self.strays.forget(index);
@@ -864,8 +910,6 @@ impl App {
             );
         }
         self.window.set_title(services::get(index).name);
-        self.run_shell(&format!("setActive({index})"));
-        self.save();
     }
 
     fn hide(&self, index: usize) {
@@ -966,7 +1010,8 @@ impl App {
         self.accounts[index].note(signed_out);
         if self.accounts[index].is_signed_out() && index != self.active {
             // It is asked again every few seconds.
-            if self.sleep.is_busy(index, Instant::now()) {
+            let now = Instant::now();
+            if self.sleep.is_busy(index, now) || self.sleep.lingers(index, now) {
                 return;
             }
             log::info("webview.closed", json!({ "service": services::get(index).id, "reason": "signed_out" }));
@@ -1188,6 +1233,11 @@ impl App {
         ));
     }
 
+    /// Which of its two pictures the button for maximizing shows.
+    fn sync_size(&self) {
+        self.run_shell(&format!("setMaximized({})", self.window.is_maximized()));
+    }
+
     fn run_shell(&self, script: &str) {
         report(self.shell.evaluate_script(script));
     }
@@ -1204,8 +1254,15 @@ impl App {
                 self.state.remember(index, &url);
             }
         }
-        let size: LogicalSize<f64> = self.window.inner_size().to_logical(self.window.scale_factor());
-        (self.state.width, self.state.height) = (size.width, size.height);
+        // A minimized window has no size of its own.
+        if !self.window.is_minimized() {
+            // On macOS a window that fills the screen is one that the user has made this big.
+            self.state.maximized = cfg!(windows) && self.window.is_maximized();
+            if !self.state.maximized {
+                let size: LogicalSize<f64> = self.window.inner_size().to_logical(self.window.scale_factor());
+                (self.state.width, self.state.height) = (size.width, size.height);
+            }
+        }
         if self.state != self.saved && !self.state_unread {
             match self.state.save(&self.state_path) {
                 Ok(()) => {
@@ -1331,7 +1388,8 @@ fn shell_html(state: &State) -> String {
         .replace("/*TEXTS*/{}", &i18n::section("shell").to_string())
         .replace("/*LANGUAGES*/[]", &json!(languages).to_string())
         .replace("/*MIN*/0", &password::MIN_LENGTH.to_string())
-        .replace("/*FRAMED*/false", &cfg!(target_os = "macos").to_string())
+        .replace("/*FRAMED*/false", &(!cfg!(target_os = "linux")).to_string())
+        .replace("/*TITLELESS*/false", &cfg!(windows).to_string())
         .replace("/*SOLID*/false", &platform::reduce_transparency().to_string())
         .replace("/*MOD*/", if cfg!(target_os = "macos") { "⌘" } else { "Ctrl+" })
 }
@@ -1364,10 +1422,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(language) = state.language.as_deref().and_then(i18n::find) {
         i18n::set(language);
     }
-    let window = WindowBuilder::new()
+    let window = platform::frame(WindowBuilder::new())
         .with_title("Social Centre")
         .with_inner_size(LogicalSize::new(state.width, state.height))
         .with_min_inner_size(LogicalSize::new(640.0, 480.0))
+        .with_maximized(state.maximized)
         .build(&event_loop)?;
 
     let menu = AppMenu::new(&state.order())?;
@@ -1460,7 +1519,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             Event::WindowEvent { window_id, event, .. } if window_id == app.window.id() => {
                 match event {
                     WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
-                        app.layout()
+                        app.layout();
+                        app.sync_size();
                     }
                     WindowEvent::CloseRequested => *control_flow = ControlFlow::Exit,
                     _ => {}
@@ -1604,6 +1664,20 @@ mod tests {
         sleep.download_started(1);
         sleep.forget(1);
         assert!(!sleep.is_downloading(1));
+    }
+
+    /// Going back and forth between two services must not load them again each time.
+    #[test]
+    fn a_page_lingers_after_the_user_has_left() {
+        let (mut sleep, now) = (Sleep::default(), Instant::now());
+        sleep.start(1, now);
+        assert!(!sleep.lingers(1, now), "only opened in the background");
+        sleep.leave(1, now);
+        assert!(sleep.lingers(1, now + Duration::from_secs(119)));
+        assert!(!sleep.lingers(1, now + Duration::from_secs(120)));
+        assert!(!sleep.lingers(2, now));
+        sleep.forget(1);
+        assert!(!sleep.lingers(1, now));
     }
 
     #[test]

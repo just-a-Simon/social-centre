@@ -1,5 +1,5 @@
 //! Switching between views, and the data they leave behind.
-use crate::{i18n::Problem, log, platform::child::PAGE_GAP, services::is_known_domain};
+use crate::{i18n::Problem, log, platform::child::{PAGE_GAP, PAGE_RADIUS, SLIDE_SECONDS}, services::is_known_domain};
 use block2::RcBlock;
 use objc2::{MainThreadMarker, msg_send, rc::Retained, runtime::AnyObject, sel};
 use objc2_app_kit::{
@@ -14,10 +14,7 @@ use objc2_web_kit::{
 use std::ptr::NonNull;
 use wry::{WebView, WebViewExtMacOS};
 
-/// The same as `--round` in `shell.html`.
-const PAGE_RADIUS: f64 = 26.0;
 const FADE_SECONDS: f64 = 0.16;
-const SLIDE_SECONDS: f64 = 0.24;
 
 /// Fades from one view to the other. The lower one stays opaque, so the window behind them
 /// never shows through. `covered` runs when the old view can no longer be seen.

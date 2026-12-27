@@ -31,8 +31,10 @@ pub struct State {
     /// Tag of the language that the user has chosen. Without it the app follows the system.
     pub language: Option<String>,
     pub urls: BTreeMap<String, String>,
+    /// The size of the window while it does not fill the screen.
     pub width: f64,
     pub height: f64,
+    pub maximized: bool,
 }
 
 impl Default for State {
@@ -47,6 +49,7 @@ impl Default for State {
             urls: BTreeMap::new(),
             width: 1440.0,
             height: 920.0,
+            maximized: false,
         }
     }
 }
