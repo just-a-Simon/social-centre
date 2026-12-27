@@ -49,9 +49,9 @@ also runs clippy and looks for known vulnerabilities in the dependencies. As pul
 | `src/password.rs`, `src/vault.rs` | master password, importing and storing logins |
 | `src/i18n.rs`, `src/i18n/` | languages: the list, the choice at the first start, the texts |
 | `src/ads.rs`, `src/ads/hosts.txt` | which requests are refused; `ads.rs` in `src/platform/` hands the list to the engine |
-| `src/video.rs` | which computers get H.264 instead of heavier videos: up to 8 GB of memory or 4 threads |
+| `src/video.rs` | which computers get H.264 instead of heavier videos: up to 8 GB of memory or 4 threads; `light-video.js` in `src/ui/` tells the pages |
 | `src/state.rs`, `src/log.rs` | saved state, log |
-| `src/ui/` | bar, lock screen, Messenger view, unread counts, noticing who is signed out, noticing which pages are light, choosing lighter videos, hiding adverts, filling in logins, passkeys |
+| `src/ui/` | bar, lock screen, Messenger view, unread counts, noticing who is signed out, noticing which pages are light, hiding adverts, filling in logins, passkeys |
 | `tests/ui/` | tests of the scripts that run inside pages |
 | `tests/ads.rs` | test of refusing requests, in the real engine |
 | `vendor/webauthn-authenticator-rs/` | phone passkey protocol, a copy with [small changes](../vendor/webauthn-authenticator-rs/README.md) |
