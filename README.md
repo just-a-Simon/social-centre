@@ -4,20 +4,20 @@
 
 # Social Centre
 
-**Move between your messengers faster, in one place that is only for social media.**
+**All your social media and messengers in one place, so that you move between them faster.**
 
-All your social apps in one window, behind one lock. Runs on macOS, Windows and Linux.
+One window, one lock and nothing but social media. Runs on macOS, Windows and Linux.
 
 [![Rust 2024](https://img.shields.io/badge/Rust-2024-dea584?logo=rust&logoColor=white)](Cargo.toml) [![UI: wry](https://img.shields.io/badge/UI-wry-b7410e)](https://github.com/tauri-apps/wry) [![Platform: macOS, Windows, Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-444444)](#install) [![License: MIT](https://img.shields.io/badge/license-MIT-4c9a4c)](LICENSE) [![Build status](https://github.com/just-a-Simon/social-centre/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/just-a-Simon/social-centre/actions/workflows/build.yml)
 
-[Purpose](#purpose) · [Install](#install) · [Features](#features) · [First steps](#first-steps) · [Shortcuts](#shortcuts) · [Privacy](#privacy) · [Troubleshooting](#troubleshooting) · [Development](#development)
+[Purpose](#purpose) · [Features](#features) · [Install](#install) · [First steps](#first-steps) · [Shortcuts](#shortcuts) · [Privacy](#privacy) · [Troubleshooting](#troubleshooting) · [Development](#development)
 
 </div>
 
-Social Centre keeps Messenger, Facebook, Instagram, X, TikTok and other services side by side in a single desktop app.
-Switch between them with a click or a shortcut, see at a glance where something new is waiting, and lock them all at once.
-
-It is small because it uses the browser engine that comes with your system.
+Social Centre is one home for all your social media, not an app for a few chosen services. It brings chats, social
+networks and video together in a single desktop app: 16 services are ready to use, and you can add others by their
+address. Switch between them with a click or a shortcut, see at a glance where something new is waiting, and lock them
+all at once.
 
 ## Purpose
 
@@ -32,26 +32,57 @@ colleagues for business or keep in touch with people you know.
 
 ## Features
 
-- **16 services ready to use, and any site you add.** Messenger, Facebook, Instagram, X, TikTok, WhatsApp, Discord,
-  Threads, LinkedIn, Reddit, YouTube, Pinterest, Twitch, Bluesky, Snapchat and Tumblr.
-- **One lock for everything.** Touch ID, Windows Hello or a master password.
+### All your social apps in one place
+
+- **16 services ready to use.**
+
+  | Chats | Social networks | Video |
+  |---|---|---|
+  | Messenger, WhatsApp, Discord, Snapchat | Facebook, Instagram, X, Threads, LinkedIn, Reddit, Pinterest, Bluesky, Tumblr | TikTok, YouTube, Twitch |
+
+- **Any other one by its address.** Type it in the list of apps, and it gets an icon on the bar like the rest.
+- **A list to choose from.** Search it, move in it with the arrow keys, or drag an app onto the bar.
+- **A bar of your own.** Choose the icons and their order, and one of two themes: classic or slow black-and-white waves.
 - **Unread counts on the icons**, also for services you have not opened yet.
+
+### Quick to move around
+
+- **One click or shortcut to each service.** The first nine have a number, from ⌘1 / Ctrl+1 on.
 - **Nothing gets lost when you switch.** Conversations, scroll positions and unsent text stay as they were.
-- **No memory spent on services you do not use.** A page where nobody is signed in is closed two minutes after you leave it.
-  Others sleep after 10 minutes out of sight and open again at the last address. Messenger, WhatsApp and Discord stay
-  awake, and so does a page with unsent text or a chosen photo, a call, something playing, a download or an open
+- **It starts where you left off,** with the same services, addresses and window size.
+- **A calmer Messenger.** Only chats, names and the conversation, in a dark or light look. It says whether your messages
+  were sent, delivered and read.
+- **Fewer adverts.** Requests to advertising networks are refused, sponsored posts are hidden and videos on YouTube play
+  without adverts, all without an extension. [What it can and cannot do](docs/adverts.md)
+
+### Safe and private
+
+- **One lock for everything.** Touch ID, Windows Hello or a master password.
+- **Sign-in help.** Import passwords from your browser and fill them in with a shortcut. They are stored encrypted. On
+  macOS you can also use a passkey from your phone for Google and Apple.
+- **Services stay separate.** Each one shows only its own pages and what signing in to it needs.
+- **No server, no account, no telemetry.** [What stays on your computer](docs/privacy.md)
+
+### Light on your computer
+
+- **Small,** because it uses the browser engine that comes with your system.
+- **No memory spent on services you do not use.** A page where nobody is signed in is closed two minutes after you leave
+  it. Others sleep after 10 minutes out of sight and open again at the last address. Messenger, WhatsApp and Discord
+  stay awake, and so does a page with unsent text or a chosen photo, a call, something playing, a download or an open
   sign-in window.
-- **A calmer Messenger.** Only chats, names and the conversation, in a dark or light look.
-- **Fewer adverts.** Requests to advertising networks are refused and sponsored posts are hidden, without an extension.
-  [What it can and cannot do](docs/adverts.md)
-- **Sign-in help.** Import passwords from your browser and fill them in with a shortcut. On macOS you can also use a
-  passkey from your phone for Google and Apple.
-- **A bar of your own.** Choose the icons, their order and one of two themes: classic or slow black-and-white waves.
-- **23 languages.** It starts in the language of your system, and you can [change it](#language) at any time.
+- **It gets over trouble.** A page that crashes loads again, and one broken service does not hold up the others.
+
+### At home on your system
+
+- **macOS, Windows and Linux,** on ARM64 and x86-64.
 - **A look of glass**, dark or light like your system. With less transparency or motion set in the system, the app
   follows; on macOS a change of transparency shows after a restart, and on Linux that setting is not read.
+- **A window of its own on Windows.** No title bar and no menu bar: the bar of apps holds the buttons of the window. Pages
+  fill the window and have the same corners.
 - **Dark everywhere on Windows.** While the system is dark, pages without a dark look of their own, such as those for
   signing in to Facebook and WhatsApp, are darkened as well.
+- **23 languages,** also from right to left. It starts in the language of your system, and you can [change it](#language)
+  at any time.
 
 ## Install
 
