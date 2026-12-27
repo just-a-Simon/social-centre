@@ -212,19 +212,28 @@
 
   const rows = () => pagelet('IGDInboxThreadList')
   const rowOf = id => all('[role=button]', rows() ?? document.createElement('div')).find(row => chatsOf(row, 12).includes(id))
-  const openChat = async ({ id }) => {
-    if (id === chatId()) return
-    if (!rowOf(id)) {
-      // The page empties rows that are far away, but keeps their boxes, in the order of our list.
-      const any = all('[role=button]', rows() ?? document.createElement('div')).find(row => chatsOf(row, 12).length)
-      let box = any
-      while (box && box.parentElement.children.length < 3) box = box.parentElement
-      box?.parentElement.children[readChats().findIndex(chat => chat.id === id)]?.scrollIntoView({ block: 'center' })
-      await until(() => rowOf(id), 600)
+  /** The page empties rows that are far away, but keeps their boxes, in the order of our list. */
+  const bringRow = async id => {
+    let box = all('[role=button]', rows() ?? document.createElement('div')).find(row => chatsOf(row, 12).length)
+    while (box && box.parentElement.children.length < 3) box = box.parentElement
+    box?.parentElement.children[readChats().findIndex(chat => chat.id === id)]?.scrollIntoView({ block: 'center' })
+    await until(() => rowOf(id), 600)
+  }
+  let wanted
+  const openChat = async ({ id }, losesDrafts) => {
+    wanted = id
+    const from = location.pathname
+    const isWaiting = () => wanted === id && location.pathname === from && chatId() !== id
+    // The page forgets a click on a row that it is about to empty, so one may not be enough.
+    for (let attempt = 0; attempt < 3 && isWaiting(); attempt++) {
+      if (!rowOf(id)) await bringRow(id)
+      const row = rowOf(id)
+      if (!isWaiting()) return
+      if (row) row.click()
+      // Opening the page again would lose what is written elsewhere, so then the user has to choose.
+      else if (!losesDrafts()) return location.assign(`/direct/t/${id}/`)
+      await until(() => !isWaiting(), 1000)
     }
-    const row = rowOf(id)
-    if (row) row.click()
-    else location.assign(`/direct/t/${id}/`)
   }
 
   const idOf = article => {
@@ -279,6 +288,8 @@
     isGone: message => !messagesOf(threadOf(chatId()))?.some(m => m.id === message.element),
     // Others show no picture before they are sent, so nobody could be sure of them.
     accepts: ({ type, name }) => /^(image\/(png|jpeg)|video\/(mp4|quicktime))$/.test(type) || /\.(png|jpe?g|mp4|mov)$/i.test(name),
+    // In place of its box, the page then says why.
+    whyClosed: () => composer() ? '' : pagelet('IGDComposer')?.innerText.split('\n').find(line => line.trim()) ?? '',
     scrolls: true,
     showFirstChats: () => scroller(rows())?.scrollTo(0, 0),
     showMoreChats: () => {

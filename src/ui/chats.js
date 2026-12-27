@@ -299,7 +299,9 @@
     const sendButton = iconButton('send', 'send', 'icon send')
     const form = el('form', { className: 'glass' }, picker, attach, input, sendButton)
     const head = el('div', { className: 'head' }, header, notice)
-    const dock = el('div', { className: 'dock' }, error, filesBar, form)
+    // Why the page does not let anyone write there, such as after being blocked.
+    const closed = el('div', { className: 'files glass', hidden: true })
+    const dock = el('div', { className: 'dock' }, error, filesBar, closed, form)
     const talk = el('div', { className: 'talk' }, head, messagesBox, dock)
     const app = el('div', { className: 'app', lang: language, dir: direction },
       el('div', { className: 'side' },
@@ -396,7 +398,7 @@
         opening = { id: chat.id, from: page.chatId(), until: patience(), late: false }
         setError('')
       }
-      page.openChat(chat)
+      page.openChat(chat, () => host.hasAttribute('data-unsent'))
       draw()
     }
     /** Whether the page has caught up or went to yet another chat. Notes when it is late. */
@@ -601,6 +603,8 @@
     })
     sizes.observe(head)
     sizes.observe(dock)
+    // Nobody could stop what plays in a hidden layer, and the app cannot look into it.
+    const pause = () => all('audio, video', root).forEach(media => media.pause())
     const draw = () => {
       if (!host.isConnected) document.documentElement.append(host)
       if (page.leaves?.()) { custom = true; return }
@@ -612,7 +616,7 @@
       if (page.scrolls) document.documentElement.style.scrollbarWidth = app.hidden ? '' : 'none'
       // Where the page has much more than chats, ours is there again after a visit to the rest.
       if (!here && page.goHome) custom = true
-      if (app.hidden) return
+      if (app.hidden) return pause()
       chats = page.readChats()
       if (opening && hasOpened()) opening = null
       const id = opening?.id ?? page.chatId()
@@ -625,7 +629,10 @@
         setError('')
       }
       notice.hidden = !page.asks()
-      form.hidden = !current
+      const reason = (current && !isLoading() && page.whyClosed?.()) || ''
+      closed.textContent = reason
+      closed.hidden = !reason
+      form.hidden = !current || Boolean(reason)
       drawChats()
       drawHeader()
       drawMessages(moved || (wasLoading && !opening))
@@ -715,7 +722,7 @@
 
     // Pages listen for keys everywhere. Registered first, this keeps ours to ourselves.
     const guard = e => {
-      if (busy && custom && e.isTrusted && !editing && e.target !== host) return redirect(e)
+      if (busy && !app.hidden && e.isTrusted && !editing && e.target !== host) return redirect(e)
       if (e.target !== host) return
       e.stopImmediatePropagation()
       if (e.type === 'keydown' && !e.isComposing) {
@@ -758,8 +765,7 @@
       // Addresses change without any event.
       setInterval(() => { if (location.pathname !== shown) draw() }, 200)
       document.addEventListener('visibilitychange', later)
-      // The app pauses what plays in a hidden page, but does not see what is in our layer.
-      if (!page.playsHidden) document.addEventListener('visibilitychange', () => { if (document.hidden) all('audio, video', root).forEach(m => m.pause()) })
+      if (!page.playsHidden) document.addEventListener('visibilitychange', () => { if (document.hidden) pause() })
       // A short conversation keeps asking for older messages. Cheap: unchanged rows are not read again.
       setInterval(later, 2000)
       draw()

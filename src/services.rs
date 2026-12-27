@@ -615,6 +615,13 @@ mod tests {
         assert!(script.contains("[\"/login\","));
         assert!(script.contains("{\"direction\":\"ltr\",\"language\":\"en-US\",\"texts\":{"));
         assert!(service("x").init_script().is_none() && service("x").translation().is_none());
+        // Every placeholder has its value, and each view names its own service.
+        for (id, name) in [("messenger", "Messenger"), ("instagram", "Instagram")] {
+            let script = service(id).init_script().unwrap();
+            assert!(!["/*CHATS*/", "/*PATHS*/", "/*SOLID*/", "/*TEXTS*/", "{name} "].iter().any(|mark| script.contains(mark)), "{id}");
+            assert!(script.contains("const chatView = ") && script.contains(&format!("{name} did not accept the file.")), "{id}");
+            assert!(service(id).translation().unwrap().contains(&format!("{name} did not accept the file.")), "{id}");
+        }
         // One text inside a script, which the page parses itself.
         assert!(service("messenger").translation().unwrap().contains("{ detail: \"{\\\"direction\\\":\\\"ltr\\\",\\\"language\\\":"));
     }
