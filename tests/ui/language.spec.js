@@ -289,3 +289,20 @@ test('the list closes for a page, but not when the focus comes right back', asyn
   await page.evaluate(() => dispatchEvent(new Event('blur')))
   await expect(page.locator('body')).not.toHaveClass(/listing/)
 })
+
+test('on Windows the whole list is there before the page makes room for it', async ({ page }) => {
+  await showShell(page, 'en-US', { titleless: true })
+  const [before, after] = await page.evaluate(() => {
+    const look = () => {
+      const { visibility, opacity, transform } = getComputedStyle(document.querySelector('#drawer'))
+      return [visibility, opacity, transform, sent.filter(message => message.startsWith('drawer:')).join()]
+    }
+    setLocked(false, '', 'native')
+    const before = look()
+    openList()
+    return [before, look()]
+  })
+  expect(before[0]).toBe('hidden')
+  expect(after).toEqual(['visible', '1', 'none', ''])
+  await expect.poll(() => page.evaluate(() => sent.filter(message => message.startsWith('drawer:')))).toEqual(['drawer:380'])
+})

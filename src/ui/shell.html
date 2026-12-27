@@ -123,6 +123,12 @@
             transition: opacity .2s, transform .24s var(--ease), visibility 0s .24s }
   .unlocked #drawer { display: flex }
   .listing #drawer { visibility: visible; opacity: 1; transform: none; transition: opacity .2s, transform .36s var(--ease) }
+  /* On Windows the page makes room in one step, so the whole list is there at once. It goes only when the page covers it. */
+  .titleless #frame { transition: none }
+  .titleless #drawer { opacity: 1; transform: none; transition: visibility 0s .1s }
+  /* Drawn once before it is needed, too faint to be seen: the first time takes about 80 ms. */
+  .titleless .drawing #drawer { visibility: visible; opacity: .001; transition: none }
+  .titleless .listing #drawer { opacity: 1; transition: none }
   .top { display: flex; gap: 12px; align-items: center; justify-content: space-between }
   #search { width: min(340px, 100%); min-width: 0; padding: 9px 16px }
   #themes { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; position: relative; padding: 3px; border-radius: 19px;
@@ -513,7 +519,9 @@
     drawer.inert = false
     document.body.classList.add('listing')
     open.setAttribute('aria-expanded', true)
-    send('drawer:' + DRAWER)
+    // Where the page moves away in one step, the list has to be drawn by then.
+    if (titleless) requestAnimationFrame(() => { if (listing) send('drawer:' + DRAWER) })
+    else send('drawer:' + DRAWER)
     search.focus({ preventScroll: true })
   }
   const closeList = () => {
@@ -523,6 +531,12 @@
     document.body.classList.remove('listing')
     open.setAttribute('aria-expanded', false)
     send('drawer:0')
+  }
+  const drawAhead = () => {
+    if (listing || !document.body.classList.contains('unlocked')) return
+    drawList()
+    document.body.classList.add('drawing')
+    setTimeout(() => document.body.classList.remove('drawing'), 200)
   }
   const toggleList = () => listing ? closeList() : openList()
   open.onclick = toggleList
@@ -715,6 +729,7 @@
     password.value = repeat.value = ''
     document.body.classList.toggle('unlocked', !locked)
     if (locked) closeList()
+    else if (titleless) setTimeout(drawAhead, 1000)
     fit()
     animate()
     error.textContent = message
