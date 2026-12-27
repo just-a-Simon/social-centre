@@ -50,7 +50,7 @@ also runs clippy and looks for known vulnerabilities in the dependencies. As pul
 | `src/i18n.rs`, `src/i18n/` | languages: the list, the choice at the first start, the texts |
 | `src/ads.rs`, `src/ads/hosts.txt` | which requests are refused; `ads.rs` in `src/platform/` hands the list to the engine |
 | `src/state.rs`, `src/log.rs` | saved state, log |
-| `src/ui/` | bar, lock screen, Messenger view, unread counts, noticing who is signed out, hiding adverts, filling in logins, passkeys |
+| `src/ui/` | bar, lock screen, Messenger view, unread counts, noticing who is signed out, noticing which pages are light, hiding adverts, filling in logins, passkeys |
 | `tests/ui/` | tests of the scripts that run inside pages |
 | `tests/ads.rs` | test of refusing requests, in the real engine |
 | `vendor/webauthn-authenticator-rs/` | phone passkey protocol, a copy with [small changes](../vendor/webauthn-authenticator-rs/README.md) |
@@ -66,4 +66,5 @@ also runs clippy and looks for known vulnerabilities in the dependencies. As pul
 - **When sponsored posts come back,** start with `SITES` in `src/ui/hide-ads.js`. Add an ordinary post that looks
   similar to `tests/ui/ads.spec.js` as well.
 - **When adverts in videos on YouTube come back,** start with `ADS` in `src/ui/youtube-ads.js`.
+- **When a page is dark or light by mistake on Windows,** start with `src/ui/dark.js`. It decides what WebView2 darkens.
 - **When Facebook changes its page,** start with the functions named at the top of `src/ui/messenger.js`.

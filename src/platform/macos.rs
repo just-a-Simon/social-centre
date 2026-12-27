@@ -93,6 +93,9 @@ pub fn frame(builder: WindowBuilder) -> WindowBuilder {
 /// The rounded corners follow the size of the page by themselves.
 pub fn resized(_view: &WebView) {}
 
+/// WebKit cannot darken pages by itself.
+pub fn darken(_view: &WebView, _on: bool) {}
+
 /// Pages opened later refuse requests to advertising networks.
 pub fn prepare_ads() {
     ads::prepare(&rules(hosts()));

@@ -138,6 +138,9 @@ pub fn slide<'a>(_views: impl Iterator<Item = &'a WebView>, _drawer: f64) -> boo
     false
 }
 
+/// WebKit cannot darken pages by itself.
+pub fn darken(_view: &WebView, _on: bool) {}
+
 /// WebKitGTK does not report such a setting.
 pub fn reduce_transparency() -> bool {
     false
