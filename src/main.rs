@@ -10,6 +10,7 @@ mod platform;
 mod services;
 mod state;
 mod vault;
+mod video;
 
 use i18n::{Language, Problem, fill, text};
 use menu::AppMenu;
@@ -1183,6 +1184,11 @@ impl App {
                 .with_initialization_script(QUIET_WHEN_HIDDEN)
                 // Also in frames, which may have players and windows of their own.
                 .with_initialization_script_for_main_only(KEEPS_AWAKE, false)
+        };
+        let builder = match video::page_script() {
+            // Also in frames, as players are often there.
+            Some(script) => builder.with_initialization_script_for_main_only(script, false),
+            None => builder,
         };
         let builder = if service.hides_ads() {
             builder.with_initialization_script_for_main_only(ads::page_script(), true)

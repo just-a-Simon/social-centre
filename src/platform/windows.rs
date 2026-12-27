@@ -33,7 +33,10 @@ use windows::{
             CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData,
         },
         Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME},
-        System::WinRT::IUserConsentVerifierInterop,
+        System::{
+            SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX},
+            WinRT::IUserConsentVerifierInterop,
+        },
         UI::{
             Controls::Dialogs::{
                 GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_HIDEREADONLY, OFN_NOCHANGEDIR,
@@ -222,6 +225,13 @@ pub fn darken(view: &WebView, on: bool) {
     if let Err(error) = called {
         crate::log::warn("darkening.unavailable", serde_json::json!({ "code": error.code().to_string() }));
     }
+}
+
+/// How many bytes of memory this computer has.
+pub fn memory() -> Option<u64> {
+    let mut status = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+    unsafe { GlobalMemoryStatusEx(&mut status) }.ok()?;
+    Some(status.ullTotalPhys)
 }
 
 /// WebView2 has a media query for this.
