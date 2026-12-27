@@ -1,7 +1,8 @@
 //! Lighter videos on weaker computers: pages are asked to play H.264 there; see `ui/light-video.js`.
 //!
 //! Stronger computers keep the choice of the page: the other formats look better and are the only ones above 1080p.
-use crate::platform;
+use crate::{log, platform};
+use serde_json::json;
 use std::{sync::OnceLock, thread};
 
 const SCRIPT: &str = include_str!("ui/light-video.js");
@@ -21,7 +22,12 @@ fn is_weak(memory: Option<u64>, threads: Option<usize>) -> bool {
 pub fn page_script() -> Option<&'static str> {
     static WEAK: OnceLock<bool> = OnceLock::new();
     let weak = *WEAK.get_or_init(|| {
-        is_weak(platform::memory(), thread::available_parallelism().ok().map(|count| count.get()))
+        let memory = platform::memory();
+        let threads = thread::available_parallelism().ok().map(|count| count.get());
+        let weak = is_weak(memory, threads);
+        // Explains why a video looks worse, or does not play, on one computer only.
+        log::info("video.format.chosen", json!({ "light": weak, "memory_mb": memory.map(|bytes| bytes >> 20), "threads": threads }));
+        weak
     });
     weak.then_some(SCRIPT)
 }
