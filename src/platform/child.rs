@@ -12,7 +12,8 @@ pub const PAGE_GAP: f64 = if cfg!(windows) { 4.0 } else { 14.0 };
 /// The corners of a page; the same as `--round` in `shell.html`. On Windows they are those that Windows 11 gives to
 /// the window itself.
 pub const PAGE_RADIUS: f64 = if cfg!(windows) { 8.0 } else { 26.0 };
-/// How long pages take to make room for the list, like the frame in `shell.html`.
+/// How long pages take to make room for the list, like the frame in `shell.html`. On Windows they do it at once.
+#[cfg(any(target_os = "macos", test))]
 pub const SLIDE_SECONDS: f64 = 0.24;
 
 pub struct Host;

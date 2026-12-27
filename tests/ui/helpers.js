@@ -24,7 +24,7 @@ export const script = (name, language = 'pl') =>
   read(`ui/${name}.js`).replace('/*TEXTS*/{}', () => JSON.stringify(texts(name, language)))
 
 /** The bar, the list of apps and the lock screen, filled in like in `shell_html` in main.rs. */
-export const shell = (language, { bar, framed = false }) => {
+export const shell = (language, { bar, framed = false, titleless = false }) => {
   const number = (file, name) => Number(read(file).match(new RegExp(`const ${name}: \\w+ = ([\\d.]+)`))[1])
   const values = {
     '/*BAR*/{}': JSON.stringify(bar),
@@ -33,6 +33,7 @@ export const shell = (language, { bar, framed = false }) => {
     '/*LANGUAGES*/[]': JSON.stringify(LANGUAGES),
     '/*MIN*/0': number('password.rs', 'MIN_LENGTH'),
     '/*FRAMED*/false': framed,
+    '/*TITLELESS*/false': titleless,
     '/*SOLID*/false': false,
     '/*MOD*/': 'Ctrl+',
   }
