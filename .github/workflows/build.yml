@@ -42,7 +42,7 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: ./scripts/macos.sh arm64 && ./scripts/macos.sh x86_64
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: macos, path: dist/*.zip }
   linux:
     strategy:
@@ -54,7 +54,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: ./scripts/linux.sh ${{ matrix.cpu }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: "linux-${{ matrix.cpu }}", path: dist/* }
   windows:
     strategy:
@@ -69,5 +69,5 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: cargo build --release --locked
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: "windows-${{ matrix.cpu }}", path: target/release/social-centre.exe }
