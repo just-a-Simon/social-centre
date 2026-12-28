@@ -10,6 +10,9 @@ on:
         description: The machine for macOS. GitHub is often short of the first one.
         type: choice
         options: [macos-latest, macos-15-intel, macos-15, macos-14]
+      release:
+        description: Publish what this builds, as the version in Cargo.toml. Only on main.
+        type: boolean
 permissions:
   contents: read
 jobs:
@@ -43,7 +46,13 @@ jobs:
       - run: cargo test --locked
       - run: ./scripts/macos.sh arm64 && ./scripts/macos.sh x86_64
       - uses: actions/upload-artifact@v7
-        with: { name: macos, path: dist/*.zip }
+        with: { name: macos, path: "dist/social-centre-*" }
+      # The program from the disk image, as people get it.
+      - run: |
+          case $(uname -m) in arm64) cpu=arm64 ;; *) cpu=x86_64 ;; esac
+          hdiutil attach -nobrowse -mountpoint /tmp/disk "dist/social-centre-macos-$cpu.dmg"
+          codesign --verify --strict "/tmp/disk/Social Centre.app"
+          ./scripts/starts.sh "/tmp/disk/Social Centre.app/Contents/MacOS/social-centre" "$HOME/Library/Application Support/SocialCentre"
   linux:
     strategy:
       matrix:
@@ -56,6 +65,10 @@ jobs:
       - run: ./scripts/linux.sh ${{ matrix.cpu }}
       - uses: actions/upload-artifact@v7
         with: { name: "linux-${{ matrix.cpu }}", path: dist/* }
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth "./dist/social-centre-linux-${{ matrix.cpu }}.deb"
+          xvfb-run -a ./scripts/starts.sh "./dist/social-centre-linux-${{ matrix.cpu }}" "$HOME/.local/share/SocialCentre"
   windows:
     strategy:
       matrix:
@@ -63,6 +76,8 @@ jobs:
           - { cpu: x64, os: windows-latest }
           - { cpu: arm64, os: windows-11-arm }
     runs-on: ${{ matrix.os }}
+    # One file that needs nothing next to it, not even Microsoft's runtime library.
+    env: { RUSTFLAGS: "-C target-feature=+crt-static" }
     steps:
       - uses: actions/checkout@v7
       - run: rustup component add clippy
@@ -71,3 +86,15 @@ jobs:
       - run: cargo build --release --locked
       - uses: actions/upload-artifact@v7
         with: { name: "windows-${{ matrix.cpu }}", path: target/release/social-centre.exe }
+      - run: ./scripts/starts.sh target/release/social-centre.exe "$LOCALAPPDATA/SocialCentre"
+        shell: bash
+  # What everyone downloads, from exactly the files that were tested above.
+  release:
+    if: inputs.release && github.ref == 'refs/heads/main'
+    needs: [audit, pages, macos, linux, windows]
+    runs-on: ubuntu-latest
+    permissions: { contents: write, actions: read }
+    steps:
+      - uses: actions/checkout@v7
+      - run: ./scripts/release.sh
+        env: { GH_TOKEN: "${{ github.token }}" }

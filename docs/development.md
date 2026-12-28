@@ -14,6 +14,15 @@ You need Rust 1.92 or newer on macOS. The Linux and Windows packages are built i
 
 The results go to `dist/`.
 
+### Making a release
+
+1. Raise `version` in `Cargo.toml`, run `cargo build` for `Cargo.lock`, and describe the changes under a heading with that
+   version in `CHANGELOG.md`.
+2. When that is on `main`, choose **Actions → Build → Run workflow** and tick **release**.
+
+This tests and builds everything, starts each program once, and publishes exactly those files. If any part fails, nothing
+is published.
+
 After changing `assets/icon.svg`, run `./scripts/icon.sh` to regenerate the other icon files. It needs macOS and Chrome.
 
 ## Testing

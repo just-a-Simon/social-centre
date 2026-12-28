@@ -1,6 +1,6 @@
 #!/bin/sh
 # Usage: scripts/linux.sh [arm64|amd64]    Needs Docker.
-# Tests and builds dist/social-centre-linux-<cpu>.deb and .tar.gz
+# Tests and builds dist/social-centre-linux-<cpu>, and a .deb and a .tar.gz of it
 set -eu
 cd "$(dirname "$0")/.."
 cpu=${1:-arm64}
