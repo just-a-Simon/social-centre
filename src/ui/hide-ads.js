@@ -343,7 +343,10 @@
   const plan = () => {
     if (planned) return
     planned = true
-    setTimeout(() => requestAnimationFrame(check), Math.max(0, last + 100 - performance.now()))
+    const draw = () => requestAnimationFrame(check), wait = last + 100 - performance.now()
+    // Not even a timer of zero: the next picture could be faster.
+    if (wait > 0) setTimeout(draw, wait)
+    else draw()
   }
   setInterval(() => {
     if (document.hidden || !young.size) return

@@ -28,6 +28,9 @@ const PAGE = `<style>body { margin: 0 } [role=log] { height: 600px; width: 900px
     facebook.onpaste?.()
   })
   box.addEventListener('beforeinput', e => { if (facebook.broken) e.preventDefault() })
+  // Chromium does not ask an editor about what a script does, WebKit does.
+  const execCommand = document.execCommand
+  document.execCommand = function (...args) { return !facebook.broken && execCommand.apply(this, args) }
   box.addEventListener('keydown', e => {
     if (e.key !== 'Enter') return
     e.preventDefault()

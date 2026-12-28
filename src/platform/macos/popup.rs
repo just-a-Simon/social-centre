@@ -12,7 +12,8 @@ use objc2_foundation::{
 };
 use objc2_web_kit::{WKNavigation, WKNavigationDelegate, WKUIDelegate, WKWebView};
 use std::cell::{Cell, RefCell};
-use crate::services::Service;
+use crate::{log, services::{Service, host_of}};
+use serde_json::json;
 use tao::window::Window;
 use wry::{NewWindowFeatures, WebView};
 
@@ -46,9 +47,11 @@ define_class!(
         #[unsafe(method(webView:didCommitNavigation:))]
         fn did_commit(&self, webview: &WKWebView, _navigation: Option<&WKNavigation>) {
             let url = unsafe { webview.URL() }.and_then(|url| url.absoluteString());
-            if url.is_some_and(|url| !self.ivars().service.allows(&url.to_string()))
+            let service = self.ivars().service;
+            if let Some(url) = url.map(|url| url.to_string()).filter(|url| !service.allows(url))
                 && let Some(window) = webview.window()
             {
+                log::info("popup.strayed", json!({ "service": service.id, "host": host_of(&url) }));
                 window.close();
             }
         }

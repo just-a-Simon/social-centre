@@ -8,7 +8,7 @@ use serde_json::json;
 use std::{
     cell::{Cell, RefCell},
     collections::{HashMap, HashSet},
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 /// What the page of a service has said about being signed in, one answer after another.
@@ -180,6 +180,28 @@ impl Sleep {
     }
 }
 
+/// When the app locks itself, if the user has asked for that.
+pub struct Idle {
+    looked: SystemTime,
+}
+
+impl Default for Idle {
+    fn default() -> Self {
+        Self { looked: SystemTime::now() }
+    }
+}
+
+impl Idle {
+    /// `unused` is how long nobody has touched the computer, or the app on Linux. Looks come every few seconds, so a long
+    /// time between two of them means that the computer has slept.
+    pub fn is_over(&mut self, minutes: u32, unused: Option<Duration>, now: SystemTime) -> bool {
+        let slept = now.duration_since(self.looked).unwrap_or_default();
+        self.looked = now;
+        let limit = Duration::from_secs(u64::from(minutes) * 60);
+        minutes > 0 && (slept >= limit || unused.is_some_and(|unused| unused >= limit))
+    }
+}
+
 /// Keeps pages from opening windows over the lock screen. They go on running under it, and may ask for
 /// a window without a click.
 #[derive(Default)]
@@ -212,6 +234,23 @@ impl Gate {
 mod tests {
     use super::*;
     use crate::{KEEPS_AWAKE, MAY_SLEEP, SAVE_INTERVAL};
+
+    #[test]
+    fn the_app_locks_itself_only_when_asked_and_unused() {
+        let start = SystemTime::now();
+        let after = |seconds| start + Duration::from_secs(seconds);
+        let unused = |seconds| Some(Duration::from_secs(seconds));
+        let mut idle = Idle { looked: start };
+        assert!(!idle.is_over(0, unused(99_999), after(5)), "nobody asked");
+        assert!(!idle.is_over(5, unused(299), after(10)));
+        assert!(idle.is_over(5, unused(300), after(15)));
+        assert!(!idle.is_over(5, None, after(20)), "the system does not tell");
+        // The lid was closed for a while.
+        assert!(!idle.is_over(15, unused(1), after(20 + 899)));
+        assert!(idle.is_over(15, unused(1), after(20 + 899 + 900)));
+        // The clock was set back.
+        assert!(!idle.is_over(15, unused(1), start));
+    }
 
     #[test]
     fn a_service_sleeps_after_ten_minutes_out_of_sight() {
