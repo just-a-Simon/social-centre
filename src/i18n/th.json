@@ -14,7 +14,7 @@
     "lock": "ล็อก",
     "auto_lock": "ล็อกอัตโนมัติ",
     "auto_lock_off": "ไม่ล็อกอัตโนมัติ",
-    "auto_lock_after": "ล็อกหลัง {count} นาที",
+    "auto_lock_after": "ล็อกหลังจากนาที: {count}",
     "minimize": "ย่อเล็กสุด",
     "maximize": "ขยายใหญ่สุด",
     "restore": "คืนค่าขนาด",

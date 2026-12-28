@@ -14,7 +14,7 @@
     "lock": "قفل",
     "auto_lock": "القفل التلقائي",
     "auto_lock_off": "بدون قفل تلقائي",
-    "auto_lock_after": "القفل بعد {count} دقيقة",
+    "auto_lock_after": "القفل بعد دقائق: {count}",
     "minimize": "تصغير",
     "maximize": "تكبير",
     "restore": "استعادة",

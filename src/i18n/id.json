@@ -14,7 +14,7 @@
     "lock": "Kunci",
     "auto_lock": "Kunci otomatis",
     "auto_lock_off": "Tanpa kunci otomatis",
-    "auto_lock_after": "Kunci setelah {count} mnt",
+    "auto_lock_after": "Kunci setelah menit: {count}",
     "minimize": "Kecilkan",
     "maximize": "Perbesar",
     "restore": "Pulihkan",

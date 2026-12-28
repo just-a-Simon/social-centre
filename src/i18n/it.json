@@ -14,7 +14,7 @@
     "lock": "Blocca",
     "auto_lock": "Blocco automatico",
     "auto_lock_off": "Nessun blocco automatico",
-    "auto_lock_after": "Blocca dopo {count} min",
+    "auto_lock_after": "Blocca dopo minuti: {count}",
     "minimize": "Riduci a icona",
     "maximize": "Ingrandisci",
     "restore": "Ripristina",

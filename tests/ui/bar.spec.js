@@ -45,7 +45,7 @@ test('the shortcut of the list selects what is written, and closes the list the 
 test('the time until the app locks itself can be chosen', async ({ page }) => {
   const picker = page.locator('#auto-lock')
   await expect(picker).toHaveValue('15')
-  expect(await picker.locator('option').allTextContents()).toEqual(['Bez automatycznej blokady', ...[5, 15, 30, 60].map(count => `Blokada po ${count} min`)])
+  expect(await picker.locator('option').allTextContents()).toEqual(['Bez automatycznej blokady', ...[5, 15, 30, 60].map(count => `Blokada po minutach: ${count}`)])
   await picker.selectOption('5')
   expect(await sent(page, 'auto-lock')).toEqual(['auto-lock:5'])
   // It stays chosen when only the words change.

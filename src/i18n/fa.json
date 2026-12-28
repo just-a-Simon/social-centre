@@ -14,7 +14,7 @@
     "lock": "قفل کردن",
     "auto_lock": "قفل خودکار",
     "auto_lock_off": "بدون قفل خودکار",
-    "auto_lock_after": "قفل پس از {count} دقیقه",
+    "auto_lock_after": "قفل پس از دقیقه: {count}",
     "minimize": "کوچک کردن",
     "maximize": "بزرگ کردن",
     "restore": "بازگرداندن اندازه",
