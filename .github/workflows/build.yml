@@ -17,7 +17,7 @@ jobs:
   audit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: cargo install cargo-audit --locked
       - run: cargo audit
   # The scripts that run inside pages, in the engines of the app: WebKit on macOS and Linux, Chromium on Windows.
@@ -26,7 +26,7 @@ jobs:
     defaults:
       run: { working-directory: tests/ui }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps webkit chromium
       - run: npm test
@@ -36,7 +36,7 @@ jobs:
     if: github.event_name != 'pull_request'
     runs-on: ${{ inputs.macos || 'macos-latest' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - run: rustup component add clippy
       - run: cargo clippy --locked --all-targets -- -D warnings
@@ -52,7 +52,7 @@ jobs:
           - { cpu: arm64, os: ubuntu-22.04-arm }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: ./scripts/linux.sh ${{ matrix.cpu }}
       - uses: actions/upload-artifact@v4
         with: { name: "linux-${{ matrix.cpu }}", path: dist/* }
@@ -64,7 +64,7 @@ jobs:
           - { cpu: arm64, os: windows-11-arm }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup component add clippy
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
