@@ -14,7 +14,7 @@
     "lock": "Khóa",
     "auto_lock": "Tự động khóa",
     "auto_lock_off": "Không tự động khóa",
-    "auto_lock_after": "Khóa sau {count} phút",
+    "auto_lock_after": "Khóa sau số phút: {count}",
     "minimize": "Thu nhỏ",
     "maximize": "Phóng to",
     "restore": "Khôi phục kích thước",

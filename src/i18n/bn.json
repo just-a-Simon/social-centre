@@ -14,7 +14,7 @@
     "lock": "লক করুন",
     "auto_lock": "স্বয়ংক্রিয় লক",
     "auto_lock_off": "স্বয়ংক্রিয় লক নেই",
-    "auto_lock_after": "{count} মিনিট পরে লক",
+    "auto_lock_after": "এত মিনিট পরে লক: {count}",
     "minimize": "ছোট করুন",
     "maximize": "বড় করুন",
     "restore": "আগের আকারে ফিরুন",

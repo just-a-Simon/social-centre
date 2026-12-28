@@ -14,7 +14,7 @@
     "lock": "I-lock",
     "auto_lock": "Awtomatikong pag-lock",
     "auto_lock_off": "Walang awtomatikong pag-lock",
-    "auto_lock_after": "I-lock pagkaraan ng {count} min",
+    "auto_lock_after": "I-lock pagkaraan ng minuto: {count}",
     "minimize": "I-minimize",
     "maximize": "I-maximize",
     "restore": "Ibalik ang laki",

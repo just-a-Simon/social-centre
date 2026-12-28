@@ -14,7 +14,7 @@
     "lock": "Kilitle",
     "auto_lock": "Otomatik kilit",
     "auto_lock_off": "Otomatik kilit yok",
-    "auto_lock_after": "{count} dk sonra kilitle",
+    "auto_lock_after": "Kilitlenme süresi (dakika): {count}",
     "minimize": "Simge durumuna küçült",
     "maximize": "Ekranı kapla",
     "restore": "Önceki boyuta getir",

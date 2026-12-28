@@ -14,7 +14,7 @@
     "lock": "مقفل کریں",
     "auto_lock": "خودکار لاک",
     "auto_lock_off": "خودکار لاک نہیں",
-    "auto_lock_after": "{count} منٹ بعد لاک",
+    "auto_lock_after": "اتنے منٹ بعد لاک: {count}",
     "minimize": "چھوٹا کریں",
     "maximize": "بڑا کریں",
     "restore": "پہلے جیسا کریں",

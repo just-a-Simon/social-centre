@@ -14,7 +14,7 @@
     "lock": "Zablokuj",
     "auto_lock": "Automatyczna blokada",
     "auto_lock_off": "Bez automatycznej blokady",
-    "auto_lock_after": "Blokada po {count} min",
+    "auto_lock_after": "Blokada po minutach: {count}",
     "minimize": "Minimalizuj",
     "maximize": "Maksymalizuj",
     "restore": "Przywróć rozmiar",

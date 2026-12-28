@@ -14,7 +14,7 @@
     "lock": "Verrouiller",
     "auto_lock": "Verrouillage automatique",
     "auto_lock_off": "Sans verrouillage automatique",
-    "auto_lock_after": "Verrouiller après {count} min",
+    "auto_lock_after": "Verrouiller après minutes : {count}",
     "minimize": "Réduire",
     "maximize": "Agrandir",
     "restore": "Restaurer",

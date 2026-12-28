@@ -14,7 +14,7 @@
     "lock": "Sperren",
     "auto_lock": "Automatische Sperre",
     "auto_lock_off": "Keine automatische Sperre",
-    "auto_lock_after": "Sperren nach {count} Min.",
+    "auto_lock_after": "Sperren nach Minuten: {count}",
     "minimize": "Minimieren",
     "maximize": "Maximieren",
     "restore": "Wiederherstellen",

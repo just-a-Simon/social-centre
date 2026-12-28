@@ -14,7 +14,7 @@
     "lock": "लॉक करें",
     "auto_lock": "अपने आप लॉक",
     "auto_lock_off": "अपने आप लॉक नहीं",
-    "auto_lock_after": "{count} मिनट बाद लॉक",
+    "auto_lock_after": "इतने मिनट बाद लॉक: {count}",
     "minimize": "छोटा करें",
     "maximize": "बड़ा करें",
     "restore": "पहले जैसा करें",

@@ -14,7 +14,7 @@
     "lock": "鎖定",
     "auto_lock": "自動鎖定",
     "auto_lock_off": "不自動鎖定",
-    "auto_lock_after": "{count} 分鐘後鎖定",
+    "auto_lock_after": "鎖定前的分鐘數：{count}",
     "minimize": "最小化",
     "maximize": "最大化",
     "restore": "還原",

@@ -14,7 +14,7 @@
     "lock": "Lock",
     "auto_lock": "Automatic lock",
     "auto_lock_off": "No automatic lock",
-    "auto_lock_after": "Lock after {count} min",
+    "auto_lock_after": "Lock after minutes: {count}",
     "minimize": "Minimize",
     "maximize": "Maximize",
     "restore": "Restore",
