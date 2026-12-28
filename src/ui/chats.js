@@ -124,12 +124,12 @@
       /* Flat and light: no glass, no shadows and nothing to blur, so that scrolling only moves what is drawn already. */
       .app { --bg: #000; --text: #f1f3f7; --dim: #a7adba; --soft: #c6cbd6; --focus: #8ab4ff; --bad: #ff9a9a;
              --warn: #33250f; --warntext: #ffe2ad; --accent: #8b3fe0; --mine: #3d2766; --minetext: #f3ecff;
-             --hover: #ffffff12; --current: #a855f733; --field: #17171a; --bubble: #1c1c20; --line: #ffffff14;
+             --hover: #ffffff12; --current: #a855f733; --field: #17171a; --bubble: #1c1c20; --line: #ffffff14; --thumb: #ffffff33;
              --ease: cubic-bezier(.2, .8, .2, 1); --spring: cubic-bezier(.3, 1.5, .5, 1); color-scheme: dark }
       /* "only" keeps the engine from darkening it when the user wants it light on a dark system; see dark.js. */
       .app.light { --bg: #eeeef1; --text: #191c22; --dim: #525968; --soft: #434a58; --focus: #1a5fd8; --bad: #b3261e;
              --warn: #fff0cf; --warntext: #6b4700; --mine: #e2d3fa; --minetext: #2a1450;
-             --hover: #1b1d220d; --current: #a855f726; --field: #fff; --bubble: #fff; --line: #1b1d221a; color-scheme: only light }
+             --hover: #1b1d220d; --current: #a855f726; --field: #fff; --bubble: #fff; --line: #1b1d221a; --thumb: #1b1d2238; color-scheme: only light }
       * { box-sizing: border-box; margin: 0 }
       .app, .back { font: 14px/1.4 system-ui, -apple-system, sans-serif; color: var(--text); pointer-events: auto }
       .app { position: absolute; inset: 0; isolation: isolate; display: grid; grid-template-columns: minmax(240px, 340px) 1fr;
@@ -152,6 +152,13 @@
       .chat { display: flex; width: 100%; gap: 12px; align-items: center; padding: 9px 12px; border-radius: 16px; transition: background-color .2s, opacity .4s ease-out }
       .chat:hover { background: var(--hover) }
       .chat.current { background: var(--current) }
+      /* On its way over others. The colour of a chosen one lets them through. */
+      .chat.passing { position: relative; z-index: 1; background-color: var(--bg); transition: none }
+      .chat.current.passing { background-image: linear-gradient(var(--current), var(--current)) }
+      /* Those of the engine fade in and out, which costs much where there is no graphics chip to do it. A Mac has one. */
+      .bars .messages { padding-inline-end: 17px; scrollbar-gutter: stable }
+      .bars ::-webkit-scrollbar { width: 9px }
+      .bars ::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 5px; background: var(--line) content-box; background-color: var(--thumb) }
       .photo { position: relative; flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--hover) }
       .photo img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover }
       /* Two people of a group. */
@@ -166,6 +173,7 @@
       .current .snippet, .current .time { color: var(--soft) }
       .unread .name { font-weight: 700 }
       .unread .snippet { color: var(--text); font-weight: 600 }
+      .trouble { color: var(--bad) }
       .dot { width: 10px; height: 10px; border-radius: 50%; background: #a855f7; flex: none; align-self: center; animation: pop .32s var(--spring) }
       .online::after { content: ""; display: inline-block; width: 9px; height: 9px; margin-inline-start: 7px; border-radius: 50%; background: #31c46b }
       /* The conversation fills the pane; the header and the box for writing float over its ends. */
@@ -227,7 +235,8 @@
       /* What appears between the messages and the box for writing. */
       .files, .error, .notice { animation: rise .28s var(--ease) }
       .files { color: var(--text); display: flex; gap: 10px; align-items: center; overflow-wrap: anywhere }
-      .files button { text-decoration: underline }
+      .files span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden }
+      .files button { flex: none; text-decoration: underline }
       .error { color: var(--bad); user-select: text; -webkit-user-select: text }
       .full { position: absolute; inset: 0; background: #000000d9; display: grid; place-items: center; pointer-events: auto; animation: appear .2s; transition: opacity .16s }
       .full.leaving { opacity: 0; pointer-events: none }
@@ -300,6 +309,7 @@
       talk)
     const back = say(el('button', { className: 'back', dir: direction, type: 'button', onclick: () => setCustom(true) }), { textContent: 'back' })
     root.append(app, back)
+    app.classList.toggle('bars', !/^Mac/.test(navigator.platform))
 
     // Tells the app that ⌘A should select text here.
     for (const type of ['focusin', 'focusout'])
@@ -309,6 +319,8 @@
     // What was written or chosen in other chats and not sent.
     const drafts = new Map()
     const draftOf = id => drafts.get(id) ?? { text: '', files: [] }
+    // Why something of the current chat did not go out. It stays with what came back.
+    let failure = ''
 
     // Kept by the page, like its own settings.
     const THEME = 'social-centre-theme'
@@ -385,8 +397,9 @@
     /** Where the lower edge of each row is, and what `settle` needs to go on from there. */
     const places = (box, key = row => row) => new Map([...box.children].map(row =>
       [key(row), { at: row.offsetTop + row.offsetHeight - box.scrollTop, ...away(row) }]))
-    /** After a change, lets the rows glide from their old `places` to the new ones. One that was not there may `enter`. */
-    const settle = (box, old, key, enter) => {
+    /** After a change, lets the rows glide from their old `places` to the new ones. One that was not there may `enter`.
+     *  Those that `stays` names are left alone. */
+    const settle = (box, old, key, { enter, stays } = {}) => {
       if (still.matches) return
       const height = box.clientHeight
       for (const row of box.children) {
@@ -394,6 +407,7 @@
         if (at < 0 || at - row.offsetHeight > height) continue // Nobody sees it.
         const from = old.get(key(row))
         if (!from) { enter?.(row); continue }
+        if (stays?.(row, from.at - at)) continue
         // From no further than the edge of what is seen.
         const way = Math.max(-height, Math.min(height, from.at - at))
         const isNew = !row.motion && (from.x || from.y || from.scale !== 1)
@@ -466,12 +480,13 @@
         return update(chatsBox, [chats.length ? 'nobody' : 'loading_chats'], name => name, empty)
       }
       const chatOf = row => row.chat, old = places(chatsBox, chatOf)
-      const key = c => JSON.stringify([c.id, c.name, c.snippet, c.time, c.unread, c.online, c.photos])
+      const troubleOf = c => c.id === current ? '' : texts[draftOf(c.id).failure] ?? ''
+      const key = c => JSON.stringify([c.id, c.name, c.snippet, c.time, c.unread, c.online, c.photos, troubleOf(c)])
       update(chatsBox, list, key, c => {
         const b = el('button', { type: 'button', className: `chat${c.unread ? ' unread' : ''}` }, photo(c.photos),
           el('div', { className: 'lines' },
             el('div', { className: 'line' }, el('span', { className: `name${c.online ? ' online' : ''}`, textContent: c.name }), el('span', { className: 'time', textContent: c.time })),
-            el('div', { className: 'line' }, el('span', { className: 'snippet', textContent: c.snippet }), c.unread ? el('span', { className: 'dot' }) : null)))
+            el('div', { className: 'line' }, el('span', { className: `snippet${troubleOf(c) ? ' trouble' : ''}`, textContent: troubleOf(c) || c.snippet }), c.unread ? el('span', { className: 'dot' }) : null)))
         b.chat = c.id
         b.onclick = () => choose(chats.find(x => x.id === c.id) ?? c)
         return b
@@ -483,6 +498,12 @@
         setWaiting(row, chosen && isLoading(), chosen && wasLoading)
       })
       settle(chatsBox, old, chatOf)
+      // Only one that goes up passes the others.
+      for (const row of chatsBox.children) {
+        if (!row.motion || row.motion.playState === 'finished' || !(away(row).y > row.offsetHeight / 2)) continue
+        row.classList.add('passing')
+        row.motion.onfinish = row.motion.oncancel = () => row.classList.remove('passing')
+      }
     }
 
     const drawHeader = () => {
@@ -613,7 +634,9 @@
       if (messages.length) update(box, lines, ({ element, ...m }) => current + JSON.stringify(m), drawMessage)
       else {
         // The page names a conversation a moment before it shows the messages, so only time tells that there are none.
-        quiet = current && !opening && page.shows(fallback) ? quiet || Date.now() : 0
+        const isOpen = current && !opening && page.shows(fallback)
+        if (isOpen && !quiet) setTimeout(later, 1600)
+        quiet = isOpen ? quiet || Date.now() : 0
         update(box, [opening?.late ? 'not_loaded' : !current ? 'choose' : quiet && Date.now() - quiet > 1500 ? 'no_messages' : 'loading_chat'], name => name, empty)
       }
       const taken = new Map()
@@ -633,12 +656,17 @@
       drawn = messages.length
       if (moved) {
         if (wasLoading && messages.length) move(box, { y: 10 })
-      } else if (atEnd) settle(box, old, row => taken.get(row) ?? keyOf(row), row => {
+      } else if (atEnd) settle(box, old, row => taken.get(row) ?? keyOf(row), { enter: row => {
         if (row.matches('.state')) move(row, { opacity: 0 })
         // Not one that is only drawn anew, such as when its picture has loaded.
         else if (isMore && !row.dataset.outgoing && (!last?.isConnected || last.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING))
           move(row, { y: 14, scale: .96, opacity: 0 })
-      })
+      }, stays: (row, way) => {
+        // The words under a message would slide over the next one.
+        if (!row.matches('.state')) return false
+        if (Math.abs(way) > 1) move(row, { opacity: 0 })
+        return true
+      } })
       for (const key of jumping) jump(box.querySelector(`[data-outgoing="${key}"]`))
       // Too short to scroll, so ask for older ones right away.
       if (messages.length && box.scrollHeight <= box.clientHeight) page.showOlder()
@@ -647,15 +675,20 @@
       if (pinned) messagesBox.scrollTop = messagesBox.scrollHeight
     }, true)
 
+    // How high the conversation was when it was last looked at. Until `sizes` has noticed a new height, scrolling tells nothing.
+    let height = 0
     let pinned = true, shown = '', wasLoading = false
     // The messages keep clear of what floats over their ends, however tall it gets.
     const sizes = new ResizeObserver(() => {
       talk.style.setProperty('--head', `${head.offsetHeight}px`)
       talk.style.setProperty('--dock', `${dock.offsetHeight}px`)
+      height = messagesBox.clientHeight
       if (pinned) messagesBox.scrollTop = messagesBox.scrollHeight
     })
     sizes.observe(head)
     sizes.observe(dock)
+    // The window, or the list of apps on Linux, may leave it less room.
+    sizes.observe(messagesBox)
     // Nobody could stop what plays in a hidden layer, and the app cannot look into it.
     const pause = () => all('audio, video', root).forEach(media => media.pause())
     const draw = () => {
@@ -675,11 +708,12 @@
       const id = opening?.id ?? page.chatId()
       const moved = id !== current
       if (moved) {
-        drafts.set(current, { text: input.value, files })
+        drafts.set(current, { text: input.value, files, failure: input.value.trim() || files.length ? failure : '' })
         current = id
         input.value = draftOf(id).text
         setFiles(draftOf(id).files)
-        setError('')
+        failure = draftOf(id).failure ?? ''
+        setError(failure)
       }
       notice.hidden = !page.asks()
       const reason = (current && !isLoading() && page.whyClosed?.()) || ''
@@ -702,6 +736,7 @@
       const typed = input.value, text = typed.trim()
       if (!text && !files.length) return
       const job = { id: current, typed, text, files }
+      failure = ''
       setError('')
       // Emptied at once: what is typed from now on belongs to the next message.
       input.value = ''
@@ -732,8 +767,12 @@
           if (current === id) {
             input.value = draft.text
             setFiles(draft.files)
-          } else drafts.set(id, draft)
-          setError(e.message)
+            setError(failure = e.message)
+          } else {
+            // The list tells of it, as another conversation is on the screen.
+            drafts.set(id, { ...draft, failure: e.message })
+            later()
+          }
         }
       }
       busy = false
@@ -792,10 +831,14 @@
     // Pages listen for keys everywhere. Registered first, this keeps ours to ourselves.
     const guard = e => {
       if (busy && !app.hidden && e.isTrusted && !editing && e.target !== host) return redirect(e)
+      // Nothing in our layer has the focus after a click on a photo.
+      if (e.type === 'keydown' && e.key === 'Escape' && root.querySelector('.full')) {
+        e.stopImmediatePropagation()
+        return hideFull()
+      }
       if (e.target !== host) return
       e.stopImmediatePropagation()
       if (e.type === 'keydown' && !e.isComposing) {
-        if (e.key === 'Escape') hideFull()
         if (e.key === 'Enter' && !e.shiftKey && root.activeElement === input) { e.preventDefault(); submit() }
       }
       if (e.type === 'paste' && root.activeElement === input && e.clipboardData.files.length) {
@@ -814,6 +857,7 @@
       page.showMoreChats()
     }, { passive: true })
     messagesBox.addEventListener('scroll', () => {
+      if (messagesBox.clientHeight !== height) return
       pinned = messagesBox.scrollHeight - messagesBox.scrollTop - messagesBox.clientHeight < 60
       if (messagesBox.scrollTop < 200) page.showOlder()
       else if (pinned) page.showLatest()

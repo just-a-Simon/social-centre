@@ -26,12 +26,13 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleExecutable</key><string>social-centre</string>
 <key>CFBundleIconFile</key><string>icon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.1.0</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+plutil -insert CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
 # What macOS says when it asks for the camera, the microphone and Bluetooth.
 for key in NSBluetoothAlwaysUsageDescription NSCameraUsageDescription NSMicrophoneUsageDescription; do
   text=$(plutil -extract "permission.$key" raw src/i18n/en-US.json)

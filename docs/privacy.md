@@ -15,6 +15,7 @@ see you as they would in a browser.
 
 - It protects the app window. It does not encrypt your signed-in sessions on the disk; use FileVault, BitLocker or LUKS
   for that.
+- You can choose after how many minutes without use the app locks by itself. On Linux only use of the app counts.
 - Locking closes the windows that pages have opened, and they cannot open new ones until you unlock.
 - The master password cannot be recovered. **I forgot my password** deletes the imported logins and
   signs you out everywhere. If that is interrupted, the app finishes it at the next start before anything else.
@@ -22,7 +23,7 @@ see you as they would in a browser.
 
 ## What the app keeps
 
-- The bar, the theme, the language you have chosen, the window size and the last address in each service.
+- The bar, the theme, the language and the time until the lock that you have chosen, the window size and the last address in each service.
 - The domains of sites you have added yourself, also after you remove them from the bar, so that you stay signed in.
 - If the file with these gets damaged, a copy, `state.json.broken`. Until you delete it, the data of other sites is not
   cleaned up on macOS.

@@ -1,0 +1,18 @@
+# Asks once a week for newer dependencies, each kind in one pull request, so that fixes do not wait for a change here.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      cargo: { patterns: ["*"] }
+    # A copy with changes of our own; see its README.
+    ignore:
+      - dependency-name: webauthn-authenticator-rs
+      - dependency-name: webauthn-rs-proto
+  - package-ecosystem: npm
+    directory: /tests/ui
+    schedule: { interval: weekly }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }

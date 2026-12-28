@@ -27,12 +27,12 @@ cargo clippy --all-targets
 from the test itself. On Linux it needs a display, such as the one from `xvfb-run`, and is skipped without it.
 
 The scripts that run inside pages, such as the view of chats, have tests of their own. They need Node.js and run the
-scripts in WebKit on small made-up pages, without any network or account:
+scripts in WebKit and Chromium, the engines of the app, on small made-up pages, without any network or account:
 
 ```sh
 cd tests/ui
-npm ci && npx playwright install webkit    # once
-npm test
+npm ci && npx playwright install webkit chromium    # once
+npm test                                            # one engine: npm test -- --project=webkit
 ```
 
 GitHub Actions builds and tests every pull request on Linux and Windows, and every change on `main` on macOS as well. It
@@ -43,7 +43,8 @@ also runs clippy and looks for known vulnerabilities in the dependencies. As pul
 
 | Path | What it does |
 |---|---|
-| `src/main.rs`, `src/menu.rs` | window, switching between services, menu |
+| `src/main.rs`, `src/msg.rs`, `src/menu.rs` | window, switching between services, commands, menu |
+| `src/watch.rs` | what is noted about each service: who is signed in, crashes, when it may sleep; when the app locks itself |
 | `src/services.rs` | list of services, added sites and the rules for addresses |
 | `src/platform/` | everything that depends on the system |
 | `src/password.rs`, `src/vault.rs` | master password, importing and storing logins |
@@ -51,7 +52,7 @@ also runs clippy and looks for known vulnerabilities in the dependencies. As pul
 | `src/ads.rs`, `src/ads/hosts.txt` | which requests are refused; `ads.rs` in `src/platform/` hands the list to the engine |
 | `src/video.rs` | which computers get H.264 instead of heavier videos: up to 8 GB of memory or 4 threads; `light-video.js` in `src/ui/` tells the pages |
 | `src/state.rs`, `src/log.rs` | saved state, log |
-| `src/ui/` | bar, lock screen, the view of chats in Messenger and Instagram, unread counts, noticing who is signed out, noticing which pages are light, hiding adverts, filling in logins, passkeys |
+| `src/ui/` | bar, lock screen, the view of chats in Messenger and Instagram, unread counts, noticing who is signed out, noticing which pages are light, stopping links to other sites, hiding adverts, filling in logins, passkeys |
 | `tests/ui/` | tests of the scripts that run inside pages |
 | `tests/ads.rs` | test of refusing requests, in the real engine |
 | `vendor/webauthn-authenticator-rs/` | phone passkey protocol, a copy with [small changes](../vendor/webauthn-authenticator-rs/README.md) |

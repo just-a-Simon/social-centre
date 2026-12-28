@@ -30,16 +30,16 @@ install -Dm644 assets/icon.png "$root/usr/share/icons/hicolor/512x512/apps/socia
 tar -czf "$out/social-centre-linux-$cpu.tar.gz" -C "$root" usr
 mkdir "$root/DEBIAN"
 chmod 755 "$root"
-version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+field() { sed -n "s/^$1 = \"\(.*\)\"/\1/p" Cargo.toml | head -1; }
 cat > "$root/DEBIAN/control" <<CONTROL
 Package: social-centre
-Version: $version
+Version: $(field version)
 Architecture: $cpu
 Maintainer: Social Centre <noreply@localhost>
 Section: net
 Priority: optional
 Depends: libwebkit2gtk-4.1-0, libgtk-3-0, xdg-utils
 Recommends: gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-libav
-Description: Messenger, Facebook, Instagram, X and TikTok in one window
+Description: $(field description)
 CONTROL
 dpkg-deb --root-owner-group --build "$root" "$out/social-centre-linux-$cpu.deb"
