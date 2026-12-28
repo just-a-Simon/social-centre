@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      macos:
+        description: The machine for macOS. GitHub is often short of the first one.
+        type: choice
+        options: [macos-latest, macos-15-intel, macos-15, macos-14]
 permissions:
   contents: read
 jobs:
@@ -29,7 +34,7 @@ jobs:
     # GitHub is often short of these machines, so pull requests do not wait for one.
     # A skipped job counts as passed; macOS is tested on main, after merging.
     if: github.event_name != 'pull_request'
-    runs-on: macos-latest
+    runs-on: ${{ inputs.macos || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
       - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
