@@ -24,6 +24,8 @@
       // Nobody can look into a frame of another site, so one that was used last is left alone.
       return e.ownerDocument.activeElement === e ? 'frame' : ''
     }
+    // Our view of the chats, which nobody can look into; see `chats.js`.
+    if (e.matches('[data-unsent]')) return 'text'
     return written(e) && visible(e) ? 'text' : ''
   }
   /** What there is to lose in `root`, a document or a shadow root. */

@@ -159,9 +159,12 @@
     "chats": "Obrolan",
     "search": "Cari di daftar",
     "original": "Tampilkan halaman asli (masuk, PIN, panggilan)",
+    "original_plain": "Tampilkan halaman asli",
+    "home": "Buka {name}",
     "light": "Tema terang",
     "dark": "Tema gelap",
-    "asks": "Messenger meminta sesuatu, misalnya PIN untuk obrolan terenkripsi.",
+    "asks": "{name} meminta sesuatu, misalnya PIN untuk obrolan terenkripsi.",
+    "asks_plain": "{name} meminta sesuatu.",
     "show": "Tampilkan",
     "back": "Kembali ke tampilan saya",
     "remove": "Hapus",
@@ -184,8 +187,8 @@
     "not_opened": "Percakapan tidak terbuka. Pilih lagi.",
     "not_ready": "Percakapan belum siap.",
     "no_attaching": "File tidak dapat dilampirkan.",
-    "file_refused": "Messenger tidak menerima file.",
-    "text_refused": "Messenger tidak menerima teks.",
+    "file_refused": "{name} tidak menerima file.",
+    "text_refused": "{name} tidak menerima teks.",
     "unsure": "Tidak diketahui apakah pesan sudah terkirim. Periksa di tampilan asli."
   }
 }

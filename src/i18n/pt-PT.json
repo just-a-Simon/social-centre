@@ -159,9 +159,12 @@
     "chats": "Conversas",
     "search": "Pesquisar na lista",
     "original": "Mostrar a página original (início de sessão, PIN, chamadas)",
+    "original_plain": "Mostrar a página original",
+    "home": "Ir para o {name}",
     "light": "Tema claro",
     "dark": "Tema escuro",
-    "asks": "O Messenger está a pedir algo, por exemplo o PIN das conversas cifradas.",
+    "asks": "O {name} está a pedir algo, por exemplo o PIN das conversas cifradas.",
+    "asks_plain": "O {name} está a pedir algo.",
     "show": "Mostrar",
     "back": "Voltar à minha vista",
     "remove": "Remover",
@@ -184,8 +187,8 @@
     "not_opened": "A conversa não se abriu. Escolha-a novamente.",
     "not_ready": "A conversa ainda não está pronta.",
     "no_attaching": "Não é possível anexar o ficheiro.",
-    "file_refused": "O Messenger não aceitou o ficheiro.",
-    "text_refused": "O Messenger não aceitou o texto.",
+    "file_refused": "O {name} não aceitou o ficheiro.",
+    "text_refused": "O {name} não aceitou o texto.",
     "unsure": "Não se sabe se a mensagem foi enviada. Verifique na vista original."
   }
 }

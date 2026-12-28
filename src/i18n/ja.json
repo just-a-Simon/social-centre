@@ -159,9 +159,12 @@
     "chats": "チャット",
     "search": "一覧を検索",
     "original": "元のページを表示(サインイン、PIN、通話)",
+    "original_plain": "元のページを表示",
+    "home": "{name}へ移動",
     "light": "ライトテーマ",
     "dark": "ダークテーマ",
-    "asks": "Messengerが入力を求めています(暗号化されたチャットのPINなど)。",
+    "asks": "{name}が入力を求めています(暗号化されたチャットのPINなど)。",
+    "asks_plain": "{name}が入力を求めています。",
     "show": "表示",
     "back": "元の表示に戻る",
     "remove": "削除",
@@ -184,8 +187,8 @@
     "not_opened": "会話が開きませんでした。もう一度選んでください。",
     "not_ready": "会話の準備がまだできていません。",
     "no_attaching": "ファイルを添付できません。",
-    "file_refused": "Messengerがファイルを受け付けませんでした。",
-    "text_refused": "Messengerがテキストを受け付けませんでした。",
+    "file_refused": "{name}がファイルを受け付けませんでした。",
+    "text_refused": "{name}がテキストを受け付けませんでした。",
     "unsure": "メッセージが送信されたかどうか分かりません。元のページで確認してください。"
   }
 }

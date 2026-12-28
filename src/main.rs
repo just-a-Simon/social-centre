@@ -48,7 +48,7 @@ const BAR_HEIGHT: f64 = 68.0;
 const SAVE_INTERVAL: Duration = Duration::from_secs(5);
 const PAUSE_MEDIA: &str = "document.querySelectorAll('video,audio').forEach(m => m.pause())";
 /// Whether the page has a text cursor, so that ⌘A should select text. Nobody can look into
-/// a frame or a closed shadow root from outside; `messenger.js` marks its own.
+/// a frame or a closed shadow root from outside; `chats.js` marks its own.
 const IS_EDITING: &str = "(() => {
   const e = document.activeElement
   return Boolean(e) && (e.isContentEditable || e.matches('textarea, iframe, [data-editing], '
@@ -1167,15 +1167,17 @@ impl App {
             });
         let builder = match service.init_script() {
             Some(script) => builder.with_initialization_script_for_main_only(script, true),
-            // The user is waiting for it.
-            None if visible => {
-                let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
-                let script = LOADING
-                    .replace("/*OPENED*/0", &now.to_string())
-                    .replace("/*TEXTS*/{}", &i18n::section("loading").to_string());
-                builder.with_initialization_script_for_main_only(script, true)
-            }
             None => builder,
+        };
+        let builder = if visible && !service.is_covered() {
+            // The user is waiting for it.
+            let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
+            let script = LOADING
+                .replace("/*OPENED*/0", &now.to_string())
+                .replace("/*TEXTS*/{}", &i18n::section("loading").to_string());
+            builder.with_initialization_script_for_main_only(script, true)
+        } else {
+            builder
         };
         let builder = if service.keep_alive {
             builder
