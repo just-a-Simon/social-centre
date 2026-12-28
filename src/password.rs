@@ -123,4 +123,20 @@ mod tests {
         assert!(PasswordVault::open(path, "zażółć gęślą").is_err());
         fs::remove_dir_all(dir).unwrap();
     }
+
+    /// Written by version 0.1.0. A new version of the libraries must not lock anyone out of their logins.
+    #[test]
+    fn opens_what_an_earlier_version_has_written() {
+        let hex = [
+            "5343563106b798eea58824b8add62445febf04d111c8a023b9e2538ce9840cef9231acab9e19c0ac4f8874dfb3d26a09",
+            "80ef52dddfc40401d3fb52f25efc209b113bbd5d724c",
+        ]
+        .concat();
+        let file: Vec<u8> = (0..hex.len()).step_by(2).map(|at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap()).collect();
+        let path = std::env::temp_dir().join(format!("social-centre-old-vault-{}", std::process::id()));
+        fs::write(&path, file).unwrap();
+        let vault = PasswordVault::open(path.clone(), "zażółć gęślą").unwrap();
+        assert_eq!(vault.read().unwrap().as_slice(), b"dawne dane");
+        fs::remove_file(path).unwrap();
+    }
 }

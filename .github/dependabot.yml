@@ -5,11 +5,32 @@ updates:
     directory: /
     schedule: { interval: weekly }
     groups:
+      # On their own, as they read what earlier versions of the app have written.
+      encryption: { patterns: [argon2, chacha20poly1305, getrandom] }
       cargo: { patterns: ["*"] }
-    # A copy with changes of our own; see its README.
     ignore:
+      # A copy with changes of our own; see its README.
       - dependency-name: webauthn-authenticator-rs
       - dependency-name: webauthn-rs-proto
+      # Their types have to match those of tao, wry and the copy above, so they are raised by hand together with these.
+      - dependency-name: "btleplug"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "block2"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "dispatch2"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "objc2*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "gtk"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "webkit2gtk*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "webview2-com"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "windows"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "windows-future"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: npm
     directory: /tests/ui
     schedule: { interval: weekly }
