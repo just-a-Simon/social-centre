@@ -23,7 +23,7 @@ see you as they would in a browser.
 
 ## What the app keeps
 
-- The bar, the theme, the language and the time until the lock that you have chosen, the window size and the last address in each service.
+- The bar, the theme, the language, the time until the lock and the switches that you have chosen, the window size and the last address in each service.
 - The domains of sites you have added yourself, also after you remove them from the bar, so that you stay signed in.
 - If the file with these gets damaged, a copy, `state.json.broken`. Until you delete it, the data of other sites is not
   cleaned up on macOS.
@@ -34,6 +34,11 @@ see you as they would in a browser.
 
 These are in `~/Library/Application Support/SocialCentre` on macOS, `%LOCALAPPDATA%\SocialCentre` on Windows and
 `~/.local/share/SocialCentre` on Linux. The Messenger names and chats are kept with the data of the page.
+
+## The one exception
+
+If you turn on **Skip sponsored parts of YouTube videos**, the app asks SponsorBlock where those parts are.
+[What it learns](adverts.md#sponsored-parts-of-videos)
 
 ## Services stay separate
 

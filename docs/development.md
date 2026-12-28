@@ -50,6 +50,7 @@ also runs clippy and looks for known vulnerabilities in the dependencies. As pul
 | `src/password.rs`, `src/vault.rs` | master password, importing and storing logins |
 | `src/i18n.rs`, `src/i18n/` | languages: the list, the choice at the first start, the texts |
 | `src/ads.rs`, `src/ads/hosts.txt` | which requests are refused; `ads.rs` in `src/platform/` hands the list to the engine |
+| `src/options.rs` | what the user can switch on and off, such as adverts and saving memory |
 | `src/video.rs` | which computers get H.264 instead of heavier videos: up to 8 GB of memory or 4 threads; `light-video.js` in `src/ui/` tells the pages |
 | `src/state.rs`, `src/log.rs` | saved state, log |
 | `src/ui/` | bar, lock screen, the view of chats in Messenger and Instagram, unread counts, noticing who is signed out, noticing which pages are light, stopping links to other sites, hiding adverts, filling in logins, passkeys |
@@ -65,6 +66,9 @@ also runs clippy and looks for known vulnerabilities in the dependencies. As pul
 - **To add a language,** add its file and its entry under its continent in `LANGUAGES` in `src/i18n.rs`.
 - **To refuse requests to another network,** add its host to `src/ads/hosts.txt`. The top of the file says what must not
   be there.
+- **When adverts come back in the data of a service,** start with `SITES` in `src/ui/clean-data.js`. An entry needs a mark that
+  only adverts have, and a test in `tests/ui/clean-data.spec.js` with an ordinary entry next to it.
+- **When extras of a service come back,** start with `EXTRAS` in `src/ui/lighter.js`.
 - **When sponsored posts come back,** start with `SITES` in `src/ui/hide-ads.js`. Add an ordinary post that looks
   similar to `tests/ui/ads.spec.js` as well.
 - **When adverts in videos on YouTube come back,** start with `ADS` in `src/ui/youtube-ads.js`.

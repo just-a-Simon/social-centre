@@ -56,7 +56,7 @@ use windows::{
 };
 use windows_future::IAsyncOperation;
 use wry::{
-    NewWindowFeatures, NewWindowResponse, WebView, WebViewBuilder, WebViewBuilderExtWindows,
+    MemoryUsageLevel, NewWindowFeatures, NewWindowResponse, WebView, WebViewBuilder, WebViewBuilderExtWindows,
     WebViewExtWindows,
 };
 
@@ -240,6 +240,11 @@ pub fn unused_for() -> Option<Duration> {
     // Both count milliseconds and start again at zero after 49 days.
     let now = unsafe { GetTickCount() };
     Some(Duration::from_millis(now.wrapping_sub(last.dwTime).into()))
+}
+
+/// Lets the engine give back what a page out of sight can do without. The page goes on running.
+pub fn save_memory(view: &WebView, hidden: bool) {
+    crate::report(view.set_memory_usage_level(if hidden { MemoryUsageLevel::Low } else { MemoryUsageLevel::Normal }));
 }
 
 /// How many bytes of memory this computer has.

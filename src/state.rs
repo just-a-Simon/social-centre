@@ -33,6 +33,8 @@ pub struct State {
     pub theme: String,
     /// One of `AUTO_LOCK`.
     pub auto_lock: u32,
+    /// Only those of `options::CHOICES` that the user has changed.
+    pub options: BTreeMap<String, bool>,
     /// Tag of the language that the user has chosen. Without it the app follows the system.
     pub language: Option<String>,
     pub urls: BTreeMap<String, String>,
@@ -51,6 +53,7 @@ impl Default for State {
             known_sites: Vec::new(),
             theme: THEMES[0].into(),
             auto_lock: 0,
+            options: BTreeMap::new(),
             language: None,
             urls: BTreeMap::new(),
             width: 1440.0,

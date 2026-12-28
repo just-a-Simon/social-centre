@@ -2,6 +2,7 @@
 //! whether it may open windows. Nothing here touches a page, so all of it is tested without one.
 use crate::{
     log,
+    options::{self, Choice},
     services::{self, NewWindow},
 };
 use serde_json::json;
@@ -99,6 +100,8 @@ pub struct Sleep {
 
 impl Sleep {
     pub const AFTER: Duration = Duration::from_secs(10 * 60);
+    /// With the saver on. Long enough to look something up elsewhere and come back.
+    pub const SOON: Duration = Duration::from_secs(3 * 60);
     /// For a page that has something to lose.
     pub const AGAIN: Duration = Duration::from_secs(60);
     /// For a page that nobody is signed in to, so that going back to it at once does not load it again.
@@ -117,7 +120,12 @@ impl Sleep {
 
     /// The user has just looked at it, or it has just been opened.
     pub fn start(&mut self, index: usize, now: Instant) {
-        self.due.insert(index, now + Self::AFTER);
+        let after = if options::is_on(Choice::Saver) { Self::SOON } else { Self::AFTER };
+        self.start_for(index, now, after);
+    }
+
+    fn start_for(&mut self, index: usize, now: Instant, after: Duration) {
+        self.due.insert(index, now + after);
         self.refused.remove(&index);
     }
 
@@ -260,7 +268,7 @@ mod tests {
         let is_due = |sleep: &Sleep, index, seconds| sleep.is_due(index, 0, false, after(seconds));
         // Never opened.
         assert!(!is_due(&sleep, 1, 9999));
-        sleep.start(1, start);
+        sleep.start_for(1, start, Sleep::AFTER);
         assert!(!is_due(&sleep, 1, 599));
         assert!(is_due(&sleep, 1, 600));
         assert!(!is_due(&sleep, 2, 600));
@@ -272,8 +280,9 @@ mod tests {
         assert!(!is_due(&sleep, 1, 659));
         assert!(is_due(&sleep, 1, 660));
         // Looked at in the meantime.
-        sleep.start(1, after(660));
-        assert!(!is_due(&sleep, 1, 1259));
+        sleep.start_for(1, after(660), Sleep::SOON);
+        assert!(!is_due(&sleep, 1, 839));
+        assert!(is_due(&sleep, 1, 840));
     }
 
     #[test]

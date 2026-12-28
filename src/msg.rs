@@ -1,6 +1,7 @@
 //! What can happen in the app: commands from the bar, the menu and shortcuts, and news from pages and the system.
 use crate::{
     i18n::{self, Language, Problem},
+    options::{self, Choice},
     services,
     state::{AUTO_LOCK, THEMES},
     vault::Vault,
@@ -19,6 +20,10 @@ pub enum Msg {
     Order(Vec<usize>),
     AddSite(String),
     Theme(&'static str),
+    /// Something to switch on or off, by its name.
+    Choose(Choice, &'static str, bool),
+    /// Whether the page of this service may be opened again at once, so that a choice takes effect.
+    MayRenew(usize, bool),
     /// After how many minutes without use to lock.
     AutoLock(u32),
     Language(&'static Language),
@@ -116,6 +121,11 @@ impl Msg {
                     "slot" => Msg::Slot(value.parse().ok()?),
                     "site" => Msg::AddSite(value.into()),
                     "theme" => Msg::Theme(THEMES.iter().find(|&&theme| theme == value)?),
+                    "choose" => {
+                        let (name, on) = value.split_once('=')?;
+                        let (choice, name) = options::find(name)?;
+                        Msg::Choose(choice, name, on.parse().ok()?)
+                    }
                     "auto-lock" => Msg::AutoLock(value.parse().ok().filter(|minutes| AUTO_LOCK.contains(minutes))?),
                     "language" => Msg::Language(i18n::find(value)?),
                     "drawer" => Msg::Drawer(value.parse().ok().filter(|h| (0.0..=600.0).contains(h))?),
@@ -141,11 +151,12 @@ mod tests {
     #[test]
     fn parses_commands_from_the_bar() {
         assert!(matches!(Msg::parse("order:9,0,1"), Some(Msg::Order(o)) if o == [9, 0, 1]));
-        for bad in ["order:", "order:0,0", "order:0,99999", "order:a", "select:99999", "theme:cheese", "language:xx", "auto-lock:7", "auto-lock:-5",
+        for bad in ["order:", "order:0,0", "order:0,99999", "order:a", "select:99999", "theme:cheese", "language:xx", "auto-lock:7", "auto-lock:-5", "choose:ads", "choose:ads=2", "choose:x=true",
                     "drawer:-1", "drawer:NaN", "drawer:9999", "nonsense"] {
             assert!(Msg::parse(bad).is_none(), "{bad}");
         }
         assert!(matches!(Msg::parse("slot:4"), Some(Msg::Slot(4))));
+        assert!(matches!(Msg::parse("choose:ads=false"), Some(Msg::Choose(Choice::Ads, "ads", false))));
         assert!(matches!(Msg::parse("auto-lock:15"), Some(Msg::AutoLock(15))));
         assert!(matches!(Msg::parse("theme:waves"), Some(Msg::Theme("waves"))));
         assert!(matches!(Msg::parse("language:zh-Hans"), Some(Msg::Language(l)) if l.tag == "zh-Hans"));

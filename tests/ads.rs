@@ -13,6 +13,19 @@ mod engine;
 #[path = "../src/platform/windows/ads.rs"]
 mod engine;
 
+/// Stands in for what the user has chosen.
+#[allow(dead_code)]
+mod options {
+    #[derive(Clone, Copy)]
+    pub enum Choice {
+        Partners,
+        Sponsors,
+    }
+    pub fn is_on(_choice: Choice) -> bool {
+        true
+    }
+}
+
 /// Stands in for the log of the app.
 #[allow(dead_code)]
 mod log {
