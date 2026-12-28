@@ -72,14 +72,16 @@
   #apps button.active { background-color: var(--c); color: #fff;
                box-shadow: inset 0 1px 1px -.5px #ffffffd9, inset 0 -1px 1px -.5px #ffffff66, inset 0 0 0 .5px #ffffff40, inset 0 7px 9px -5px #ffffff4d,
                            0 3px 12px color-mix(in srgb, var(--c) 50%, transparent) }
-  nav button.active::after { content: ""; position: absolute; left: 32%; right: 32%; bottom: -4px;
-               height: 3px; border-radius: 3px; background: var(--text) }
+  #apps button::after { content: ""; position: absolute; left: 32%; right: 32%; bottom: -4px; height: 3px; border-radius: 3px; background: var(--text);
+               opacity: 0; transform: scaleX(.2); transition: opacity .22s, transform .36s var(--ease) }
+  #apps button.active::after { opacity: 1; transform: none }
   /* While dragging, the other icons make room. */
   .sorting button { transition: transform .22s var(--ease), background-color .18s }
   .sorting .held { transition: background-color .18s; z-index: 1; scale: none; background-color: var(--hover); box-shadow: var(--rim), 0 8px 22px #0008 }
   .badge { position: absolute; top: -5px; right: -6px; min-width: 18px; padding: 0 5px;
            border-radius: 10px; background: #d92d30; color: #fff; box-shadow: inset 0 1px 1px -.5px #ffffffb3, 0 1px 4px #0006;
-           font-size: 11px; font-weight: 600; line-height: 18px; text-align: center }
+           font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; animation: pop .32s var(--spring) }
+  @keyframes pop { from { transform: scale(0) } }
   .badge:empty { display: none }
   .saved { position: absolute; bottom: -4px; right: -5px; width: 17px; border-radius: 50%; background: #1f7a3d; color: #fff;
            box-shadow: inset 0 1px 1px -.5px #ffffffb3, 0 1px 4px #0006; font-size: 11px; font-weight: 700; line-height: 17px;
@@ -170,14 +172,15 @@
            box-shadow: inset 0 1px 1px -.5px #ffffffd9, inset 0 0 0 .5px #ffffff40, 0 10px 26px #0009; pointer-events: none }
 
   main { position: relative; height: 100%; display: grid; place-items: center; padding: 24px; overflow: hidden }
-  /* Drops of light that drift behind the card and give it something to blur. */
+  /* Drops of light that drift behind the card and give it something to blur. They come to rest: blurring them anew
+     for each picture is hard work, and the app may stay locked for hours. */
   main i { position: absolute; left: calc(50% + var(--x)); top: calc(50% + var(--y)); width: var(--d); height: var(--d); margin: calc(var(--d) / -2);
            border-radius: 50%; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--g), #fff 35%), var(--g) 60%); opacity: .8;
-           animation: drift 19s ease-in-out infinite alternate }
-  main i:nth-of-type(2) { animation-duration: 25s; animation-direction: alternate-reverse }
-  main i:nth-of-type(3) { animation-duration: 31s }
+           animation: drift 5s var(--ease) }
+  main i:nth-of-type(2) { animation-duration: 6s }
+  main i:nth-of-type(3) { animation-duration: 7s }
   .solid main i { display: none }
-  @keyframes drift { from { transform: translate(-16px, 14px) scale(.96) } to { transform: translate(20px, -20px) scale(1.05) } }
+  @keyframes drift { from { transform: translate(-36px, 34px) scale(.9) } }
   .card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center;
           width: min(400px, 100%); padding: 34px 32px 22px; border-radius: 34px; animation: arrive .5s var(--ease) }
   .card.glass { -webkit-backdrop-filter: blur(30px) saturate(1.6); backdrop-filter: blur(30px) saturate(1.6) }
