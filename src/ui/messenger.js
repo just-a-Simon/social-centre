@@ -240,16 +240,25 @@
   /** Right after switching, the page may still show the previous chat. */
   const showsOther = id => !shows(chats.find(c => c.id === id)) && chats.some(c => c.id !== id && shows(c))
 
+  let wanted
   const openChat = async chat => {
     if (!chat.link) return location.assign(chat.path)
-    if (!chat.link.isConnected) {
-      // The row was emptied; bring it back first.
-      chat.row.scrollIntoView({ block: 'center' })
-      await wait(300)
-      chat = readChats().find(c => c.id === chat.id) ?? chat
+    wanted = chat.id
+    const from = location.pathname
+    const isWaiting = () => wanted === chat.id && location.pathname === from && chatId(from) !== chat.id
+    // The page may draw its list anew at this very moment and forget the click.
+    for (let attempt = 0; attempt < 3 && (attempt === 0 || isWaiting()); attempt++) {
+      if (!chat.link.isConnected) {
+        // The row was emptied; bring it back first.
+        chat.row.scrollIntoView({ block: 'center' })
+        await wait(300)
+        if (wanted !== chat.id) return
+        chat = readChats().find(c => c.id === chat.id) ?? chat
+      }
+      if (!chat.link.isConnected) return location.assign(chat.link.href)
+      chat.link.click()
+      await until(() => !isWaiting(), 1000)
     }
-    if (chat.link.isConnected) chat.link.click()
-    else location.assign(chat.link.href)
   }
 
   // ---------------------------------------------------------------- The view

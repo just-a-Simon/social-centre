@@ -77,6 +77,22 @@ test('a message that comes does not move what someone reads further up', async (
   expect(await moves(page)).toEqual([])
 })
 
+test('a smaller or larger window keeps the end of the conversation in sight, or what is read further up', async ({ page }) => {
+  await start(page)
+  await show(page, ...many)
+  await expect(message(page, 'Dawna 29.')).toBeVisible()
+  const box = page.locator('.messages'), fromEnd = () => box.evaluate(box => Math.round(box.scrollHeight - box.scrollTop - box.clientHeight))
+  for (const height of [420, 760, 500]) {
+    await page.setViewportSize({ width: 1200, height })
+    await expect.poll(fromEnd, { message: String(height) }).toBeLessThan(2)
+  }
+  await box.evaluate(box => { box.scrollTop = 200 })
+  await page.waitForTimeout(100)
+  await page.setViewportSize({ width: 1200, height: 420 })
+  await page.waitForTimeout(200)
+  expect(await box.evaluate(box => box.scrollTop)).toBe(200)
+})
+
 test('a message goes on from where it is when the page takes it over', async ({ page }) => {
   await start(page)
   await write(page, 'Hej')
@@ -122,6 +138,36 @@ test('the ring around the box for writing does not blink while a message is sent
   expect(await ring()).toBe('solid')
 })
 
+test('what became of a message changes in its place and never slides over others', async ({ page }) => {
+  await start(page)
+  await show(page, ['Ty', 'Raz', '<span dir=auto>Wysłano</span>'])
+  await expect(page.locator('.state')).toHaveText('Wysłano')
+  await watch(page)
+  await show(page, ['Ty', 'Raz', '<span dir=auto>Wysłano</span>'], ['Anna', 'Dwa'])
+  await expect(message(page, 'Dwa')).toBeVisible()
+  const states = (await moves(page)).filter(move => move.kind.includes('state'))
+  expect(states.length).toBeGreaterThan(0)
+  for (const { first } of states) expect([heightIn(first), first.opacity]).toEqual([0, 0])
+})
+
+test('a chat on its way to the top covers those that it passes', async ({ page }) => {
+  await start(page)
+  const looks = await page.evaluate(() => new Promise(done => {
+    const { animate } = Element.prototype, looks = {}
+    Element.prototype.animate = function (...args) {
+      queueMicrotask(() => { looks[this.textContent] = [getComputedStyle(this).zIndex, getComputedStyle(this).backgroundColor]; if (looks.Bartek && looks.Anna) done(looks) })
+      return animate.apply(this, args)
+    }
+    for (const row of window.shadow.querySelectorAll('.chat')) row.style.transition = 'none'
+    const [first, second] = document.querySelectorAll('[role=grid] > div')
+    first.before(second)
+  }))
+  expect(looks.Bartek[0]).toBe('1')
+  expect(looks.Bartek[1]).toMatch(/^rgb\(/)
+  expect(looks.Anna[0]).toBe('auto')
+  await expect(page.locator('.passing')).toHaveCount(0)
+})
+
 test('with less motion in the system everything is in its place at once', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await start(page)
@@ -141,7 +187,6 @@ test('a photo in full size goes away on a click and on Escape', async ({ page })
   for (const close of [() => page.locator('.full').click(), () => page.keyboard.press('Escape')]) {
     await page.locator('.message .media').click()
     await expect(page.locator('.full')).toBeVisible()
-    await ours(page).focus()
     await close()
     await expect(page.locator('.full')).toHaveCount(0)
   }

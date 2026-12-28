@@ -230,3 +230,47 @@ test('chosen files stay with their chat', async ({ page }) => {
   await chat(page, 'Anna').click()
   await expect(page.locator('.files span')).toHaveText('kot.png')
 })
+
+test('a message that did not go out is told of with its own chat', async ({ page }) => {
+  await page.evaluate(() => { window.facebook.delay = 1200 })
+  await ours(page).click()
+  await page.keyboard.type('raz\ndwa\n', { delay: 20 })
+  await page.waitForFunction(() => window.facebook.entered)
+  await chat(page, 'Bartek').click()
+  await page.evaluate(() => window.arrive())
+  // Anna's row says so, and nothing is said to Bartek.
+  const told = chat(page, 'Anna').locator('.snippet.trouble')
+  await expect(told).toBeVisible()
+  const words = await told.textContent()
+  await expect(page.locator('.error')).toBeHidden()
+  await expect(ours(page)).toHaveValue('')
+  await chat(page, 'Anna').click()
+  await expect(ours(page)).toHaveValue('dwa')
+  await expect(page.locator('.error')).toHaveText(words)
+  await expect(page.locator('.trouble')).toHaveCount(0)
+  // Nothing is left to send, so there is nothing to tell either.
+  await ours(page).fill('')
+  await chat(page, 'Bartek').click()
+  await expect(page.locator('.trouble')).toHaveCount(0)
+})
+
+test('a click that the page forgets is repeated', async ({ page }) => {
+  await page.evaluate(() => {
+    let clicks = 0
+    document.querySelector('[role=navigation]').addEventListener('click', e => {
+      if (clicks++) return
+      e.preventDefault()
+      e.stopPropagation()
+    }, true)
+  })
+  await chat(page, 'Bartek').click()
+  await expect.poll(() => new URL(page.url()).pathname, { timeout: 4000 }).toBe('/messages/t/2')
+})
+
+test('a long name of a file leaves the button next to it readable', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 480 })
+  await page.locator('form input[type=file]').setInputFiles({ name: 'x'.repeat(200) + '.png', mimeType: 'image/png', buffer: Buffer.from('x') })
+  const { width, height } = await page.locator('.files button').first().boundingBox()
+  expect(width).toBeGreaterThan(height)
+  expect((await page.locator('.files').first().boundingBox()).height).toBeLessThan(80)
+})

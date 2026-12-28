@@ -10,14 +10,30 @@ One window, one lock and nothing but social media. Runs on macOS, Windows and Li
 
 [![Rust 2024](https://img.shields.io/badge/Rust-2024-dea584?logo=rust&logoColor=white)](Cargo.toml) [![UI: wry](https://img.shields.io/badge/UI-wry-b7410e)](https://github.com/tauri-apps/wry) [![Platform: macOS, Windows, Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-444444)](#install) [![License: MIT](https://img.shields.io/badge/license-MIT-4c9a4c)](LICENSE) [![Build status](https://github.com/just-a-Simon/social-centre/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/just-a-Simon/social-centre/actions/workflows/build.yml)
 
-[Purpose](#purpose) · [Features](#features) · [Install](#install) · [First steps](#first-steps) · [Shortcuts](#shortcuts) · [Privacy](#privacy) · [Troubleshooting](#troubleshooting) · [Development](#development)
+[Features](#features) · [Install](#install) · [First steps](#first-steps) · [Controls](#controls) · [Security](#security) · [Privacy](#privacy) · [How it works](#how-it-works) · [Limits](#known-limits) · [Troubleshooting](#troubleshooting) · [Development](#development)
 
 </div>
+
+![Messages in the light look: the list of chats on the left, the conversation on the right](docs/images/messages-light.png)
 
 Social Centre is one home for all your social media, not an app for a few chosen services. It brings chats, social
 networks and video together in a single desktop app: 16 services are ready to use, and you can add others by their
 address. Switch between them with a click or a shortcut, see at a glance where something new is waiting, and lock them
 all at once.
+
+It is written in Rust and uses the browser engine that comes with your system, so the program itself takes about 3 MB on
+Linux. There is no server behind it, no account to create and no telemetry.
+
+<details>
+<summary>More pictures: the dark look, the list of apps and the lock screen</summary>
+
+![Messages in the dark look](docs/images/messages-dark.png)
+![The list of apps, open under the bar](docs/images/list-of-apps.png)
+![The lock screen, which asks for the master password](docs/images/lock-screen.png)
+
+</details>
+
+The pictures come from the app on Linux. The people and messages in them are made up.
 
 ## Purpose
 
@@ -30,6 +46,23 @@ colleagues for business or keep in touch with people you know.
 - **Only for social media.** The app is meant for browsing social media and for nothing else. It does not replace your
   browser: links that lead to other sites do not open in it.
 
+## What is new
+
+The latest round of work was about messages, smooth movement and everything that testing had found.
+
+- **Lighter messages.** Messenger has a plain, flat look, and the private messages of Instagram have the same view.
+- **Movement that flows.** Messages rise in, the ones above make room, and a chat with something new glides to the top of
+  the list. Only position and transparency are animated, which the engine does by itself.
+- **Quick typing.** Messages written one after another wait for their turn instead of running together. If one does not go
+  out, it comes back to its own chat, and the list says so.
+- **Automatic lock.** The app can lock itself after 5, 15, 30 or 60 minutes without use.
+- **Nothing is lost to a wrong click.** A link to another site is stopped before the page is left, so a half-written post
+  stays, and the other site never learns of the click.
+- **A better search in the list of apps.** Enter opens the app that fits best, and sites keep their own letters, such as
+  *zażółć.pl*.
+- **Less work for the computer.** On a test computer without a graphics chip, the lock screen went from about a whole
+  processor core to about 6% of one, and scrolling a conversation takes about a fourteenth of the drawing.
+
 ## Features
 
 ### All your social apps in one place
@@ -40,7 +73,8 @@ colleagues for business or keep in touch with people you know.
   |---|---|---|
   | Messenger, WhatsApp, Discord, Snapchat | Facebook, Instagram, X, Threads, LinkedIn, Reddit, Pinterest, Bluesky, Tumblr | TikTok, YouTube, Twitch |
 
-- **Any other one by its address.** Type it in the list of apps, and it gets an icon on the bar like the rest.
+- **Any other one by its address.** Type it in the list of apps, and it gets an icon on the bar like the rest. Each site
+  has one icon: another address of the same site opens in it.
 - **A list to choose from.** Search it, move in it with the arrow keys, or drag an app onto the bar.
 - **A bar of your own.** Choose the icons and their order, and one of two themes: classic or slow black-and-white waves.
 - **Unread counts on the icons**, also for services you have not opened yet.
@@ -49,40 +83,70 @@ colleagues for business or keep in touch with people you know.
 
 - **One click or shortcut to each service.** The first nine have a number, from ⌘1 / Ctrl+1 on.
 - **Nothing gets lost when you switch.** Conversations, scroll positions and unsent text stay as they were.
-- **It starts where you left off,** with the same services, addresses and window size.
-- **A calmer Messenger.** Only chats, names and the conversation, in a plain dark or light look without glass, so that it
-  stays quick on weak computers. It says whether your messages were sent, delivered and read.
-- **Fewer adverts.** Requests to advertising networks are refused, sponsored posts are hidden and videos on YouTube play
-  without adverts, all without an extension. [What it can and cannot do](docs/adverts.md)
+- **It starts where you left off,** with the same services, addresses, theme, language and window size.
+- **Files go to your Downloads folder.** A tick on the icon of the service says that a file is there, and a message says
+  when it could not be saved.
+
+### Messages without the noise
+
+- **One simple view for Messenger and for the messages of Instagram:** the chats, the names and the conversation, dark or
+  light. The original page is one click away.
+- **It shows how far your message got:** *Sending*, *Sent*, *Delivered*, *Read* or *Not delivered*, as far as the service
+  tells.
+- **Messages appear at once,** pale until they are sent, and you can go on writing meanwhile.
+- **Drafts stay with their chat,** with the photos and files that you have chosen.
+- **Your place stays.** While you read older messages, new ones do not move them away.
+- **Photos open in full size,** and films, sound and shared posts are shown as well.
+
+### Fewer adverts
+
+- **Requests to about 160 advertising and tracking networks are refused** by the engine, before anything is sent.
+- **Sponsored posts are hidden**, also those that come with scrolling.
+- **Videos on YouTube play without adverts**, also without YouTube Premium.
+- There is no extension to install and nothing to turn on. [What it can and cannot do](docs/adverts.md)
 
 ### Safe and private
 
-- **One lock for everything.** Touch ID, Windows Hello or a master password.
-- **Sign-in help.** Import passwords from your browser and fill them in with a shortcut. They are stored encrypted. On
-  macOS you can also use a passkey from your phone for Google and Apple.
+- **One lock for everything:** Touch ID, Windows Hello or a master password. It can also lock by itself.
+- **Encrypted logins.** Import passwords from your browser and fill them in with a shortcut.
+- **Passkeys from your phone** for signing in to Google and Apple, on macOS.
 - **Services stay separate.** Each one shows only its own pages and what signing in to it needs.
-- **No server, no account, no telemetry.** [What stays on your computer](docs/privacy.md)
+- **No server, no account, no telemetry.** The whole story is under [Security](#security) and [Privacy](#privacy).
 
 ### Light on your computer
 
-- **Small,** because it uses the browser engine that comes with your system.
 - **No memory spent on services you do not use.** A page where nobody is signed in is closed two minutes after you leave
-  it. Others sleep after 10 minutes out of sight and open again at the last address. Messenger, WhatsApp and Discord
-  stay awake, and so does a page with unsent text or a chosen photo, a call, something playing, a download or an open
-  sign-in window.
+  it. Others sleep after 10 minutes out of sight and open again at the last address.
+- **Awake when it matters.** Messenger, WhatsApp and Discord never sleep, and neither does a page with unsent text or a
+  chosen photo, a call, something playing, a download or an open sign-in window.
+- **Lighter videos on weaker computers.** With up to 8 GB of memory or 4 processor threads, pages are asked to play H.264,
+  which nearly every graphics chip can play by itself.
 - **It gets over trouble.** A page that crashes loads again, and one broken service does not hold up the others.
 
 ### At home on your system
 
 - **macOS, Windows and Linux,** on ARM64 and x86-64.
-- **A look of glass**, dark or light like your system. With less transparency or motion set in the system, the app
+- **Dark or light like your system,** with a bar of glass. With less motion or transparency set in the system, the app
   follows; on macOS a change of transparency shows after a restart, and on Linux that setting is not read.
-- **A window of its own on Windows.** No title bar and no menu bar: the bar of apps holds the buttons of the window. Pages
-  fill the window and have the same corners.
+- **A window of its own on Windows.** No title bar and no menu bar: the bar of apps holds the buttons of the window.
 - **Dark everywhere on Windows.** While the system is dark, pages without a dark look of their own, such as those for
   signing in to Facebook and WhatsApp, are darkened as well.
 - **23 languages,** also from right to left. It starts in the language of your system, and you can [change it](#language)
   at any time.
+
+### Differences between systems
+
+| | macOS | Windows | Linux |
+|---|---|---|---|
+| Engine | WebKit | WebView2 (Chromium) | WebKitGTK |
+| Unlocking | Touch ID or the Mac password | Windows Hello | master password |
+| Imported logins | Keychain | encrypted by Windows (DPAPI) | encrypted file |
+| Passkey from a phone | yes | no | no |
+| Menu bar | at the top of the screen | none; right-click the key for accounts | in the window |
+| Pages without a dark look are darkened | no | yes | no |
+| Automatic lock counts | time without using the Mac | time without using the computer | time without using the app |
+
+A Mac without a password and Windows without Hello use a master password too.
 
 ## Install
 
@@ -111,14 +175,82 @@ the Windows package holds only `social-centre.exe`.
 2. **Choose your services.** Click **+** on the left of the bar or press ⌘A / Ctrl+A. Pick an app from the list,
    which is grouped into chats, social networks and video, or type the address of any other site.
 3. **Sign in** to each service as you would in a browser. You stay signed in after a restart.
-4. **Lock** with ⌘L / Ctrl+L whenever you leave the computer. The app does not lock by itself.
+4. **Lock** with ⌘L / Ctrl+L whenever you leave the computer, or choose at the bottom of the list of apps after how many
+   minutes the app should do it by itself.
 
-### Arranging the bar
+## Controls
 
-- **Add:** press Enter on an app in the list, or drag it onto the bar.
-- **Remove:** select the app in the list and press Delete. This closes the app but does not sign you out.
-- **Reorder:** drag an icon, or focus it and press Alt/⌥ with an arrow key. The number shortcuts follow the order.
-- **Theme:** choose it at the top of the list. It is what shows behind the glass of the bar.
+### Shortcuts
+
+| Action | macOS | Windows and Linux |
+|---|---|---|
+| Open the service with this position on the bar | ⌘1 – ⌘9 | Ctrl+1 – Ctrl+9 |
+| List of apps (selects text while you are typing) | ⌘A | Ctrl+A |
+| Lock | ⌘L | Ctrl+L |
+| Reload | ⌘R | Ctrl+R |
+| Back / forward | ⌘[ / ⌘] | Ctrl+[ / Ctrl+] |
+| Home page of the service | ⌘⇧H | Ctrl+Shift+H |
+| Fill in login | ⌘⇧L | Ctrl+Shift+L |
+| Fill in the next account | ⌘⇧K | Ctrl+Shift+K |
+| Quit | ⌘Q | Ctrl+Q |
+
+### The bar
+
+| To do this | Do that |
+|---|---|
+| Open a service | click its icon |
+| Move an icon | drag it, or focus it and press Alt/⌥ with an arrow key; the number shortcuts follow the order |
+| Open the list of apps | click **+** |
+| Fill in a login | click the key |
+| Import or delete logins | menu **Accounts**; on Windows, right-click the key |
+| Lock | click the padlock |
+
+### The list of apps
+
+| To do this | Do that |
+|---|---|
+| Find an app | type a part of its name, its address or its group |
+| Move in the list | arrow keys |
+| Open an app and add it to the bar | Enter, a click, or drag it onto the bar |
+| Add another site | type its address, such as `example.com`, and press Enter |
+| Take an app off the bar | Delete, or the cross next to it; this closes the app but does not sign you out |
+| Change the theme of the bar or the language | at the top of the list |
+| Lock by itself after a while | at the bottom of the list |
+| Close the list | Escape |
+
+### Messages
+
+| To do this | Do that |
+|---|---|
+| Send | Enter, or the arrow |
+| Start a new line | Shift+Enter |
+| Attach files | the paper clip, or paste them |
+| Find a person | the search above the chats |
+| See a photo in full size | click it; Escape or another click closes it |
+| Change between dark and light | the sun or the moon in the header |
+| See the original page | the window button next to **Chats** |
+| Go to the rest of Instagram | the house next to **Chats** |
+
+### Filling in passwords
+
+1. Export your passwords to a CSV file from Chrome, Edge, Firefox, Safari or Apple Passwords.
+2. Choose **Accounts → Import Logins from a CSV File…**. Only logins for the 16 built-in services are kept.
+3. Let the app delete the CSV file when it offers to: it holds **all** your passwords as plain text.
+4. On a sign-in page press ⌘⇧L / Ctrl+Shift+L. With several accounts, ⌘⇧K / Ctrl+Shift+K fills in the next one.
+
+### Signing in with a passkey from your phone (macOS)
+
+When Google or Apple asks for a passkey, a QR code appears. Scan it with the camera of the phone that holds the passkey.
+Both devices need Bluetooth, and macOS asks for permission the first time. This works only for signing in, not for
+creating passkeys or using ones stored on the Mac.
+
+### Messenger and Instagram
+
+The app draws its own simple view over the page of the service, which keeps running underneath. The original page is
+needed for signing in, the PIN of encrypted chats, calls, new chats and requests from strangers.
+
+Messages are sent through the page's own box, and only if it belongs to the chat on the screen and holds exactly what you
+have written. When the app is not sure, it sends nothing and gives the text back.
 
 ### Language
 
@@ -143,73 +275,165 @@ keep the direction of their own words.
 - Some buttons come from the system and stay in its language, such as those in messages on Windows. On macOS the
   system's own windows follow your choice after a restart of the app.
 
-### Filling in passwords
+## Security
 
-1. Export your passwords to a CSV file from Chrome, Edge, Firefox, Safari or Apple Passwords.
-2. Choose **Accounts → Import Logins from a CSV File…**. On Windows, right-click the key on the bar for this
-   menu. Only logins for the 16 built-in services are kept.
-3. Let the app delete the CSV file when it offers to: it holds **all** your passwords as plain text.
-4. On a sign-in page press ⌘⇧L / Ctrl+Shift+L. With several accounts, ⌘⇧K / Ctrl+Shift+K fills in the next one.
+### What it protects from, and what not
 
-### Signing in with a passkey from your phone (macOS)
+| Danger | What the app does |
+|---|---|
+| Someone sits down at your unlocked computer | The lock covers all services at once, by a shortcut or by itself after a while. It also closes the windows that pages have opened, and the title no longer says what was open |
+| Someone copies the file with your logins | It is encrypted; without your account in the system or the master password it is of no use |
+| A page tries to read your logins | Pages cannot talk to the app. A login is filled in only when you ask for it, and only on the service's own pages over HTTPS |
+| A link leads to a false page | A service shows only its own domains and what signing in needs. Lookalikes such as `x.com.evil.test` do not count |
+| A page opens windows by itself while you are away | None opens over the lock screen |
+| Someone copies your whole disk | **Not covered.** Signed-in sessions are kept by the engine, as in any browser. Use FileVault, BitLocker or LUKS |
+| Harmful software runs in your account | **Not covered.** It can do whatever you can |
 
-When Google or Apple asks for a passkey, a QR code appears. Scan it with the camera of the phone that holds the passkey.
-Both devices need Bluetooth, and macOS asks for permission the first time. This works only for signing in, not for
-creating passkeys or using ones stored on the Mac.
+### Encryption of imported logins
 
-### Messenger
+The logins are always encrypted on the disk. They have to be encrypted and not hashed, because a sign-in form needs the
+password itself.
 
-The app draws its own simple view over Facebook's page. The window button next to **Chats** shows the original
-page, which you need for signing in, the PIN of encrypted chats, and calls.
-
-It is dark or light like your system until you choose with the button in the header.
-
-Under your latest messages it says how far they got: *Sent*, *Delivered*, *Read* or *Not delivered*.
-
-## Shortcuts
-
-| Action | macOS | Windows and Linux |
+| System | Where | How |
 |---|---|---|
-| Open the service with this position on the bar | ⌘1 – ⌘9 | Ctrl+1 – Ctrl+9 |
-| List of apps (selects text while you are typing) | ⌘A | Ctrl+A |
-| Lock | ⌘L | Ctrl+L |
-| Reload | ⌘R | Ctrl+R |
-| Back / forward | ⌘[ / ⌘] | Ctrl+[ / Ctrl+] |
-| Home page of the service | ⌘⇧H | Ctrl+Shift+H |
-| Fill in login | ⌘⇧L | Ctrl+Shift+L |
-| Fill in the next account | ⌘⇧K | Ctrl+Shift+K |
-| Quit | ⌘Q | Ctrl+Q |
+| macOS | Keychain | encrypted by the system |
+| Windows | `logins.dpapi` | DPAPI, tied to your Windows account on this computer |
+| Linux, and wherever there is no Touch ID, Mac password or Windows Hello | `vault.bin` | XChaCha20-Poly1305 with a key from your master password |
+
+The file with a master password works like this:
+
+- **The key** comes from the password by **Argon2id** with 64 MiB of memory, 3 passes and one lane. That is a moment for
+  you, and expensive for anyone who wants to guess in bulk. The salt has 16 random bytes and is made anew for each vault.
+- **The contents** are encrypted with **XChaCha20-Poly1305**, with a new random 24-byte nonce for each save. The cipher
+  also covers the header, so any change to the file is noticed.
+- **Neither the password nor the key is stored.** The password is right if the file opens.
+- **In memory,** the key, the decrypted list and the passwords in it are wiped after use, and locking throws the key away.
+  Copies made on the way by the system, the engine or while a CSV file is read, such as in a sign-in form, are not.
+- **Files are private.** On macOS and Linux only you can read them. The logins and the saved state are written to a
+  temporary file first, so that a crash cannot leave half of one.
+
+### The master password
+
+- It has at least 8 characters, of any kind.
+- **Nobody can recover it.** **I forgot my password** deletes the imported logins and signs you out everywhere. Otherwise
+  it would be a way around the lock. If that is interrupted, the app finishes it at the next start before anything else.
+- If Touch ID or Windows Hello worked before but is missing now, the app does not let anyone choose a new password. You can
+  try again or start over in the same way.
+
+### The lock
+
+- It protects the window of the app. Pages keep running under it, so that calls and new messages are not cut off, but
+  nothing of them can be seen or used.
+- The automatic lock is off until you choose a time. It also counts the time while the computer sleeps, and it does not
+  wait for a video to end.
+- On Linux it counts from your last use of the app, as not every desktop tells how long the computer has not been used.
+- Unsent text and scroll positions are still there after unlocking.
+
+### Pages
+
+- **Only HTTPS,** and certificates are checked by the engine.
+- **Links to other sites are stopped,** both in the page and in new windows. A page that gets away by itself is brought
+  back, and after three times in a row it is closed.
+- **Camera, microphone and location** are never granted by the app. The engine or the system asks you, or refuses.
+- **The one exception to "pages cannot talk to the app"** is the passkey request on macOS, and only from the sign-in pages
+  of Google and Apple.
+
+### Dependencies
+
+Every change is checked against the [RustSec](https://rustsec.org) list of known vulnerabilities, versions are fixed in
+`Cargo.lock` and `package-lock.json`, and Dependabot looks for newer ones every week. The code for phone passkeys is a
+[copy with small, marked changes](vendor/webauthn-authenticator-rs/README.md).
+
+Found a weakness? Please report it privately under **Security → Report a vulnerability** if that is offered, and leave out
+the details in a public issue.
 
 ## Privacy
 
 Social Centre has no server, no account and no telemetry. Your computer talks directly to the services you use, and they
-see you as they would in a browser.
+see you as they would in a browser. The services themselves collect what they always do.
 
-- **The lock protects the app window.** It does not encrypt your signed-in sessions on the disk; use FileVault,
-  BitLocker or LUKS for that.
-- **The master password cannot be recovered.** **I forgot my password** deletes the imported logins and signs you out
-  everywhere.
-- **Links to other sites do not open,** not even in your browser.
+What the app keeps, all on your computer:
 
-[Where logins are kept, and what the app stores](docs/privacy.md)
+| What | Why |
+|---|---|
+| Icons on the bar, theme, language, time until the lock, window size | to start as you left it |
+| The last address in each service | to open it at the same place |
+| Domains of sites that you have added | to keep you signed in there, also after you take them off the bar |
+| Names and addresses of the top 20 chats in Messenger | to show the list at once. Never messages |
+| Imported logins | to fill them in; always encrypted |
+| Cookies and other data of the sites | to keep you signed in; kept by the engine |
+| A log of errors and events | to find out what went wrong |
 
-## Good to know
+The log holds no passwords, user names, messages, page titles or full addresses, only the names of services and hosts. It
+stays on your computer and never takes more than two files of about 1 MB.
 
+| System | Folder |
+|---|---|
+| macOS | `~/Library/Application Support/SocialCentre` |
+| Windows | `%LOCALAPPDATA%\SocialCentre` |
+| Linux | `~/.local/share/SocialCentre` |
+
+[More about privacy](docs/privacy.md)
+
+## How it works
+
+```mermaid
+flowchart TB
+  user([You]) --> bar["Bar, list of apps and lock screen<br/>src/ui/shell.html"]
+  bar <--> core["The app in Rust<br/>src/main.rs"]
+  core --> vault["Encrypted logins<br/>src/vault.rs, src/password.rs"]
+  core --> state["Saved state and log<br/>src/state.rs, src/log.rs"]
+  core --> pages["One page for each service<br/>in the engine of your system"]
+  scripts["Our scripts in pages: messages, adverts, links, sleep<br/>src/ui/*.js"] --> pages
+  pages <--> net([The services])
+```
+
+- **Each service is a page of its own** in the engine of your system. Switching only shows another one, which is why
+  nothing is lost.
+- **The app and the pages are kept apart.** The bar talks to the app; pages do not. The app asks a page simple questions,
+  such as whether something unsent is there, and treats the answers with suspicion.
+- **The view of messages stays inside the page.** It reads what the page shows and draws it again, so your messages never
+  reach the Rust part of the app or the disk.
+- **When in doubt, nothing happens.** An uncertain post is not hidden, an uncertain message is not sent, and a page that
+  may hold something of yours is not closed.
+
+| Part | Where |
+|---|---|
+| Window, switching, locking | `src/main.rs`, `src/msg.rs`, `src/menu.rs` |
+| Who is signed in, what may sleep, when to lock | `src/watch.rs` |
+| Services and rules for addresses | `src/services.rs` |
+| Logins and the master password | `src/vault.rs`, `src/password.rs` |
+| What differs between systems | `src/platform/` |
+| Languages | `src/i18n.rs`, `src/i18n/` |
+| Adverts and lighter videos | `src/ads.rs`, `src/video.rs` |
+| Bar and scripts for pages | `src/ui/` |
+
+### Quality
+
+- **Rust tests** cover the rules for addresses, the vault, the saved state, sleeping and locking. One of them opens a
+  window and checks that the engine really refuses adverts.
+- **Tests of the page scripts** run in WebKit and in Chromium, the engines of the app, on small made-up pages without any
+  network or account.
+- **Every pull request** is built and tested on Linux and Windows, for both processors, and every change on `main` on macOS
+  as well.
+- **By hand,** the app has been tried on Linux with stand-ins for the services. The sending of messages on the real pages
+  of Instagram, and this version on macOS and Windows, still need a try by a person.
+
+## Known limits
+
+- **The views of messages, some counts and the hiding of adverts depend on other people's pages** and can break when those
+  change. The original page still works. A count that cannot be read for a minute disappears, and the log says so.
+- **YouTube does not allow ad blockers** and may show a warning, stop playing videos or limit an account.
 - **Unread counts depend on the services.** Messenger counts chats, not messages, and Facebook only its notifications.
   Other services show a number only if they put it in the page title. A sleeping service keeps the count it had when it
   fell asleep.
-- **The Messenger view and some counts can break** when Facebook changes its page. The original page still works.
-  A count that cannot be read for a minute disappears, and the log says so.
-- **Files that you download** go to your Downloads folder. A tick on the icon of the service says that a file is there,
-  and a message says when it could not be saved.
-- **A site that always redirects to another domain** goes back to its home page three times and is then closed.
-  Choose its icon to try again.
-- **On Windows,** a separate window opened by a page is not checked again when it moves on to another address.
-- **A service you are not signed in to** is closed two minutes after you leave it and loads again when you choose it. That
-  also goes for sites you only browse as a guest. A page stays open while it holds text you have typed, waits for a
-  code from a message, downloads a file or has a sign-in window open. So does a video on YouTube, which sleeps after 10
-  minutes like the pages of services you are signed in to.
-- **Unsent text** survives switching and locking, but not a restart.
+- **The app is not signed** with a certificate, so macOS and Windows warn at the first start.
+- **On Windows,** a separate window opened by a page is not checked again when it moves on to another address, and the
+  shortcuts of the app do not work in it. Go back to the main window to lock.
+- **Unsent text** survives switching and locking, but not a restart or a crash of the page.
+- **A site that you have added and that signs in through another company** cannot always do so, as the app shows only that
+  site, Google and Apple.
+- **The translations were made by a machine** and have not been checked by people who speak these languages.
 
 ## Troubleshooting
 
@@ -220,6 +444,9 @@ see you as they would in a browser.
 | No QR code for a passkey | Turn on Bluetooth and allow it for Social Centre in **System Settings → Privacy & Security → Bluetooth**. |
 | "No sign-in fields found" | Open the sign-in page of the service first. If the password is on a second screen, fill in again there. |
 | Adverts from other networks show up everywhere | Look for `ads.filter.unavailable` in the [log](docs/privacy.md#what-the-app-keeps): the engine did not accept the list. |
+| Messages of Instagram show the original page | It has changed, or it is a request from a stranger, which only the page can accept. |
+| A link does nothing | It leads to another site. Copy its address and open it in your browser. |
+| A file is not in Downloads | A message says when it could not be saved. Links of chats expire: reload the page and try again. |
 | Something else | Look into `social-centre.log` in the folder [listed here](docs/privacy.md#what-the-app-keeps) and attach it to your report. |
 
 ## Development
@@ -227,7 +454,16 @@ see you as they would in a browser.
 Social Centre is written in Rust with [tao](https://github.com/tauri-apps/tao) and
 [wry](https://github.com/tauri-apps/wry). It uses WebKit on macOS, WebView2 on Windows and WebKitGTK on Linux.
 
-[How to build, test and change it](docs/development.md)
+```sh
+cargo run                                   # start the app
+cargo test && cargo clippy --all-targets    # check the Rust part
+cd tests/ui && npm ci && npm test           # check the scripts for pages
+```
+
+On Linux you need the packages from `scripts/linux.Dockerfile`, and for the page tests once
+`npx playwright install webkit chromium`.
+
+[How to build, test and change it](docs/development.md) · [Adverts](docs/adverts.md) · [Privacy](docs/privacy.md)
 
 ## License
 

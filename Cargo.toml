@@ -2,7 +2,7 @@
 name = "social-centre"
 version = "0.1.0"
 edition = "2024"
-description = "Messenger, Facebook, Instagram, X and TikTok in one window"
+description = "Your messengers and social media in one window, behind one lock"
 license = "MIT"
 
 [dependencies]
