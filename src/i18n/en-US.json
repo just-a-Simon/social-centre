@@ -182,6 +182,7 @@
     "nobody": "Nobody by that name on the list.",
     "loading_chats": "Loading chats…",
     "loading_chat": "Loading the conversation…",
+    "no_messages": "No messages here yet.",
     "choose": "Choose a conversation from the list.",
     "not_loaded": "Could not load the conversation.",
     "not_opened": "The conversation did not open. Choose it again.",

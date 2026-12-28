@@ -208,3 +208,25 @@ test('the first message to somebody does not wait for older ones', async ({ page
   await expect.poll(() => sent(page), { timeout: 3500 }).toEqual(['Pierwsza'])
   await expect(page.locator('.waiting:not(.message)')).toHaveCount(0)
 })
+
+test('a conversation without messages says so instead of loading for ever', async ({ page }) => {
+  await chat(page, 'Bartek').click()
+  await page.evaluate(() => {
+    window.arrive()
+    window.showMessages()
+  })
+  await expect(page.locator('.messages')).toHaveText('Nie ma tu jeszcze wiadomości.')
+  await page.evaluate(() => window.showMessages(window.row('Bartek', 'Siema')))
+  await expect(page.locator('.messages')).toHaveText('Siema')
+})
+
+test('chosen files stay with their chat', async ({ page }) => {
+  await page.locator('form input[type=file]').setInputFiles({ name: 'kot.png', mimeType: 'image/png', buffer: Buffer.from('x') })
+  await expect(page.locator('.files span')).toHaveText('kot.png')
+  await chat(page, 'Bartek').click()
+  await page.evaluate(() => window.arrive())
+  await expect(page.locator('.message')).toHaveText('Tu Bartek')
+  await expect(page.locator('.files').first()).toBeHidden()
+  await chat(page, 'Anna').click()
+  await expect(page.locator('.files span')).toHaveText('kot.png')
+})

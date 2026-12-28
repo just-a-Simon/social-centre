@@ -306,7 +306,9 @@
       root.addEventListener(type, e => host.toggleAttribute('data-editing', type === 'focusin' && e.target.matches('input, textarea')))
 
     let custom = true, current = '', files = [], busy = false
+    // What was written or chosen in other chats and not sent.
     const drafts = new Map()
+    const draftOf = id => drafts.get(id) ?? { text: '', files: [] }
 
     // Kept by the page, like its own settings.
     const THEME = 'social-centre-theme'
@@ -341,13 +343,13 @@
       input.style.height = `${Math.min(input.scrollHeight, 160)}px`
       noteUnsent()
       form.classList.toggle('busy', busy)
-      sendButton.disabled = busy || !page.composer() || (!input.value.trim() && !files.length)
+      sendButton.disabled = !page.composer() || (!input.value.trim() && !files.length)
     }
 
     /** Lets `may-sleep.js` know, which cannot look into our layer. */
     const noteUnsent = () => {
-      const written = [input.value, ...[...drafts].filter(([id]) => id !== current).map(([, text]) => text)].some(text => text.trim())
-      host.toggleAttribute('data-unsent', busy || files.length > 0 || written)
+      const unsent = [{ text: input.value, files }, ...[...drafts].filter(([id]) => id !== current).map(([, draft]) => draft)]
+      host.toggleAttribute('data-unsent', busy || unsent.some(({ text, files }) => files.length > 0 || Boolean(text.trim())))
     }
 
     /** Something `waiting` is pale. If it `was` so before, but is drawn anew, it still brightens slowly. */
@@ -571,7 +573,7 @@
       move(row, { x: from[side] - to[side], y: from.bottom - to.bottom, scale: .8 }, JUMP)
     }
 
-    let drawn = 0
+    let drawn = 0, quiet = 0
     /** `moved` when the conversation is another one or has just loaded. Those start at the end, and others stay there. */
     const drawMessages = (moved, toEnd = moved) => {
       const messages = current && !opening ? page.readMessages() : []
@@ -609,7 +611,11 @@
       const lines = messages.flatMap(({ state, ...m }) => state ? [m, { state }] : [m])
       const jumping = messages.filter(m => m.outgoing && !box.querySelector(`[data-outgoing="${m.outgoing}"]`)).map(m => m.outgoing)
       if (messages.length) update(box, lines, ({ element, ...m }) => current + JSON.stringify(m), drawMessage)
-      else update(box, [opening?.late ? 'not_loaded' : current ? 'loading_chat' : 'choose'], name => name, empty)
+      else {
+        // The page names a conversation a moment before it shows the messages, so only time tells that there are none.
+        quiet = current && !opening && page.shows(fallback) ? quiet || Date.now() : 0
+        update(box, [opening?.late ? 'not_loaded' : !current ? 'choose' : quiet && Date.now() - quiet > 1500 ? 'no_messages' : 'loading_chat'], name => name, empty)
+      }
       const taken = new Map()
       // Pale until it is sent. One that was sent before we could draw it still starts pale.
       if (messages.length) messages.reduce((line, m) => {
@@ -669,10 +675,10 @@
       const id = opening?.id ?? page.chatId()
       const moved = id !== current
       if (moved) {
-        drafts.set(current, input.value)
+        drafts.set(current, { text: input.value, files })
         current = id
-        input.value = drafts.get(id) ?? ''
-        setFiles([])
+        input.value = draftOf(id).text
+        setFiles(draftOf(id).files)
         setError('')
       }
       notice.hidden = !page.asks()
@@ -690,29 +696,45 @@
 
     // ---------------------------------------------------------------- Events
 
-    const submit = async () => {
-      const typed = input.value, text = typed.trim(), id = current, attached = files
-      if (busy || (!text && !attached.length)) return
-      busy = true
+    /** Messages that wait for their turn: the page has only one box. */
+    let queue = []
+    const submit = () => {
+      const typed = input.value, text = typed.trim()
+      if (!text && !files.length) return
+      const job = { id: current, typed, text, files }
       setError('')
       // Emptied at once: what is typed from now on belongs to the next message.
       input.value = ''
       setFiles([])
-      const message = announce(id, text, attached)
-      try {
-        await until(() => !isLoading(), 8000)
-        if (opening) throw new Error('not_opened')
-        await send(id, text, attached, () => entering(message))
-        // Normally the page shows it at once. If we cannot recognise it there, do not keep ours for ever.
-        setTimeout(forget, 10000, message)
-      } catch (e) {
-        forget(message)
-        const back = next => next ? `${typed}\n${next}` : typed
-        if (current === id) {
-          input.value = back(input.value)
-          setFiles([...attached, ...files])
-        } else drafts.set(id, back(drafts.get(id)))
-        setError(e.message)
+      job.message = announce(job.id, text, job.files)
+      queue.push(job)
+      if (!busy) sendAll()
+    }
+    const sendAll = async () => {
+      busy = true
+      resize()
+      let id
+      for (let job; job = queue.shift();) {
+        id = job.id
+        try {
+          await until(() => !isLoading(), 8000)
+          if (opening) throw new Error('not_opened')
+          await send(id, job.text, job.files, () => entering(job.message))
+          // Normally the page shows it at once. If we cannot recognise it there, do not keep ours for ever.
+          setTimeout(forget, 10000, job.message)
+        } catch (e) {
+          // Those after it come back as well, or they would arrive without what they follow.
+          const failed = [job, ...queue.filter(next => next.id === id)]
+          queue = queue.filter(next => next.id !== id)
+          for (const { message } of failed) forget(message)
+          const { text: next, files: chosen } = current === id ? { text: input.value, files } : draftOf(id)
+          const draft = { text: [...failed.map(({ typed }) => typed), next].filter(Boolean).join('\n'), files: [...failed.flatMap(({ files }) => files), ...chosen] }
+          if (current === id) {
+            input.value = draft.text
+            setFiles(draft.files)
+          } else drafts.set(id, draft)
+          setError(e.message)
+        }
       }
       busy = false
       resize()
@@ -757,7 +779,7 @@
         if (e.inputType === 'insertText' && e.data) insert(e.data)
       } else if (e.type === 'keydown') {
         if ([...e.key].length === 1) insert(e.key)
-        else if (e.key === 'Enter' && e.shiftKey) insert('\n')
+        else if (e.key === 'Enter') e.shiftKey ? insert('\n') : submit()
         else if (e.key === 'Backspace') {
           const { selectionStart: start, selectionEnd: end } = input
           const last = [...input.value.slice(0, start)].at(-1) ?? ''
