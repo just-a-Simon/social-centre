@@ -6,11 +6,11 @@ description = "Your messengers and social media in one window, behind one lock"
 license = "MIT"
 
 [dependencies]
-argon2 = "0.5"
-chacha20poly1305 = "0.10"
+argon2 = "0.6"
+chacha20poly1305 = "0.11"
 csv = "1.4"
 dirs = "7"
-getrandom = "0.3"
+getrandom = "0.4"
 idna = "1.1"    # already used by url
 muda = "0.22.3"
 serde = { version = "1.0.230", features = ["derive"] }
@@ -30,10 +30,10 @@ objc2-web-kit = "0.3.2"
 security-framework = "3.7.0"
 # Passkeys from a phone
 base64 = "0.23"
-btleplug = "0.11.8"    # same version as webauthn-authenticator-rs uses
+btleplug = "0.13.7"    # same version as webauthn-authenticator-rs uses
 dispatch2 = "0.3.1"
 flate2 = "1"
-qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 sha2 = "0.11"
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
 webauthn-authenticator-rs = { version = "0.6.3", features = ["cable"] }
@@ -47,8 +47,8 @@ webkit2gtk-sys = { version = "3", features = ["v2_24"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 webview2-com = "0.39"
-windows-future = "0.3"
-windows = { version = "0.62", features = [
+windows-future = "0.101"
+windows = { version = "0.101", features = [
     "Foundation",
     "Security_Credentials_UI",
     "Win32_Foundation",
