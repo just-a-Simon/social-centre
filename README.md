@@ -50,6 +50,11 @@ colleagues for business or keep in touch with people you know.
 
 The latest round of work was about messages, smooth movement and everything that testing had found.
 
+- **Far fewer adverts.** They are now taken out of the data before a page sees them, on nine services. TikTok goes on with
+  the next film, paid partnerships are hidden, and sponsored parts of YouTube videos can be skipped.
+- **Much less memory.** Services open when you choose them and close three minutes after you leave them. With eight services
+  on a test computer without a graphics chip, the app went from about 1000 MB to about 200 MB after the start.
+- **Switches for all of that,** in the list of apps under **Adverts and memory**.
 - **Lighter messages.** Messenger has a plain, flat look, and the private messages of Instagram have the same view.
 - **Movement that flows.** Messages rise in, the ones above make room, and a chat with something new glides to the top of
   the list. Only position and transparency are animated, which the engine does by itself.
@@ -77,7 +82,8 @@ The latest round of work was about messages, smooth movement and everything that
   has one icon: another address of the same site opens in it.
 - **A list to choose from.** Search it, move in it with the arrow keys, or drag an app onto the bar.
 - **A bar of your own.** Choose the icons and their order, and one of two themes: classic or slow black-and-white waves.
-- **Unread counts on the icons**, also for services you have not opened yet.
+- **Unread counts on the icons.** Chats are always counted. Other services are counted from when you open them, or from the
+  start with the memory saver off.
 
 ### Quick to move around
 
@@ -100,9 +106,15 @@ The latest round of work was about messages, smooth movement and everything that
 
 ### Fewer adverts
 
-- **Requests to about 160 advertising and tracking networks are refused** by the engine, before anything is sent.
-- **Sponsored posts are hidden**, also those that come with scrolling.
-- **Videos on YouTube play without adverts**, also without YouTube Premium.
+- **Adverts are taken out before the page sees them,** by the marks that the services themselves give them: on Facebook,
+  Instagram, Threads, X, TikTok, YouTube, Pinterest, Tumblr and Reddit. So they are not even loaded.
+- **What gets through is hidden,** also on LinkedIn, and so are the empty places of advertising networks on all sites.
+- **TikTok skips adverts** and goes on with the next film.
+- **Videos on YouTube play without adverts**, also without YouTube Premium. What people read out in their own videos can be
+  skipped as well, if you [turn that on](docs/adverts.md#sponsored-parts-of-videos).
+- **Adverts inside streams on Twitch** are covered and silenced until the stream goes on.
+- **Paid partnerships are hidden,** unless you want to see them.
+- **Requests to about 250 advertising and tracking networks are refused** by the engine, before anything is sent.
 - There is no extension to install and nothing to turn on. [What it can and cannot do](docs/adverts.md)
 
 ### Safe and private
@@ -115,8 +127,15 @@ The latest round of work was about messages, smooth movement and everything that
 
 ### Light on your computer
 
-- **No memory spent on services you do not use.** A page where nobody is signed in is closed two minutes after you leave
-  it. Others sleep after 10 minutes out of sight and open again at the last address.
+- **No memory spent on services you do not use.** A service opens when you choose it and sleeps three minutes after you
+  leave it, and then opens again at the last address. With the memory saver off, all services open at the start and sleep
+  after 10 minutes. A page where nobody is signed in is closed after two minutes either way.
+- **Only what is in sight is drawn.** Posts far away are left out of drawing, blur behind panels is switched off, and pages
+  are not kept for going back.
+- **Extras can go:** shelves of short videos, suggestions, trends and news around the posts, and videos that start by
+  themselves.
+- **No imitation of a graphics chip.** On Linux without one, pages are drawn plainly, which takes about a quarter of the
+  memory and moves more smoothly.
 - **Awake when it matters.** Messenger, WhatsApp and Discord never sleep, and neither does a page with unsent text or a
   chosen photo, a call, something playing, a download or an open sign-in window.
 - **Lighter videos on weaker computers.** With up to 8 GB of memory or 4 processor threads, pages are asked to play H.264,
@@ -216,6 +235,7 @@ the Windows package holds only `social-centre.exe`.
 | Take an app off the bar | Delete, or the cross next to it; this closes the app but does not sign you out |
 | Change the theme of the bar or the language | at the top of the list |
 | Lock by itself after a while | at the bottom of the list |
+| Block adverts, hide extras, save memory | **Adverts and memory** at the bottom of the list |
 | Close the list | Escape |
 
 ### Messages
@@ -332,6 +352,8 @@ The file with a master password works like this:
 ### Pages
 
 - **Only HTTPS,** and certificates are checked by the engine.
+- **Nobody else is asked for anything,** unless you turn on the skipping of sponsored parts of YouTube videos. Then
+  SponsorBlock is asked, [without learning which video](docs/adverts.md#sponsored-parts-of-videos).
 - **Links to other sites are stopped,** both in the page and in new windows. A page that gets away by itself is brought
   back, and after three times in a row it is closed.
 - **Camera, microphone and location** are never granted by the app. The engine or the system asks you, or refuses.
@@ -405,7 +427,7 @@ flowchart TB
 | Logins and the master password | `src/vault.rs`, `src/password.rs` |
 | What differs between systems | `src/platform/` |
 | Languages | `src/i18n.rs`, `src/i18n/` |
-| Adverts and lighter videos | `src/ads.rs`, `src/video.rs` |
+| Adverts, lighter pages and videos, switches | `src/ads.rs`, `src/options.rs`, `src/video.rs` |
 | Bar and scripts for pages | `src/ui/` |
 
 ### Quality
@@ -435,6 +457,11 @@ flowchart TB
   site, Google and Apple.
 - **The translations were made by a machine** and have not been checked by people who speak these languages.
 
+- **With the memory saver on,** a service that has slept takes a moment to open and forgets how far you had scrolled.
+  Something unsent, a call or a download always keeps it awake.
+- **Adverts change.** The services change their data and pages, and new kinds of adverts can get through until the app is
+  updated. Most of this has been tested on made-up pages, not with real accounts.
+
 ## Troubleshooting
 
 | Problem | What to do |
@@ -445,6 +472,8 @@ flowchart TB
 | "No sign-in fields found" | Open the sign-in page of the service first. If the password is on a second screen, fill in again there. |
 | Adverts from other networks show up everywhere | Look for `ads.filter.unavailable` in the [log](docs/privacy.md#what-the-app-keeps): the engine did not accept the list. |
 | Messages of Instagram show the original page | It has changed, or it is a request from a stranger, which only the page can accept. |
+| A site does not work or asks to turn off an ad blocker | Turn off **Block adverts and sponsored posts** under **Adverts and memory**. |
+| A post that you wanted is missing | Turn off **Hide paid partnerships too** in the same place. |
 | A link does nothing | It leads to another site. Copy its address and open it in your browser. |
 | A file is not in Downloads | A message says when it could not be saved. Links of chats expire: reload the page and try again. |
 | Something else | Look into `social-centre.log` in the folder [listed here](docs/privacy.md#what-the-app-keeps) and attach it to your report. |

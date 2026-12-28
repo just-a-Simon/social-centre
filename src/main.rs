@@ -6,6 +6,7 @@ mod i18n;
 mod log;
 mod menu;
 mod msg;
+mod options;
 mod password;
 mod platform;
 mod services;
@@ -18,6 +19,7 @@ use i18n::{Language, Problem, fill, text};
 use menu::AppMenu;
 pub use msg::Msg;
 use muda::MenuEvent;
+use options::Choice;
 use password::PasswordVault;
 use serde_json::json;
 use services::{NewWindow, unread_from_title};
@@ -268,6 +270,8 @@ impl App {
                 self.state.theme = theme.into();
                 self.save();
             }
+            Msg::Choose(choice, name, on) => self.choose(choice, name, on),
+            Msg::MayRenew(index, may) => self.renew(index, may),
             Msg::AutoLock(minutes) => {
                 self.state.auto_lock = minutes;
                 self.save();
@@ -515,6 +519,45 @@ impl App {
         self.sync_shell(&message);
     }
 
+    fn choose(&mut self, choice: Choice, name: &str, on: bool) {
+        options::set(choice, on);
+        self.state.options.insert(name.into(), on);
+        self.save();
+        log::info("option.changed", json!({ "option": name, "on": on }));
+        if !options::changes_pages(choice) {
+            // Sleeping counts from now on, and what was left out may be opened.
+            (0..self.views.len()).filter(|&index| self.views[index].is_some()).for_each(|index| self.sleep.start(index, Instant::now()));
+            return self.load_next();
+        }
+        // Scripts of a page are set when it is opened, so it has to be opened again, unless something there would be lost.
+        for index in 0..self.views.len() {
+            if services::get(index).is_chat() || self.sleep.is_busy(index, Instant::now()) {
+                continue;
+            }
+            if let Some(view) = &self.views[index] {
+                let proxy = self.proxy.clone();
+                report(view.evaluate_script_with_callback(MAY_SLEEP, move |answer| {
+                    let _ = proxy.send_event(Msg::MayRenew(index, Sleep::reason(&answer).is_none()));
+                }));
+            }
+        }
+    }
+
+    /// Opens a page again with the choices of now. One that is out of sight waits until it is chosen.
+    fn renew(&mut self, index: usize, may: bool) {
+        if !may || self.views[index].is_none() {
+            return;
+        }
+        self.save();
+        self.views[index] = None;
+        self.unread_misses.forget(index);
+        if index == self.active {
+            self.select(index);
+        } else {
+            self.dormant.insert(index);
+        }
+    }
+
     /// `reason` is who wanted it: the user or the time.
     fn lock(&mut self, reason: &str) {
         self.save();
@@ -601,6 +644,7 @@ impl App {
         }
         self.layout();
         if let Some(view) = &self.views[index] {
+            platform::save_memory(view, false);
             let old = self.views[previous].as_ref().filter(|_| index != previous);
             let proxy = self.proxy.clone();
             platform::show_instead(old, view, move || {
@@ -625,6 +669,7 @@ impl App {
         self.pause(index);
         if let Some(view) = &self.views[index] {
             report(view.set_visible(false));
+            platform::save_memory(view, true);
         }
     }
 
@@ -804,7 +849,9 @@ impl App {
     /// Opens the remaining services in the background, one at a time, so that their unread
     /// counts are known and switching to them is instant.
     fn load_next(&mut self) {
-        let open = |index: usize| self.views[index].is_some();
+        // The saver opens only chats, which have to receive messages.
+        let saves = options::is_on(Choice::Saver);
+        let open = |index: usize| self.views[index].is_some() || (saves && !services::get(index).keep_alive);
         let next = next_to_open(&self.state.order(), open, &self.accounts, &self.dormant);
         if let Some(index) = next.filter(|_| !self.locked()) {
             self.open(index);
@@ -841,7 +888,8 @@ impl App {
             .with_back_forward_navigation_gestures(true)
             .with_accept_first_mouse(true)
             .with_visible(visible)
-            .with_focused(visible)
+            // Not while the list is open, as it would close.
+            .with_focused(visible && self.drawer == 0.0)
             .with_permission_handler(|_| PermissionResponse::Default)
             .with_document_title_changed_handler(move |new| {
                 let _ = title.send_event(Msg::Title(index, new));
@@ -905,12 +953,27 @@ impl App {
             None => builder,
         };
         let builder = if service.hides_ads() {
-            builder.with_initialization_script_for_main_only(ads::page_script(), true)
+            // The data first: what is not there needs no hiding.
+            builder
+                .with_initialization_script_for_main_only(ads::DATA_SCRIPT, true)
+                .with_initialization_script_for_main_only(ads::page_script(), true)
         } else {
             builder
         };
         // In every service, as people post videos everywhere. It does nothing outside YouTube's own pages and frames.
-        let builder = builder.with_initialization_script_for_main_only(ads::YOUTUBE_SCRIPT, false);
+        let builder = if options::is_on(Choice::Ads) {
+            builder.with_initialization_script_for_main_only(ads::YOUTUBE_SCRIPT, false)
+        } else {
+            builder
+        };
+        let builder = match ads::sponsors_script() {
+            Some(script) => builder.with_initialization_script_for_main_only(script, false),
+            None => builder,
+        };
+        let builder = match options::page_script(service) {
+            Some(script) => builder.with_initialization_script_for_main_only(script, true),
+            None => builder,
+        };
         let builder = platform::configure(builder, index, service, &self.proxy);
         let view = self.host.build_content(&self.window, builder)?;
         platform::view_created(&view, Some(index), &self.proxy);
@@ -1096,7 +1159,7 @@ fn bar(state: &State) -> String {
         .map(services::get)
         .map(|s| json!({ "name": s.name, "icon": s.icon, "color": s.color, "home": s.home, "category": s.category }))
         .collect();
-    json!({ "services": services, "categories": services::CATEGORIES, "order": state.order(), "theme": state.theme, "autoLock": state.auto_lock, "autoLocks": state::AUTO_LOCK }).to_string()
+    json!({ "services": services, "categories": services::CATEGORIES, "order": state.order(), "theme": state.theme, "autoLock": state.auto_lock, "autoLocks": state::AUTO_LOCK, "options": options::all() }).to_string()
 }
 
 fn shell_html(state: &State) -> String {
@@ -1139,6 +1202,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             (State::default(), true)
         }
     };
+    options::load(&state.options);
     // Until the user has chosen, the app follows the system.
     if let Some(language) = state.language.as_deref().and_then(i18n::find) {
         i18n::set(language);

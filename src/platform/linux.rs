@@ -7,9 +7,9 @@ use crate::{BAR_HEIGHT, Msg, ads::{hosts, rules}, i18n::{Problem, text}, log, se
 use gtk::{gdk, prelude::*};
 use muda::Menu;
 use serde_json::json;
-use std::{cell::Cell, path::PathBuf, rc::Rc, time::{Duration, Instant}};
+use std::{cell::Cell, path::PathBuf, rc::Rc, sync::OnceLock, time::{Duration, Instant}};
 use tao::{event_loop::EventLoopProxy, platform::unix::WindowExtUnix, window::{Window, WindowBuilder}};
-use webkit2gtk::{DownloadExt, LoadEvent, URIRequestExt, WebContextExt, WebViewExt};
+use webkit2gtk::{DownloadExt, HardwareAccelerationPolicy, LoadEvent, SettingsExt, URIRequestExt, WebContextExt, WebViewExt};
 use wry::{
     NewWindowFeatures, NewWindowResponse, Result, WebView, WebViewBuilder, WebViewBuilderExtUnix,
     WebViewExtUnix,
@@ -194,9 +194,12 @@ pub fn memory() -> Option<u64> {
     total.trim().strip_suffix(" kB")?.parse::<u64>().ok().map(|kib| kib * 1024)
 }
 
-/// WebKitGTK does not report such a setting.
+/// WebKitGTK has no such switch for one page; see `view_created` for what it saves.
+pub fn save_memory(_view: &WebView, _hidden: bool) {}
+
+/// WebKitGTK does not report such a setting. But without a graphics chip it cannot blur what lies behind glass.
 pub fn reduce_transparency() -> bool {
-    false
+    !has_graphics()
 }
 
 pub fn select_all(view: &WebView) {
@@ -212,9 +215,29 @@ pub fn configure<'a>(
     builder
 }
 
+/// Whether there is a graphics chip to draw with. Without one the engine imitates it, which takes about four times the
+/// memory of drawing plainly, and more work.
+fn has_graphics() -> bool {
+    static FOUND: OnceLock<bool> = OnceLock::new();
+    *FOUND.get_or_init(|| {
+        let is_chip = |entry: std::fs::DirEntry| entry.file_name().to_string_lossy().starts_with("renderD");
+        let found = std::fs::read_dir("/dev/dri").is_ok_and(|entries| entries.flatten().any(is_chip));
+        log::info("graphics.chosen", json!({ "accelerated": found }));
+        found
+    })
+}
+
 pub fn view_created(view: &WebView, index: Option<usize>, proxy: &EventLoopProxy<Msg>) {
-    let Some(index) = index else { return };
     let view = view.webview();
+    if !has_graphics() && let Some(settings) = WebViewExt::settings(&view) {
+        settings.set_hardware_acceleration_policy(HardwareAccelerationPolicy::Never);
+    }
+    let Some(index) = index else { return };
+    if let Some(settings) = WebViewExt::settings(&view) {
+        // Whole pages kept for going back. These services change their pages by themselves, so it would hardly be used.
+        settings.set_enable_page_cache(false);
+        settings.set_enable_offline_web_application_cache(false);
+    }
     if services::get(index).refuses_ad_requests()
         && let Some(page) = view.user_content_manager()
     {

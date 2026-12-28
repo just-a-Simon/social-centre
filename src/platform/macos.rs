@@ -114,6 +114,9 @@ pub fn resized(_view: &WebView) {}
 /// WebKit cannot darken pages by itself.
 pub fn darken(_view: &WebView, _on: bool) {}
 
+/// WebKit does this by itself on a Mac.
+pub fn save_memory(_view: &WebView, _hidden: bool) {}
+
 /// Pages opened later refuse requests to advertising networks.
 pub fn prepare_ads() {
     ads::prepare(&rules(hosts()));

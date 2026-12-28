@@ -10,6 +10,8 @@
   if (window !== top) return
   /** Hosts of advertising networks, from `ads/hosts.txt`. */
   const HOSTS = /*HOSTS*/[]
+  /** Whether posts go too that people were paid for. The user can choose that. */
+  const PARTNERS = /*PARTNERS*/false
   const MARK = 'data-social-centre-ad'
   const within = domain => location.hostname === domain || location.hostname.endsWith(`.${domain}`)
 
@@ -28,11 +30,14 @@
       'ytd-companion-slot-renderer', 'ytd-action-companion-ad-renderer', '#masthead-ad', '#player-ads', '.ytp-ad-overlay-container',
     ],
     'reddit.com': [
-      'shreddit-ad-post', 'shreddit-comments-page-ad', 'shreddit-comment-tree-ad', 'shreddit-sidebar-ad',
+      'shreddit-ad-post', 'shreddit-comments-page-ad', 'shreddit-comment-tree-ad', 'shreddit-comment-tree-ads', 'shreddit-sidebar-ad',
+      'ad-event-tracker', 'shreddit-ad-supplementary-text', 'shreddit-dynamic-ad-link',
       '.thing.promotedlink', '.thing[data-promoted="true"]',
     ],
-    'linkedin.com': ['.ad-banner-container', '[data-id^="urn:li:sponsored"]', '[data-urn^="urn:li:sponsored"]'],
-    'twitch.tv': ['.stream-display-ad__container', '[data-test-selector="sda-wrapper"]'],
+    'linkedin.com': ['.ad-banner-container', '.ad-slot-container', 'iframe[data-ad-banner]', '[data-id^="urn:li:sponsored"]', '[data-urn^="urn:li:sponsored"]'],
+    'twitch.tv': ['.stream-display-ad__container', '[data-test-selector="sda-wrapper"]', '[data-a-target="outstream-ax-overlay"]', '[data-test-selector="ad-banner-default-id"]'],
+    'x.com': ['[data-testid="super-upsell-UpsellCardRenderProperties"]', '[data-testid="sidebarColumn"] aside:has(a[href^="/i/premium_sign_up"])'],
+    'tiktok.com': ['[data-e2e="feed-ad"]', '[data-e2e^="ad-"]'],
     'tumblr.com': ['[data-cell-id*="client_side_ad"]', '[data-cell-id*="backfill_ad"]', '[data-cell-id*="display_io"]'],
   }
   for (const [domain, slots] of Object.entries(OWN_SLOTS)) if (within(domain)) SLOTS.push(...slots)
@@ -69,6 +74,19 @@
     return text.normalize('NFKC').replace(/[\p{Cf}\u064B-\u0652]/gu, '').replace(/\s+/g, ' ').trim().toLowerCase()
   }
   const isLabel = text => text.length <= 40 && LABELS.has(plain(text))
+  /** How the sites say that a company has paid the author. The name of the company often follows. */
+  const PAID = [
+    'Paid partnership', 'Paid promotion', // English
+    'Płatne partnerstwo', 'Płatna współpraca', 'Płatna promocja', // Polish
+    'Bezahlte Partnerschaft', 'Bezahlte Werbepartnerschaft', // German
+    'Colaboración pagada', 'Colaboración de pago', 'Partenariat rémunéré', 'Partnership pubblicizzata', 'Parceria paga', // Spanish, French, Italian, Portuguese
+    'Оплаченное партнерство', 'Платное партнерство', 'Ücretli ortaklık', 'Ücretli iş ortaklığı', // Russian, Turkish
+    'Kemitraan berbayar', 'Quan hệ đối tác được trả phí', 'Bayad na partnership', // Indonesian, Vietnamese, Filipino
+    'شراكة مدفوعة', 'همکاری پولی', 'بامعاوضہ شراکت داری', // Arabic, Persian, Urdu
+    'पेड पार्टनरशिप', 'পেইড পার্টনারশিপ', 'கட்டணக் கூட்டாண்மை', 'การเป็นพาร์ทเนอร์แบบชำระเงิน', // Hindi, Bengali, Tamil, Thai
+    'タイアップ投稿', '有償パートナーシップ', '유료 파트너십', '유료 파트너쉽', '付费合作', '付費合作', // Japanese, Korean, Chinese
+  ].map(words => plain(words))
+  const isPaid = text => PAID.some(words => plain(text).startsWith(words))
 
   // Nothing here may disappear: messages, windows that wait for an answer, signing in.
   const ANSWERS = 'dialog, [role=dialog], [role=alertdialog]'
@@ -124,6 +142,11 @@
     e.matches('use') ? drawn(reference(e)) : '',
   ]).concat(seen(link)).map(text => text.trim()).filter(Boolean)
 
+  /** Not what the author wrote, where the words may mean anything. */
+  const isPartner = post => heading(post, site.written).some(isPaid)
+  /** Someone else pays for a trend, and it says who. */
+  const PROMOTED_BY = /^(Promoted by|Promowane przez|Gesponsert von|Promocionado por|Sponsorisé par|Promosso da|Promovido por|Dipromosikan oleh) \S/
+
   const isDated = text => /^\d{1,2}\s?\p{L}{1,10}\.?(\s*•.*)?$/u.test(text)
 
   // `posts` finds what may be an advert, and `isAd` tells whether it is one.
@@ -132,6 +155,7 @@
       posts: '[role=feed] > *, [aria-posinset], [data-pagelet^="FeedUnit"]',
       // Its adverts may lack the number that other posts in the list have.
       numbered: '[aria-posinset]',
+      written: '[data-ad-preview=message], [data-ad-comet-preview=message], [data-ad-rendering-role=story_message]',
       isAd: post => {
         const written = '[data-ad-preview=message], [data-ad-comet-preview=message], [data-ad-rendering-role=story_message]'
         // The picture, the name and the label, or in other posts the date. Links that people posted come later.
@@ -152,6 +176,7 @@
     },
     'x.com': {
       posts: '[data-testid=cellInnerDiv]',
+      written: '[data-testid=tweetText]',
       isAd: cell => {
         const post = cell.querySelector('article')
         // The post that was opened has no date next to the name either.
@@ -163,13 +188,17 @@
     },
     'linkedin.com': {
       posts: '[data-id^="urn:li:"], [data-urn^="urn:li:activity"], [data-view-name=feed-full-update], [role=listitem]',
+      written: '.update-components-text, .feed-shared-text, [data-view-name=feed-commentary]',
       isAd: post => {
+        // What the site notes for itself about a post that is seen.
+        if ([post, ...post.querySelectorAll('[data-view-tracking-scope]')].some(e => /"transporterKeys"\s*:\s*\[[^\]]*"sponsored"/i.test(e.getAttribute('data-view-tracking-scope') ?? ''))) return true
         const texts = heading(post, '.update-components-text, .feed-shared-text, [data-view-name=feed-commentary]')
         return texts.some(text => isLabel(text) || /^(Promoted by|Promowane przez) \S/.test(text)) && !texts.some(isDated)
       },
     },
     'tiktok.com': {
       posts: '[data-e2e=recommend-list-item-container]',
+      written: '[data-e2e*=desc], [data-e2e*=comment]',
       isAd: post => {
         // Without these there is no telling the label from what people wrote.
         const written = '[data-e2e*=desc], [data-e2e*=author], [data-e2e*=comment], [data-e2e*=music], a, strong'
@@ -188,20 +217,61 @@
   SITES['threads.com'] = SITES['threads.net'] = { ...SITES['instagram.com'], posts: '[data-pressable-container=true]' }
   const site = Object.entries(SITES).find(([domain]) => within(domain))?.[1]
 
+  /** Where one film fills the window at a time: whether it is this one. */
+  const isWatched = e => {
+    if (!within('tiktok.com') || !site.posts || !e.matches(site.posts)) return false
+    const { top, bottom } = e.getBoundingClientRect(), middle = innerHeight / 2
+    return top < middle && bottom > middle
+  }
+  /** Goes on with the film after an advert, as if the user had swiped it away. */
+  const goOn = advert => {
+    let next = advert
+    do next = next.nextElementSibling
+    while (next && (!next.matches(site.posts) || next.closest(HIDDEN)))
+    if (next) return next.scrollIntoView({ block: 'start' })
+    // It is the last one so far. The page loads more when the user wants to go on.
+    const key = { key: 'ArrowDown', code: 'ArrowDown', keyCode: 40, which: 40, bubbles: true, cancelable: true }
+    document.body.dispatchEvent(new KeyboardEvent('keydown', key))
+  }
+
+  /** Twitch puts adverts into the film itself, so there is nothing to leave out. Nobody has to see or hear them, though. */
+  let before = null
+  const coverStream = () => {
+    const player = document.querySelector('.video-player, [data-a-target=video-player]'), video = player?.querySelector('video')
+    const plays = Boolean(video) && player.querySelector('[data-a-target=video-ad-label], [data-a-target=video-ad-countdown], [data-test-selector=ad-banner-default-text]') !== null
+    if (plays && !before) {
+      before = { video, muted: video.muted }
+      video.muted = true
+      video.style.opacity = '0'
+    } else if (!plays && before) {
+      before.video.muted = before.muted
+      before.video.style.opacity = ''
+      before = null
+    }
+  }
+
   /** What was hidden, with something that tells whether it still shows the same. */
   const hidden = new WeakMap()
   const content = e => [...e.querySelectorAll('a[href]')].slice(0, 5).map(a => a.pathname).join()
   const hide = e => {
+    const wasWatched = isWatched(e)
     hidden.set(e, content(e))
     e.setAttribute(MARK, '')
-    for (const media of e.querySelectorAll('video, audio')) media.pause()
+    for (const media of e.querySelectorAll('video, audio')) {
+      media.muted = true
+      media.pause()
+    }
+    if (wasWatched) goOn(e)
   }
   const show = e => {
     hidden.delete(e)
     e.removeAttribute(MARK)
   }
   const checkPost = post => {
-    if (site.isAd(post) && !isNeeded(post)) hide(post)
+    if ((site.isAd(post) || (PARTNERS && isPartner(post))) && !isNeeded(post)) {
+      if (hidden.has(post)) hidden.set(post, content(post))
+      else hide(post)
+    }
     // Pages use an element again for another post, but also take the label away for a moment.
     else if (hidden.has(post) && hidden.get(post) !== content(post)) show(post)
   }
@@ -316,12 +386,18 @@
     if (newList) for (const post of list.children) posts.add(post)
     changed = new Set()
     added = new Set()
+    if (within('twitch.tv')) coverStream()
     if (site && !isQuiet()) {
       for (const post of posts) {
         checkPost(post)
         if (!hidden.has(post) && !young.has(post)) young.set(post, 0)
       }
       if (within('facebook.com')) checkRail()
+      if (within('x.com')) {
+        for (const trend of document.querySelectorAll(`[data-testid=trend]:not([${MARK}])`)) {
+          if ([...trend.querySelectorAll('span')].some(e => !e.childElementCount && PROMOTED_BY.test(e.textContent.trim()))) hide(trend)
+        }
+      }
     }
     for (const frame of frames) {
       const isAd = isAdFrame(frame)

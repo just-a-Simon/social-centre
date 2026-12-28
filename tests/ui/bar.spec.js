@@ -60,3 +60,56 @@ test('nothing over the waves is blurred, as they never stand still', async ({ pa
     .map(part => getComputedStyle(e, part)).filter(style => (style.backdropFilter ?? style.webkitBackdropFilter ?? 'none') !== 'none').map(() => e.id || e.tagName)))
   expect(blurred).toEqual([])
 })
+
+test.describe('what can be switched on and off', () => {
+  const NAMES = ['ads', 'partners', 'sponsors', 'extras', 'autoplay', 'effects', 'saver']
+  test.beforeEach(async ({ page }) => {
+    await page.goto('about:blank')
+    await page.unrouteAll()
+    await open(page, 'https://shell.test/', shell('pl', { bar: { ...BAR, options: NAMES.map((name, i) => [name, i % 2 === 0]) } }))
+    await page.evaluate(() => { setLocked(false, '', 'password'); openList() })
+  })
+
+  test('takes the place of the list and tells the app of each change', async ({ page }) => {
+    await expect(page.locator('#choices')).toBeHidden()
+    await page.locator('#more').click()
+    await expect(page.locator('#list')).toBeHidden()
+    const boxes = page.locator('.choice input')
+    expect(await boxes.evaluateAll(all => all.map(box => [box.name, box.checked]))).toEqual(NAMES.map((name, i) => [name, i % 2 === 0]))
+    await page.locator('.choice', { hasText: 'Blokuj reklamy' }).click()
+    await page.locator('.choice', { hasText: 'płatne partnerstwa' }).click()
+    expect(await sent(page, 'choose')).toEqual(['choose:ads=false', 'choose:partners=true'])
+    // Words change, choices stay.
+    await page.evaluate(now => setLanguage(now), texts('shell', 'en-US'))
+    await expect(page.locator('.choice').first()).toHaveText('Block adverts and sponsored posts')
+    await expect(boxes.first()).not.toBeChecked()
+  })
+
+  test('keys do nothing in the hidden list, and Escape goes back one step at a time', async ({ page }) => {
+    await page.locator('#more').click()
+    await page.locator('.choice input').first().focus()
+    for (const key of ['Enter', 'Delete', 'ArrowDown']) await page.keyboard.press(key)
+    expect(await sent(page, 'select')).toEqual([])
+    expect(await sent(page, 'order')).toEqual([])
+    await page.keyboard.press('Space')
+    expect(await sent(page, 'choose')).toEqual(['choose:ads=false'])
+    const listing = () => page.evaluate(() => document.body.classList.contains('listing'))
+    await page.keyboard.press('Escape')
+    await expect(page.locator('#list')).toBeVisible()
+    expect(await listing()).toBe(true)
+    await page.keyboard.press('Escape')
+    expect(await listing()).toBe(false)
+  })
+
+  test('all of them can be reached in the smallest window', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 480 })
+    await page.locator('#more').click()
+    for (const language of ['pl', 'de', 'ta', 'ar']) {
+      await page.evaluate(now => setLanguage(now), texts('shell', language))
+      const row = page.locator('.choice').last()
+      await row.scrollIntoViewIfNeeded()
+      await expect(row).toBeInViewport()
+      expect(await page.evaluate(() => [...document.querySelectorAll('.choice, #more')].every(e => e.scrollWidth <= e.clientWidth + 1)), language).toBe(true)
+    }
+  })
+})

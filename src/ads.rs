@@ -2,7 +2,10 @@
 //! networks; each module in `platform` does that in its own way. What comes from the site's own host, such as
 //! sponsored posts, is hidden by `ui/hide-ads.js`.
 //!
+//! Before both, `ui/clean-data.js` takes them out of the data that a page gets, so that they are never even loaded.
+//!
 //! A page that works matters more than one more advert, so whatever is uncertain stays.
+use crate::options::{self, Choice};
 use serde_json::json;
 #[cfg(any(windows, test))]
 use url::Url;
@@ -59,7 +62,17 @@ pub fn patterns<'a>(hosts: impl Iterator<Item = &'a str>) -> impl Iterator<Item 
 pub fn page_script() -> String {
     // The script looks at the hosts of frames only.
     let hosts: Vec<_> = hosts().filter(|entry| !entry.contains('/')).collect();
-    include_str!("ui/hide-ads.js").replace("/*HOSTS*/[]", &json!(hosts).to_string())
+    let partners = options::is_on(Choice::Partners).to_string();
+    include_str!("ui/hide-ads.js").replace("/*HOSTS*/[]", &json!(hosts).to_string()).replace("/*PARTNERS*/false", &partners)
+}
+
+/// Takes adverts out of what a page gets from its own server, before the page sees them. Does nothing on sites that it
+/// does not know.
+pub const DATA_SCRIPT: &str = include_str!("ui/clean-data.js");
+
+/// Leaves out the parts of videos on YouTube in which someone reads out an advert. SponsorBlock knows where they are.
+pub fn sponsors_script() -> Option<&'static str> {
+    options::is_on(Choice::Sponsors).then_some(include_str!("ui/sponsors.js"))
 }
 
 /// Plays videos on YouTube without adverts, which the player gets together with the video.

@@ -1,5 +1,5 @@
 //! Catalogue of services, sites added by the user, and the URL rules that go with them.
-use crate::i18n;
+use crate::{i18n, options::{self, Choice}};
 use serde_json::json;
 use std::sync::RwLock;
 use url::Url;
@@ -362,13 +362,17 @@ impl Service {
 
     /// Whether sponsored posts are looked for. Never in chats: nothing may hide a message there.
     pub fn hides_ads(&self) -> bool {
-        self.category != CHATS
+        !self.is_chat() && options::is_on(Choice::Ads)
+    }
+
+    pub fn is_chat(&self) -> bool {
+        self.category == CHATS
     }
 
     /// Whether requests to advertising networks are refused. YouTube asks them before a video and may refuse to play
     /// without an answer, while its adverts come from its own hosts anyway.
     pub fn refuses_ad_requests(&self) -> bool {
-        self.id != "youtube"
+        self.id != "youtube" && options::is_on(Choice::Ads)
     }
 
     /// Whether signing in to one of the two signs in to the other.

@@ -361,6 +361,8 @@ mod tests {
             let used = match key.split_once('.').unwrap() {
                 // For the packages of macOS and Linux.
                 ("package" | "permission", _) => true,
+                // Named after `options::CHOICES`.
+                ("shell", name) if name.starts_with("option_") => crate::options::find(&name["option_".len()..]).is_some(),
                 // Pages name only the text. `tests/ui` checks the other way round.
                 ("shell" | "messenger" | "loading", name) => words.contains(name),
                 _ => quoted.contains(key.as_str()),

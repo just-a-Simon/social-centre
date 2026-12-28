@@ -6,8 +6,8 @@ const hosts = readFileSync(new URL('../../src/ads/hosts.txt', import.meta.url), 
   .split('\n').filter(line => line && !line.startsWith('#') && !line.includes('/'))
 
 /** Shows `html` with the script that runs before every page. */
-const visit = async (page, url, html) => {
-  await page.addInitScript({ content: script('hide-ads').replace('/*HOSTS*/[]', JSON.stringify(hosts)) })
+const visit = async (page, url, html, { partners = false } = {}) => {
+  await page.addInitScript({ content: script('hide-ads').replace('/*HOSTS*/[]', JSON.stringify(hosts)).replace('/*PARTNERS*/false', partners) })
   await open(page, url, html)
 }
 /** Adds to the page what comes with scrolling. */
@@ -274,4 +274,78 @@ test('a long page stays fast', async ({ page }) => {
   }, post)
   // One check of 200 posts with 120 000 elements. In practice a few milliseconds; the rest is for slow machines.
   expect(longest).toBeLessThan(100)
+})
+
+test.describe('posts that people were paid for', () => {
+  const PAGES = [
+    ['https://www.facebook.com/', '<div role=main><div id=list></div></div>', [
+      facebook('ad-paid', `${link('?__cft__[0]=x', '3 godz.')}<span>Płatne partnerstwo z marką</span>`), facebook('text', link('?__cft__[0]=x', '3 godz.'), { text: 'Płatne partnerstwo to temat wpisu' })]],
+    ['https://www.instagram.com/', '<main><div id=list></div></main>', [
+      instagram('ad-paid', '<time datetime=2026-12-25>2 d</time><span>Płatna współpraca z marką</span>'), instagram('plain', '<time datetime=2026-12-25>2 d</time>')]],
+    ['https://x.com/home', '<main><div id=list></div></main>', [
+      x('ad-paid', { date: '3 g.', label: 'Paid partnership' }), x('text', { date: '3 g.', text: 'Paid partnership is what I write about' })]],
+  ]
+  for (const [url, list, posts] of PAGES) test(`go if the user wants it: ${new URL(url).hostname}`, async ({ page }) => {
+    await visit(page, url, list, { partners: true })
+    for (const post of posts) await load(page, '#list', post)
+    await check(page, posts.flatMap(idsIn))
+  })
+})
+
+test.describe('adverts between films on TikTok', () => {
+  const film = (id, tag = '') => `<article data-e2e=recommend-list-item-container id=${id} style="height:100vh;scroll-snap-align:start"><video></video><div data-e2e=video-desc><span>Opis ${id}</span></div><div><span class=tag>${tag}</span></div></article>`
+  const column = films => `<style>body { margin: 0 }</style><div id=column style="height:100vh;overflow-y:auto;scroll-snap-type:y mandatory">${films.join('')}</div>`
+  const watched = page => page.evaluate(() => document.elementsFromPoint(innerWidth / 2, innerHeight / 2).find(e => e.matches('article'))?.id)
+
+  test('nobody ever gets to one that is further down', async ({ page }) => {
+    await visit(page, 'https://www.tiktok.com/foryou', column([film('one'), film('ad', 'Sponsorowane'), film('two')]))
+    await expect(page.locator('#ad')).toBeHidden()
+    expect(await watched(page)).toBe('one')
+    await page.evaluate(() => { document.querySelector('#column').scrollTop += innerHeight })
+    await expect.poll(() => watched(page)).toBe('two')
+  })
+
+  test('one that turns out to be an advert gives way to the next film, silently', async ({ page }) => {
+    await visit(page, 'https://www.tiktok.com/foryou', column([film('one'), film('two'), film('three'), film('four')]))
+    await page.evaluate(() => { document.querySelector('#column').scrollTop = innerHeight })
+    await expect.poll(() => watched(page)).toBe('two')
+    // The page learns of it only now, and the next one is an advert as well.
+    await page.evaluate(() => { for (const id of ['two', 'three']) document.querySelector(`#${id} .tag`).textContent = 'Ad' })
+    await expect.poll(() => watched(page)).toBe('four')
+    expect(await page.locator('#two video').evaluate(video => [video.muted, video.paused])).toEqual([true, true])
+  })
+
+  test('after the last film the page is asked to go on', async ({ page }) => {
+    await visit(page, 'https://www.tiktok.com/foryou', column([film('one'), film('two')]))
+    await page.evaluate(() => {
+      window.keys = []
+      addEventListener('keydown', e => keys.push(e.key))
+      document.querySelector('#column').scrollTop = innerHeight
+    })
+    await expect.poll(() => watched(page)).toBe('two')
+    await page.evaluate(() => { document.querySelector('#two .tag').textContent = 'Ad' })
+    await expect.poll(() => page.evaluate(() => window.keys)).toEqual(['ArrowDown'])
+  })
+})
+
+test('an advert inside a stream on Twitch is neither seen nor heard, and the stream comes back as it was', async ({ page }) => {
+  await visit(page, 'https://www.twitch.tv/kanal', '<div class=video-player><video></video><div id=over></div></div>')
+  const look = () => page.locator('video').evaluate(video => [video.muted, getComputedStyle(video).opacity])
+  expect(await look()).toEqual([false, '1'])
+  await load(page, '#over', '<span data-a-target=video-ad-label>Ad 1 of 2</span>')
+  await expect.poll(look).toEqual([true, '0'])
+  await page.evaluate(() => document.querySelector('#over').replaceChildren())
+  await expect.poll(look).toEqual([false, '1'])
+})
+
+test('what the services say of themselves: LinkedIn, Reddit and trends on X', async ({ page, context }) => {
+  const scope = keys => `data-view-tracking-scope='[{"breadcrumb":{"transporterKeys":["${keys}"]}}]'`
+  await visit(page, 'https://www.linkedin.com/feed/', `<main><div role=listitem id=ad ${scope('sponsored')}>Oferta</div><div role=listitem id=post ${scope('feed')}>Wpis sponsored</div></main>`)
+  await check(page, ['ad', 'post'])
+  const reddit = await context.newPage()
+  await visit(reddit, 'https://www.reddit.com/', '<shreddit-comment-tree-ads id=ad>Kup</shreddit-comment-tree-ads><ad-event-tracker id=ad-rail>Kup</ad-event-tracker><shreddit-post id=post>Wpis</shreddit-post>')
+  await check(reddit, ['ad', 'ad-rail', 'post'])
+  const other = await context.newPage()
+  await visit(other, 'https://x.com/explore', '<main><div data-testid=trend id=ad><span>Buty</span><span>Promoted by Acme</span></div><div data-testid=trend id=trend><span>Promoted</span><span>12 tys.</span></div></main>')
+  await check(other, ['ad', 'trend'])
 })
