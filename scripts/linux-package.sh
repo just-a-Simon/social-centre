@@ -8,6 +8,7 @@ cargo clippy --release --locked --all-targets -- -D warnings
 # One of the tests opens a window.
 xvfb-run -a cargo test --release --locked
 cargo build --release --locked
+cp "$target/release/social-centre" "$out/social-centre-linux-$cpu"
 root=$(mktemp -d)
 install -Dm755 "$target/release/social-centre" "$root/usr/bin/social-centre"
 desktop=$root/usr/share/applications/social-centre.desktop

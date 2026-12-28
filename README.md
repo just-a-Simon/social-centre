@@ -169,23 +169,30 @@ A Mac without a password and Windows without Hello use a master password too.
 
 ## Install
 
-There are no published releases yet. You can [build the app yourself](docs/development.md#building) or, signed in to GitHub,
-download it from the latest successful run on `main` in the **Actions** tab.
+Download the program for your computer. All files are in the
+[latest release](https://github.com/just-a-Simon/social-centre/releases/latest).
 
 | System | ARM64 | x86-64 | Needs |
 |---|---|---|---|
-| macOS 14 or newer | `social-centre-macos-arm64.zip` | `social-centre-macos-x86_64.zip` | – |
-| Windows 10 or 11 | `social-centre-windows-arm64.zip` | `social-centre-windows-x64.zip` | WebView2 (included in Windows 11) |
-| Linux | `social-centre-linux-arm64.deb` or `.tar.gz` | `social-centre-linux-amd64.deb` or `.tar.gz` | WebKitGTK 4.1 |
+| macOS 14 or newer | [`social-centre-macos-arm64.dmg`](https://github.com/just-a-Simon/social-centre/releases/latest/download/social-centre-macos-arm64.dmg) | [`social-centre-macos-x86_64.dmg`](https://github.com/just-a-Simon/social-centre/releases/latest/download/social-centre-macos-x86_64.dmg) | – |
+| Windows 10 or 11 | [`social-centre-windows-arm64.exe`](https://github.com/just-a-Simon/social-centre/releases/latest/download/social-centre-windows-arm64.exe) | [`social-centre-windows-x64.exe`](https://github.com/just-a-Simon/social-centre/releases/latest/download/social-centre-windows-x64.exe) | WebView2 (included in Windows 11) |
+| Debian and Ubuntu | [`social-centre-linux-arm64.deb`](https://github.com/just-a-Simon/social-centre/releases/latest/download/social-centre-linux-arm64.deb) | [`social-centre-linux-amd64.deb`](https://github.com/just-a-Simon/social-centre/releases/latest/download/social-centre-linux-amd64.deb) | WebKitGTK 4.1 (installed with it) |
+| Other Linux | [`social-centre-linux-arm64`](https://github.com/just-a-Simon/social-centre/releases/latest/download/social-centre-linux-arm64) | [`social-centre-linux-amd64`](https://github.com/just-a-Simon/social-centre/releases/latest/download/social-centre-linux-amd64) | WebKitGTK 4.1 |
 
-These are the files that the build scripts make. In the Actions tab they come in packages named after the system, and
-the Windows package holds only `social-centre.exe`.
+A Mac with M1 or newer is ARM64, one with Intel is x86-64. Most computers with Windows or Linux are x86-64.
 
-- **macOS:** unzip and move *Social Centre* to Applications. The app is not signed with an Apple certificate, so macOS
-  may block the first start. In that case open **System Settings → Privacy & Security** and choose **Open Anyway**.
-- **Windows:** unzip and start `social-centre.exe`. Keep `WebView2Loader.dll` next to it if it is in the zip. The app is
-  not signed, so SmartScreen may show a warning.
+- **macOS:** open the disk image and drag *Social Centre* onto *Applications*. The app is not signed with an Apple
+  certificate, so macOS may block the first start. In that case open **System Settings → Privacy & Security** and choose
+  **Open Anyway**.
+- **Windows:** start the `.exe`. It is the whole program and needs no installation, so put it wherever you like. It is not
+  signed, so SmartScreen may show a warning: choose **More info → Run anyway**.
 - **Debian and Ubuntu:** `sudo apt install ./social-centre-linux-amd64.deb` (or `arm64`).
+- **Other Linux:** `chmod +x social-centre-linux-amd64`, then start it. There is also a `.tar.gz` with the icon and the entry
+  for the menu.
+
+`SHA256SUMS.txt` in the release tells whether a file has arrived as it was built. To have the newest state between two
+releases, [build the app yourself](docs/development.md#building) or, signed in to GitHub, take the files of the latest run
+on `main` in the **Actions** tab. What has changed is in the [list of changes](CHANGELOG.md).
 
 ## First steps
 
