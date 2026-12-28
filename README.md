@@ -50,8 +50,8 @@ colleagues for business or keep in touch with people you know.
 - **One click or shortcut to each service.** The first nine have a number, from ⌘1 / Ctrl+1 on.
 - **Nothing gets lost when you switch.** Conversations, scroll positions and unsent text stay as they were.
 - **It starts where you left off,** with the same services, addresses and window size.
-- **A calmer Messenger.** Only chats, names and the conversation, in a dark or light look. It says whether your messages
-  were sent, delivered and read.
+- **A calmer Messenger.** Only chats, names and the conversation, in a plain dark or light look without glass, so that it
+  stays quick on weak computers. It says whether your messages were sent, delivered and read.
 - **Fewer adverts.** Requests to advertising networks are refused, sponsored posts are hidden and videos on YouTube play
   without adverts, all without an extension. [What it can and cannot do](docs/adverts.md)
 

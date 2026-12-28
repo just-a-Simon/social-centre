@@ -121,22 +121,15 @@
 
     const CSS = `
       :host { all: initial; position: fixed; inset: 0; z-index: 2147483647; pointer-events: none }
-      /* The same glass as in shell.html. Here it floats over the conversation, which shows through. */
-      .app { --bg: #000; --text: #f1f3f7; --dim: #a7adba; --soft: #c6cbd6; --hint: #a7adba; --focus: #8ab4ff; --bad: #ff9a9a;
-             --warn: #4a3514d9; --warntext: #ffe2ad;
-             --glass: #1f1f2399; --side: #ffffff12; --hover: #ffffff17; --current: #a855f747; --field: #00000040; --bubble: #ffffff1f; --line: #ffffff17;
-             --rim: inset 0 1px 1px -.5px #ffffffa6, inset 0 -1px 1px -.5px #ffffff40, inset 0 0 0 .5px #ffffff2e, inset 0 0 12px #ffffff0d;
-             --lift: 0 6px 20px #0000004d, 0 1px 3px #00000040;
-             --blur: blur(16px) saturate(1.7); --ease: cubic-bezier(.2, .8, .2, 1); --spring: cubic-bezier(.3, 1.5, .5, 1); color-scheme: dark }
+      /* Flat and light: no glass, no shadows and nothing to blur, so that scrolling only moves what is drawn already. */
+      .app { --bg: #000; --text: #f1f3f7; --dim: #a7adba; --soft: #c6cbd6; --focus: #8ab4ff; --bad: #ff9a9a;
+             --warn: #33250f; --warntext: #ffe2ad; --accent: #8b3fe0; --mine: #3d2766; --minetext: #f3ecff;
+             --hover: #ffffff12; --current: #a855f733; --field: #17171a; --bubble: #1c1c20; --line: #ffffff14;
+             --ease: cubic-bezier(.2, .8, .2, 1); --spring: cubic-bezier(.3, 1.5, .5, 1); color-scheme: dark }
       /* "only" keeps the engine from darkening it when the user wants it light on a dark system; see dark.js. */
-      .app.light { --bg: #eeeef1; --text: #191c22; --dim: #525968; --soft: #434a58; --hint: #525968; --focus: #1a5fd8; --bad: #b3261e;
-             --warn: #fff0cfe0; --warntext: #6b4700;
-             --glass: #ffffff99; --side: #ffffff80; --hover: #ffffffa6; --current: #a855f733; --field: #ffffffa6; --bubble: #ffffffb8; --line: #1b1d221a;
-             --rim: inset 0 1px 1px -.5px #fff, inset 0 -1px 1px -.5px #ffffffb3, inset 0 0 0 .5px #ffffff99, 0 0 0 .5px #1b1d2224;
-             --lift: 0 6px 20px #2a355529, 0 1px 3px #2a35551f; color-scheme: only light }
-      /* Without blur, or when the user wants less transparency. */
-      .app.solid { --blur: none; --glass: #1c1c1f; --side: #161618; --hover: #28282c; --field: #0c0c0e; --bubble: #2a2a2e; --warn: #4a3514 }
-      .app.solid.light { --glass: #fff; --side: #fafafb; --hover: #e8e8ec; --field: #f1f1f4; --bubble: #dedee3; --warn: #fff0cf }
+      .app.light { --bg: #eeeef1; --text: #191c22; --dim: #525968; --soft: #434a58; --focus: #1a5fd8; --bad: #b3261e;
+             --warn: #fff0cf; --warntext: #6b4700; --mine: #e2d3fa; --minetext: #2a1450;
+             --hover: #1b1d220d; --current: #a855f726; --field: #fff; --bubble: #fff; --line: #1b1d221a; color-scheme: only light }
       * { box-sizing: border-box; margin: 0 }
       .app, .back { font: 14px/1.4 system-ui, -apple-system, sans-serif; color: var(--text); pointer-events: auto }
       .app { position: absolute; inset: 0; isolation: isolate; display: grid; grid-template-columns: minmax(240px, 340px) 1fr;
@@ -144,25 +137,21 @@
              user-select: none; -webkit-user-select: none }
       [hidden] { display: none !important }
       button { font: inherit; color: inherit; border: 0; background: none; padding: 0; text-align: inherit; cursor: default }
-      button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--focus, #8ab4ff); outline-offset: -2px }
+      button:focus-visible, input:focus-visible { outline: 2px solid var(--focus, #8ab4ff); outline-offset: -2px }
       svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block }
-      .glass { background: var(--glass); box-shadow: var(--rim), var(--lift); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur) }
-      /* Nothing passes behind the list, so it needs no blur. */
-      .side { display: flex; flex-direction: column; min-height: 0; margin-block: 14px; margin-inline-start: 14px; border-radius: 26px; overflow: hidden;
-              background: var(--side); box-shadow: var(--rim), var(--lift) }
+      .side { display: flex; flex-direction: column; min-height: 0; padding-inline-start: 8px; border-inline-end: 1px solid var(--line) }
       .top { display: flex; align-items: center; justify-content: space-between; padding-block: 16px 12px; padding-inline: 22px 14px }
       h1 { font-size: 22px; font-weight: 700 }
       .icon { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: var(--soft); flex: none;
               transition: background-color .2s, color .2s, opacity .2s, scale .32s var(--spring) }
       .icon:hover { background-color: var(--hover); color: var(--text) }
       .icon:active { scale: .9 }
-      .search { margin: 0 14px 10px; padding: 9px 16px; border: 0; border-radius: 20px; background: var(--field); color: inherit; font: inherit;
-                box-shadow: inset 0 1px 3px #0000002e, inset 0 0 0 .5px var(--line); -webkit-appearance: none; appearance: none }
-      ::placeholder { color: var(--hint); opacity: 1 }
-      .chats { overflow-y: auto; flex: 1; padding: 4px 10px 12px; border-radius: 18px 18px 0 0 }
-      .chat { display: flex; width: 100%; gap: 12px; align-items: center; padding: 9px 12px; border-radius: 17px; transition: background-color .18s, opacity .6s ease-out }
+      .search { margin: 0 14px 10px; padding: 9px 16px; border: 0; border-radius: 20px; background: var(--field); color: inherit; font: inherit; -webkit-appearance: none; appearance: none }
+      ::placeholder { color: var(--dim); opacity: 1 }
+      .chats { position: relative; overflow-y: auto; flex: 1; padding: 4px 10px 12px }
+      .chat { display: flex; width: 100%; gap: 12px; align-items: center; padding: 9px 12px; border-radius: 16px; transition: background-color .2s, opacity .4s ease-out }
       .chat:hover { background: var(--hover) }
-      .chat.current { background: var(--current); box-shadow: inset 0 1px 1px -.5px #ffffff80, inset 0 0 0 .5px #ffffff2e }
+      .chat.current { background: var(--current) }
       .photo { position: relative; flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--hover) }
       .photo img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover }
       /* Two people of a group. */
@@ -177,29 +166,28 @@
       .current .snippet, .current .time { color: var(--soft) }
       .unread .name { font-weight: 700 }
       .unread .snippet { color: var(--text); font-weight: 600 }
-      .dot { width: 10px; height: 10px; border-radius: 50%; background: #a855f7; box-shadow: inset 0 1px 1px -.5px #ffffffb3; flex: none; align-self: center }
+      .dot { width: 10px; height: 10px; border-radius: 50%; background: #a855f7; flex: none; align-self: center; animation: pop .32s var(--spring) }
       .online::after { content: ""; display: inline-block; width: 9px; height: 9px; margin-inline-start: 7px; border-radius: 50%; background: #31c46b }
       /* The conversation fills the pane; the header and the box for writing float over its ends. */
       .talk { position: relative; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; min-height: 0 }
       .head, .dock { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 8px; padding-block: 14px; padding-inline: 14px 18px; pointer-events: none }
       .head > *, .dock > * { pointer-events: auto }
+      /* Messages fade out behind both ends. A picture on top costs far less than a mask on what scrolls. The scroll bar stays clear. */
+      .head::before, .dock::before { content: ""; position: absolute; z-index: -1; inset: 0; inset-inline-end: 15px; pointer-events: none }
+      .head::before { bottom: -14px; background: linear-gradient(var(--bg) calc(100% - 26px), transparent) }
+      .dock::before { top: -14px; background: linear-gradient(transparent, var(--bg) 26px) }
       .dock:not(:has(> :not([hidden]))) { padding: 0 }
-      header { display: flex; align-items: center; gap: 12px; padding-block: 7px; padding-inline: 20px 10px; border-radius: 28px; min-height: 56px }
+      .dock:not(:has(> :not([hidden])))::before { content: none }
+      header { display: flex; align-items: center; gap: 12px; padding-inline: 12px 4px; min-height: 48px }
       .person { flex: 1; min-width: 0 }
-      .person .photo { width: 40px; height: 40px; margin-inline-start: -10px }
+      .person .photo { width: 40px; height: 40px }
       header .name { font-size: 16px; font-weight: 600 }
       header .snippet { display: block; color: var(--soft) }
       .notice { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 20px; border-radius: 22px; background: var(--warn); color: var(--warntext) }
       .notice button { font-weight: 600; text-decoration: underline; flex: none }
-      /* Messages fade behind the glass, so that what is on it can be read even without blur.
-         The scroll bar at the side does not. */
       .messages { position: absolute; inset: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; overflow-anchor: none;
-                  padding: calc(var(--head, 84px) + 8px) 26px calc(var(--dock, 78px) + 6px); scroll-padding: var(--head, 84px) 0 var(--dock, 78px);
-                  --fade: linear-gradient(#0000 16px, #0006 30px, #0006 calc(var(--head, 84px) - 22px), #000 calc(var(--head, 84px) + 6px),
-                          #000 calc(100% - var(--dock, 78px) - 4px), #0006 calc(100% - var(--dock, 78px) + 22px), #0006 calc(100% - 30px), #0000 calc(100% - 16px)), linear-gradient(#000, #000) var(--bar, right) / 15px 100% no-repeat;
-                  -webkit-mask: var(--fade); mask: var(--fade) }
-      /* From right to left, the scroll bar is on the other side. Names and messages keep the direction of their own words. */
-      .app[dir=rtl] { --bar: left }
+                  padding: calc(var(--head, 76px) + 8px) 26px calc(var(--dock, 78px) + 6px); scroll-padding: var(--head, 76px) 0 var(--dock, 78px) }
+      /* From right to left. Names and messages keep the direction of their own words. */
       .app[dir=rtl] :is(.name, .snippet, .author, .bubble, textarea) { unicode-bidi: plaintext }
       .app[dir=rtl] :is(.name, .snippet, .author) { text-align: right }
       .messages > :first-child { margin-top: auto }
@@ -209,43 +197,46 @@
       .mine { align-self: flex-end }
       .mine .body { align-items: flex-end }
       .first { margin-top: 12px }
-      .message { transition: opacity .45s ease-out }
-      .messages, .person { transition: opacity .6s ease-out }
+      .message { transition: opacity .35s ease-out }
+      .messages, .person { transition: opacity .4s ease-out }
       /* Pale at once, but back to normal slowly. */
       .waiting { opacity: .55; transition: none }
       .author { color: var(--dim); font-size: 12px; padding: 0 12px }
-      .bubble { padding: 8px 14px; border-radius: 20px; background: var(--bubble); white-space: pre-wrap; overflow-wrap: anywhere;
-                box-shadow: inset 0 1px 1px -.5px #ffffff73, inset 0 0 0 .5px #ffffff1f, 0 1px 3px #0000001f;
+      .bubble { padding: 8px 14px; border-radius: 18px; background: var(--bubble); white-space: pre-wrap; overflow-wrap: anywhere;
                 user-select: text; -webkit-user-select: text; cursor: text; max-width: 100% }
-      .mine .bubble { background: #8b3fe0; color: #fff; box-shadow: inset 0 1px 1px -.5px #ffffffcc, inset 0 -1px 1px -.5px #ffffff59, inset 0 0 0 .5px #ffffff33, 0 2px 8px #8b3fe040 }
+      .mine .bubble { background: var(--mine); color: var(--minetext) }
       .bubble.other { font-style: italic; cursor: default }
       .bubble.share { display: grid; gap: 4px; width: 260px; cursor: default; user-select: none; -webkit-user-select: none }
-      .share img { width: calc(100% + 28px); margin: -8px -14px 4px; max-height: 320px; object-fit: cover; border-radius: 20px 20px 0 0 }
+      .share img { width: calc(100% + 28px); margin: -8px -14px 4px; max-height: 320px; object-fit: cover; border-radius: 18px 18px 0 0 }
       .share span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: 13px }
       .buttons { display: flex }
       .person { display: flex; gap: 12px; align-items: center }
-      .media { border-radius: 20px; max-width: min(340px, 100%); max-height: 380px; display: block; background: var(--hover); box-shadow: 0 2px 10px #0003 }
+      .media { border-radius: 18px; max-width: min(340px, 100%); max-height: 380px; display: block; background: var(--hover) }
       .state { align-self: flex-end; color: var(--soft); font-size: 11px; padding: 2px 6px 0 }
       .state.failed { color: var(--bad); font-weight: 600 }
       .empty { margin: auto; color: var(--dim); text-align: center; padding: 24px }
-      form { display: flex; align-items: flex-end; gap: 6px; padding: 5px; border-radius: 28px }
+      form { display: flex; align-items: flex-end; gap: 6px; padding: 4px; border-radius: 24px; background: var(--field) }
+      /* Sending takes the focus away for a moment. */
+      form:is(.busy, :has(textarea:focus-visible)) { outline: 1.5px solid var(--focus); outline-offset: -1px }
       form .icon { width: 40px; height: 40px }
       textarea { flex: 1; min-width: 0; resize: none; border: 0; border-radius: 20px; padding: 10px 14px; background: none; color: inherit;
-                 font: inherit; max-height: 160px; min-height: 40px }
-      .send { background-color: #8b3fe0; color: #fff; box-shadow: inset 0 1px 1px -.5px #ffffffd9, inset 0 0 0 .5px #ffffff40, inset 0 7px 9px -6px #ffffff66, 0 3px 12px #8b3fe066 }
-      .send:hover { background-color: #7a30cc; color: #fff }
-      .send:disabled { opacity: .45 }
-      .files, .error { padding: 9px 18px; border-radius: 20px }
+                 font: inherit; max-height: 160px; min-height: 40px; outline: none }
+      .send, .send:hover { background-color: var(--accent); color: #fff }
+      .send:disabled { background-color: transparent; color: var(--dim); scale: .9 }
+      .files, .error { padding: 9px 18px; border-radius: 18px; background: var(--field) }
+      /* What appears between the messages and the box for writing. */
+      .files, .error, .notice { animation: rise .28s var(--ease) }
       .files { color: var(--text); display: flex; gap: 10px; align-items: center; overflow-wrap: anywhere }
       .files button { text-decoration: underline }
       .error { color: var(--bad); user-select: text; -webkit-user-select: text }
-      .full { position: absolute; inset: 0; background: #000000b3; -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); display: grid; place-items: center;
-              pointer-events: auto; animation: appear .2s }
-      .full img { max-width: 94vw; max-height: 94vh; border-radius: 18px; box-shadow: 0 12px 50px #0009 }
+      .full { position: absolute; inset: 0; background: #000000d9; display: grid; place-items: center; pointer-events: auto; animation: appear .2s; transition: opacity .16s }
+      .full.leaving { opacity: 0; pointer-events: none }
+      .full img { max-width: 94vw; max-height: 94vh; border-radius: 14px; animation: grow .3s var(--ease) }
       @keyframes appear { from { opacity: 0 } }
-      .back { position: absolute; left: 16px; bottom: 16px; padding: 11px 18px; border-radius: 22px; background: #8b3fe0eb;
-              -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: #fff; font-weight: 600;
-              box-shadow: inset 0 1px 1px -.5px #ffffffd9, inset 0 -1px 1px -.5px #ffffff59, inset 0 0 0 .5px #ffffff40, 0 6px 20px #0006 }
+      @keyframes grow { from { transform: scale(.94) } }
+      @keyframes pop { from { transform: scale(0) } }
+      @keyframes rise { from { opacity: 0; transform: translateY(8px) } }
+      .back { position: absolute; left: 16px; bottom: 16px; padding: 11px 18px; border-radius: 22px; background: #8b3fe0; color: #fff; font-weight: 600; animation: rise .28s ease-out }
       @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important } }
     `
     const ICONS = {
@@ -285,22 +276,22 @@
     const home = page.goHome ? iconButton('home', 'home') : null
     const person = el('div', { className: 'person' })
     const theme = iconButton('sun', 'light')
-    const header = el('header', { className: 'glass' }, person, theme)
-    const notice = el('div', { className: 'notice glass', hidden: true }, say(el('span'), { textContent: page.words?.asks ?? 'asks' }),
+    const header = el('header', {}, person, theme)
+    const notice = el('div', { className: 'notice', hidden: true }, say(el('span'), { textContent: page.words?.asks ?? 'asks' }),
       say(el('button', { type: 'button', onclick: () => setCustom(false) }), { textContent: 'show' }))
     const messagesBox = el('div', { className: 'messages' })
-    const error = el('div', { className: 'error glass', hidden: true })
+    const error = el('div', { className: 'error', hidden: true })
     const fileNames = el('span')
-    const filesBar = el('div', { className: 'files glass', hidden: true }, fileNames,
+    const filesBar = el('div', { className: 'files', hidden: true }, fileNames,
       say(el('button', { type: 'button', onclick: () => setFiles([]) }), { textContent: 'remove' }))
     const picker = el('input', { type: 'file', multiple: true, hidden: true })
     const attach = iconButton('clip', 'attach')
     const input = say(el('textarea', { rows: 1 }), { placeholder: 'write', ariaLabel: 'write' })
     const sendButton = iconButton('send', 'send', 'icon send')
-    const form = el('form', { className: 'glass' }, picker, attach, input, sendButton)
+    const form = el('form', {}, picker, attach, input, sendButton)
     const head = el('div', { className: 'head' }, header, notice)
     // Why the page does not let anyone write there, such as after being blocked.
-    const closed = el('div', { className: 'files glass', hidden: true })
+    const closed = el('div', { className: 'files', hidden: true })
     const dock = el('div', { className: 'dock' }, error, filesBar, closed, form)
     const talk = el('div', { className: 'talk' }, head, messagesBox, dock)
     const app = el('div', { className: 'app', lang: language, dir: direction },
@@ -330,12 +321,6 @@
     const followSystem = () => setTheme((localStorage.getItem(THEME) ?? (bright.matches ? 'light' : 'dark')) === 'light')
     followSystem()
     bright.addEventListener('change', followSystem)
-    // WebKit does not know this setting; on macOS the app asks the system.
-    const plainGlass = matchMedia('(prefers-reduced-transparency: reduce)')
-    const blurs = ['backdrop-filter', '-webkit-backdrop-filter'].some(name => window.CSS.supports(name, 'blur(1px)'))
-    const setSolid = () => app.classList.toggle('solid', /*SOLID*/false || plainGlass.matches || !blurs)
-    setSolid()
-    plainGlass.addEventListener('change', setSolid)
     theme.onclick = () => {
       const light = !app.classList.contains('light')
       localStorage.setItem(THEME, light ? 'light' : 'dark')
@@ -355,6 +340,7 @@
       input.style.height = 'auto'
       input.style.height = `${Math.min(input.scrollHeight, 160)}px`
       noteUnsent()
+      form.classList.toggle('busy', busy)
       sendButton.disabled = busy || !page.composer() || (!input.value.trim() && !files.length)
     }
 
@@ -371,6 +357,47 @@
         e.offsetWidth // Without this, the browser would never see it pale.
       }
       e.classList.toggle('waiting', waiting)
+    }
+
+    // Only `transform` and `opacity` move: the engine does that by itself, even while the page below is busy.
+    const still = matchMedia('(prefers-reduced-motion: reduce)')
+    const GLIDE = { duration: 360, easing: 'cubic-bezier(.2, .8, .2, 1)' }
+    const JUMP = { duration: 420, easing: 'cubic-bezier(.3, 1.3, .5, 1)' }
+    const IN_PLACE = { x: 0, y: 0, scale: 1 }
+    /** Moves `row` to its place from where it is seen now. A message grows from the lower corner on the side of its author. */
+    const move = (row, { x = 0, y = 0, scale = 1, ...look }, how = GLIDE) => {
+      if (still.matches) return
+      const transformOrigin = row.classList.contains('mine') === (direction === 'rtl') ? '0 100%' : '100% 100%'
+      row.motion?.cancel()
+      row.motion = row.animate([
+        { transformOrigin, transform: `translate(${x}px, ${y}px) scale(${scale})`, ...look },
+        { transformOrigin, transform: 'none' },
+      ], how)
+    }
+    /** How far `row` still is from its place. */
+    const away = row => {
+      if (!row.motion || ['idle', 'finished'].includes(row.motion.playState)) return IN_PLACE
+      const { a, e, f } = new DOMMatrix(getComputedStyle(row).transform)
+      return { x: e, y: f, scale: a }
+    }
+    /** Where the lower edge of each row is, and what `settle` needs to go on from there. */
+    const places = (box, key = row => row) => new Map([...box.children].map(row =>
+      [key(row), { at: row.offsetTop + row.offsetHeight - box.scrollTop, ...away(row) }]))
+    /** After a change, lets the rows glide from their old `places` to the new ones. One that was not there may `enter`. */
+    const settle = (box, old, key, enter) => {
+      if (still.matches) return
+      const height = box.clientHeight
+      for (const row of box.children) {
+        const at = row.offsetTop + row.offsetHeight - box.scrollTop
+        if (at < 0 || at - row.offsetHeight > height) continue // Nobody sees it.
+        const from = old.get(key(row))
+        if (!from) { enter?.(row); continue }
+        // From no further than the edge of what is seen.
+        const way = Math.max(-height, Math.min(height, from.at - at))
+        const isNew = !row.motion && (from.x || from.y || from.scale !== 1)
+        // Places are whole pixels, so one may be a matter of rounding.
+        if (Math.abs(way) > 1 || isNew) move(row, { x: from.x, y: from.y + way, scale: from.scale })
+      }
     }
 
     /** Replaces the children of `box`, keeping the nodes whose content has not changed. */
@@ -436,12 +463,14 @@
       if (!list.length) {
         return update(chatsBox, [chats.length ? 'nobody' : 'loading_chats'], name => name, empty)
       }
+      const chatOf = row => row.chat, old = places(chatsBox, chatOf)
       const key = c => JSON.stringify([c.id, c.name, c.snippet, c.time, c.unread, c.online, c.photos])
       update(chatsBox, list, key, c => {
         const b = el('button', { type: 'button', className: `chat${c.unread ? ' unread' : ''}` }, photo(c.photos),
           el('div', { className: 'lines' },
             el('div', { className: 'line' }, el('span', { className: `name${c.online ? ' online' : ''}`, textContent: c.name }), el('span', { className: 'time', textContent: c.time })),
             el('div', { className: 'line' }, el('span', { className: 'snippet', textContent: c.snippet }), c.unread ? el('span', { className: 'dot' }) : null)))
+        b.chat = c.id
         b.onclick = () => choose(chats.find(x => x.id === c.id) ?? c)
         return b
       })
@@ -451,6 +480,7 @@
         row.classList.toggle('current', chosen)
         setWaiting(row, chosen && isLoading(), chosen && wasLoading)
       })
+      settle(chatsBox, old, chatOf)
     }
 
     const drawHeader = () => {
@@ -462,9 +492,11 @@
       update(person, model.flatMap(i => i.photos?.length ? [{ photos: i.photos }, i] : [i]), JSON.stringify, i => i.name === undefined ? photo(i.photos) : lines(i))
     }
 
-    const showFull = src => {
-      const layer = el('div', { className: 'full', onclick: () => layer.remove() }, el('img', { src, alt: '' }))
-      root.append(layer)
+    const showFull = src => root.append(el('div', { className: 'full', onclick: hideFull }, el('img', { src, alt: '' })))
+    const hideFull = () => {
+      const layer = root.querySelector('.full:not(.leaving)')
+      layer?.classList.add('leaving')
+      setTimeout(() => layer?.remove(), still.matches ? 0 : 160)
     }
     const drawMessage = m => {
       if (m.state === 'failed')
@@ -516,7 +548,7 @@
     const announce = (id, text, attached) => {
       const message = { id, key: ++lastKey, entered: false, text: [...attached.map(f => f.name), text].filter(Boolean) }
       outgoing.push(message)
-      drawMessages(true)
+      drawMessages(false, true)
       return message
     }
     /** From now on, the page may show it. Everything there so far is older. */
@@ -533,27 +565,25 @@
     }
     /** Makes a new message jump out of the box where it was written. */
     const jump = row => {
-      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
       const from = input.getBoundingClientRect(), to = row.getBoundingClientRect()
       // Our messages are at the end of the line.
-      const [side, transformOrigin] = direction === 'rtl' ? ['left', '0 100%'] : ['right', '100% 100%']
-      row.animate([
-        { transformOrigin, transform: `translate(${from[side] - to[side]}px, ${from.bottom - to.bottom}px) scale(.8)` },
-        { transformOrigin, transform: 'none' },
-      ], { duration: 420, easing: 'cubic-bezier(.3, 1.3, .5, 1)' })
+      const side = direction === 'rtl' ? 'left' : 'right'
+      move(row, { x: from[side] - to[side], y: from.bottom - to.bottom, scale: .8 }, JUMP)
     }
 
-    const drawMessages = moved => {
+    let drawn = 0
+    /** `moved` when the conversation is another one or has just loaded. Those start at the end, and others stay there. */
+    const drawMessages = (moved, toEnd = moved) => {
       const messages = current && !opening ? page.readMessages() : []
-      const arrived = new Set()
+      // Those that the page shows now, with the number that ours had until then.
+      const arrived = new Map()
       if (outgoing.some(o => o.id === current)) {
         const isExpected = o => o.id === current && o.entered
         for (const m of outgoing.some(isExpected) ? newOnPage(messages) : []) {
           const index = outgoing.findIndex(isExpected)
           if (index < 0) break
-          outgoing.splice(index, 1)
+          arrived.set(m, outgoing.splice(index, 1)[0].key)
           before.push(m)
-          arrived.add(m)
         }
         const author = messages.findLast(m => m.mine)?.author
         for (const { id, key, text } of outgoing)
@@ -572,20 +602,37 @@
       })
       const box = messagesBox
       const fromEnd = box.scrollHeight - box.scrollTop
-      const atEnd = moved || fromEnd - box.clientHeight < 60
+      const atEnd = toEnd || fromEnd - box.clientHeight < 60
+      const keyOf = row => row.dataset.outgoing ?? row
+      const old = places(box, keyOf), last = [...box.children].findLast(row => row.matches('.message'))
       // A line of its own, so that a new state does not draw the message (and its video) again.
       const lines = messages.flatMap(({ state, ...m }) => state ? [m, { state }] : [m])
       const jumping = messages.filter(m => m.outgoing && !box.querySelector(`[data-outgoing="${m.outgoing}"]`)).map(m => m.outgoing)
       if (messages.length) update(box, lines, ({ element, ...m }) => current + JSON.stringify(m), drawMessage)
       else update(box, [opening?.late ? 'not_loaded' : current ? 'loading_chat' : 'choose'], name => name, empty)
+      const taken = new Map()
       // Pale until it is sent. One that was sent before we could draw it still starts pale.
       if (messages.length) messages.reduce((line, m) => {
         const row = box.children[line]
         if (m.mine) setWaiting(row, m.state === 'sending', arrived.has(m))
+        if (arrived.has(m)) taken.set(row, String(arrived.get(m)))
         return line + (m.state ? 2 : 1)
       }, 0)
-      // Older messages appear above; keep looking at the same ones.
-      box.scrollTop = atEnd ? box.scrollHeight : box.scrollHeight - fromEnd
+      // Keep looking at the same ones, whether older messages appear above or new ones below.
+      const anchor = [...box.children].find(row => old.get(row)?.at > 0)
+      if (atEnd) box.scrollTop = box.scrollHeight
+      else if (anchor) box.scrollTop = anchor.offsetTop + anchor.offsetHeight - old.get(anchor).at
+      else box.scrollTop = box.scrollHeight - fromEnd
+      const isMore = messages.length > drawn
+      drawn = messages.length
+      if (moved) {
+        if (wasLoading && messages.length) move(box, { y: 10 })
+      } else if (atEnd) settle(box, old, row => taken.get(row) ?? keyOf(row), row => {
+        if (row.matches('.state')) move(row, { opacity: 0 })
+        // Not one that is only drawn anew, such as when its picture has loaded.
+        else if (isMore && !row.dataset.outgoing && (!last?.isConnected || last.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING))
+          move(row, { y: 14, scale: .96, opacity: 0 })
+      })
       for (const key of jumping) jump(box.querySelector(`[data-outgoing="${key}"]`))
       // Too short to scroll, so ask for older ones right away.
       if (messages.length && box.scrollHeight <= box.clientHeight) page.showOlder()
@@ -595,7 +642,7 @@
     }, true)
 
     let pinned = true, shown = '', wasLoading = false
-    // The messages keep clear of the glass that floats over their ends, however tall it gets.
+    // The messages keep clear of what floats over their ends, however tall it gets.
     const sizes = new ResizeObserver(() => {
       talk.style.setProperty('--head', `${head.offsetHeight}px`)
       talk.style.setProperty('--dock', `${dock.offsetHeight}px`)
@@ -726,7 +773,7 @@
       if (e.target !== host) return
       e.stopImmediatePropagation()
       if (e.type === 'keydown' && !e.isComposing) {
-        if (e.key === 'Escape') root.querySelector('.full')?.remove()
+        if (e.key === 'Escape') hideFull()
         if (e.key === 'Enter' && !e.shiftKey && root.activeElement === input) { e.preventDefault(); submit() }
       }
       if (e.type === 'paste' && root.activeElement === input && e.clipboardData.files.length) {

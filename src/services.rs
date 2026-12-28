@@ -1,5 +1,5 @@
 //! Catalogue of services, sites added by the user, and the URL rules that go with them.
-use crate::{i18n, platform};
+use crate::i18n;
 use std::sync::RwLock;
 use url::Url;
 
@@ -427,7 +427,6 @@ impl Service {
             script
                 .replace("/*CHATS*/", CHATS_VIEW)
                 .replace("/*PATHS*/[]", &serde_json::json!(paths).to_string())
-                .replace("/*SOLID*/false", &platform::reduce_transparency().to_string())
                 .replace("/*TEXTS*/{}", &self.view_texts())
         })
     }
@@ -618,7 +617,7 @@ mod tests {
         // Every placeholder has its value, and each view names its own service.
         for (id, name) in [("messenger", "Messenger"), ("instagram", "Instagram")] {
             let script = service(id).init_script().unwrap();
-            assert!(!["/*CHATS*/", "/*PATHS*/", "/*SOLID*/", "/*TEXTS*/", "{name} "].iter().any(|mark| script.contains(mark)), "{id}");
+            assert!(!["/*CHATS*/", "/*PATHS*/", "/*TEXTS*/", "{name} "].iter().any(|mark| script.contains(mark)), "{id}");
             assert!(script.contains("const chatView = ") && script.contains(&format!("{name} did not accept the file.")), "{id}");
             assert!(service(id).translation().unwrap().contains(&format!("{name} did not accept the file.")), "{id}");
         }
