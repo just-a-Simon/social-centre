@@ -182,6 +182,7 @@
     "nobody": "Niemand mit diesem Namen in der Liste.",
     "loading_chats": "Chats werden geladen…",
     "loading_chat": "Unterhaltung wird geladen…",
+    "no_messages": "Hier gibt es noch keine Nachrichten.",
     "choose": "Wähle eine Unterhaltung aus der Liste.",
     "not_loaded": "Die Unterhaltung konnte nicht geladen werden.",
     "not_opened": "Die Unterhaltung wurde nicht geöffnet. Wähle sie noch einmal aus.",

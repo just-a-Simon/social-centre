@@ -126,3 +126,28 @@ test('older messages drawn anew are not taken for the one on its way', async ({ 
   await expect(page.locator('.message[data-outgoing]')).toHaveCount(0)
   expect(await texts()).toEqual(['Dawna', 'Pierwsza', 'Tak', 'Tak'])
 })
+
+test('messages written quickly one after another stay apart, in their order', async ({ page }) => {
+  await start(page)
+  await ours(page).click()
+  await page.keyboard.type('ok\nhej\nno\n', { delay: 25 })
+  await expect(mine(page)).toHaveText(['ok', 'hej', 'no'])
+  await expect.poll(() => page.evaluate(() => window.facebook.sent)).toEqual(['ok', 'hej', 'no'])
+  await expect(ours(page)).toHaveValue('')
+})
+
+test('when one does not go out, those after it come back as well', async ({ page }) => {
+  await start(page)
+  await ours(page).click()
+  await page.evaluate(() => {
+    window.facebook.delay = 600
+    window.facebook.onpaste = () => { document.querySelector('[role=textbox]').textContent = 'coś innego' }
+    document.execCommand = () => false
+  })
+  await page.keyboard.type('raz\ndwa\n', { delay: 25 })
+  await expect(page.locator('.error')).toBeVisible()
+  await expect(ours(page)).toHaveValue('raz\ndwa')
+  await expect(mine(page)).toHaveCount(0)
+  await page.waitForTimeout(500)
+  expect(await page.evaluate(() => window.facebook.sent)).toEqual([])
+})

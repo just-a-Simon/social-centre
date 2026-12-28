@@ -49,7 +49,7 @@ test('says so when it is not known whether the message went out', async ({ page 
   await expect(ours(page)).toHaveValue('Hej')
 })
 
-test('text typed while sending stays for the next message', async ({ page }) => {
+test('text typed while sending is the next message, and goes out once', async ({ page }) => {
   await page.evaluate(() => { window.facebook.delay = 1500 })
   await write(page, 'Raz')
   await busyWithFacebook(page)
@@ -57,10 +57,11 @@ test('text typed while sending stays for the next message', async ({ page }) => 
   await page.keyboard.press('Backspace')
   await page.keyboard.press('Shift+Enter')
   await page.keyboard.type('d')
-  // Another Enter must not send anything twice.
-  await page.keyboard.press('Enter')
-  await expect.poll(() => sent(page)).toEqual(['Raz'])
   await expect(ours(page)).toHaveValue('ab\nd')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => sent(page), { timeout: 8000 }).toEqual(['Raz', 'ab\nd'])
+  await expect(ours(page)).toHaveValue('')
   await expect(ours(page)).toBeFocused()
   await expect(page.locator('.error')).toBeHidden()
 })

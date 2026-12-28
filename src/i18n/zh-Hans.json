@@ -182,6 +182,7 @@
     "nobody": "列表中没有叫这个名字的人。",
     "loading_chats": "正在加载聊天…",
     "loading_chat": "正在加载对话…",
+    "no_messages": "这里还没有消息。",
     "choose": "请从列表中选择对话。",
     "not_loaded": "无法加载对话。",
     "not_opened": "对话未打开。请重新选择。",

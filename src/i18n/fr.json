@@ -182,6 +182,7 @@
     "nobody": "Personne de ce nom dans la liste.",
     "loading_chats": "Chargement des discussions…",
     "loading_chat": "Chargement de la conversation…",
+    "no_messages": "Il n’y a pas encore de messages ici.",
     "choose": "Choisissez une conversation dans la liste.",
     "not_loaded": "Impossible de charger la conversation.",
     "not_opened": "La conversation ne s’est pas ouverte. Choisissez-la de nouveau.",
