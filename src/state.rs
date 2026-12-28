@@ -13,6 +13,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// After how many minutes without use the app may lock itself. Zero is never.
+pub const AUTO_LOCK: &[u32] = &[0, 5, 15, 30, 60];
+
 /// Looks of the bar; `shell.html` draws them.
 pub const THEMES: &[&str] = &["classic", "waves"];
 
@@ -28,6 +31,8 @@ pub struct State {
     /// one off the bar does not sign the user out.
     pub known_sites: Vec<String>,
     pub theme: String,
+    /// One of `AUTO_LOCK`.
+    pub auto_lock: u32,
     /// Tag of the language that the user has chosen. Without it the app follows the system.
     pub language: Option<String>,
     pub urls: BTreeMap<String, String>,
@@ -45,6 +50,7 @@ impl Default for State {
             custom: Vec::new(),
             known_sites: Vec::new(),
             theme: THEMES[0].into(),
+            auto_lock: 0,
             language: None,
             urls: BTreeMap::new(),
             width: 1440.0,
@@ -115,6 +121,9 @@ impl State {
         if !THEMES.contains(&state.theme.as_str()) {
             state.theme = THEMES[0].into();
         }
+        if !AUTO_LOCK.contains(&state.auto_lock) {
+            state.auto_lock = 0;
+        }
         state.language = state.language.filter(|tag| i18n::find(tag).is_some());
         Ok(state)
     }
@@ -152,8 +161,9 @@ impl State {
     fn learn_sites(&mut self) {
         for index in self.order() {
             let site = services::get(index);
-            if site.is_custom() && !self.known_sites.iter().any(|known| known == site.name) {
-                self.known_sites.push(site.name.into());
+            let domain = site.domains[0];
+            if site.is_custom() && !self.known_sites.iter().any(|known| known == domain) {
+                self.known_sites.push(domain.into());
             }
         }
     }

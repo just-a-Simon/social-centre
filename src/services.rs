@@ -1,5 +1,6 @@
 //! Catalogue of services, sites added by the user, and the URL rules that go with them.
 use crate::i18n;
+use serde_json::json;
 use std::sync::RwLock;
 use url::Url;
 
@@ -10,7 +11,7 @@ pub struct Service {
     pub category: &'static str,
     pub home: &'static str,
     /// Domains (including subdomains) that belong to the service.
-    domains: &'static [&'static str],
+    pub domains: &'static [&'static str],
     pub icon: &'static str,
     pub color: &'static str,
     /// Keep running at full speed while hidden (calls, incoming messages).
@@ -253,16 +254,28 @@ pub fn find(id: &str) -> Option<usize> {
     (0..count()).find(|&index| get(index).id == id)
 }
 
-/// The site for an address typed by the user, with "https://" added if needed.
-/// An address of a known service gives that service.
-pub fn add_custom(address: &str) -> Option<usize> {
+/// An address typed by the user, with "https://" added if needed. Only of a site: no port, no user, no bare number.
+fn parse_address(address: &str) -> Option<Url> {
     let address = address.trim();
     let rest = address.strip_prefix("https://").or(address.strip_prefix("http://"));
     let url = Url::parse(&format!("https://{}", rest.unwrap_or(address))).ok()?;
-    if url.port().is_some() || !url.username().is_empty() {
-        return None;
-    }
-    let host = url.domain().filter(|host| host.contains('.'))?;
+    let is_label = |label: &str| !label.is_empty() && !label.starts_with('-') && !label.ends_with('-');
+    let is_site = |host: &str| host.contains('.') && host.split('.').all(is_label);
+    (url.port().is_none() && url.username().is_empty() && url.domain().is_some_and(is_site)).then_some(url)
+}
+
+/// Where in the service at `index` the user wants to go with `address`, if it says more than the service itself.
+pub fn place_in(index: usize, address: &str) -> Option<String> {
+    let service = get(index);
+    let url = parse_address(address)?;
+    let is_deeper = url.path() != "/" || url.query().is_some() || (service.is_custom() && host_of(service.home).as_deref() != url.domain());
+    (is_deeper && service.is_restorable(url.as_str())).then(|| url.into())
+}
+
+/// The site for an address typed by the user. An address of a known service gives that service.
+pub fn add_custom(address: &str) -> Option<usize> {
+    let url = parse_address(address)?;
+    let host = url.domain()?;
     let known = |s: &&Service| s.id != "messenger" && s.owns_host(host);
     if let Some(index) = SERVICES.iter().position(|s| known(&s)) {
         return Some(index);
@@ -275,14 +288,16 @@ pub fn add_custom(address: &str) -> Option<usize> {
     const COLORS: &[&str] = &["#7c5cff", "#0f9d8a", "#c2410c", "#be185d", "#4d7c0f", "#1d6fd1"];
     let color = COLORS[domain.bytes().map(usize::from).sum::<usize>() % COLORS.len()];
     let leak = |text: String| -> &'static str { Box::leak(text.into_boxed_str()) };
-    let name = leak(domain);
+    // "zażółć.pl" and not "xn--...", as the user has typed it.
+    let (name, _) = idna::domain_to_unicode(&domain);
+    let domain = leak(domain);
     // Lives as long as the app, like the built-in ones; there are only ever a few.
     let service = Box::leak(Box::new(Service {
         id: leak(id),
-        name,
+        name: leak(name),
         category: ADDED,
         home: leak(url.to_string()),
-        domains: Box::leak(Box::new([name])),
+        domains: Box::leak(Box::new([domain])),
         icon: "",
         color,
         keep_alive: false,
@@ -426,9 +441,23 @@ impl Service {
         self.script.map(|script| {
             script
                 .replace("/*CHATS*/", CHATS_VIEW)
-                .replace("/*PATHS*/[]", &serde_json::json!(paths).to_string())
+                .replace("/*PATHS*/[]", &json!(paths).to_string())
                 .replace("/*TEXTS*/{}", &self.view_texts())
         })
+    }
+
+    /// Keeps a click on a link to another site from leaving the page. Messenger has rules of its own for that.
+    pub fn stay_script(&self) -> Option<String> {
+        let rules = || {
+            json!({
+                "own": self.domains,
+                "signIn": SERVICES.iter().flat_map(|s| s.domains).collect::<Vec<_>>(),
+                "paths": TRANSIENT_PATHS,
+                "through": AUTH_HOSTS.iter().chain([&FILE_HOST]).collect::<Vec<_>>(),
+                "away": LINK_SHIMS,
+            })
+        };
+        (self.id != "messenger").then(|| include_str!("ui/stay.js").replace("/*RULES*/{}", &rules().to_string()))
     }
 
     /// The texts of the view, which name the service in some places.
@@ -444,7 +473,7 @@ impl Service {
     /// Changes the language of the view that `init_script` draws.
     pub fn translation(&self) -> Option<String> {
         self.script.map(|_| {
-            let texts = serde_json::json!(self.view_texts());
+            let texts = json!(self.view_texts());
             format!("dispatchEvent(new CustomEvent('social-centre-language', {{ detail: {texts} }}))")
         })
     }
@@ -645,6 +674,44 @@ mod tests {
         }
         assert_eq!(site_of("a.b.co.uk"), "b.co.uk");
         assert_eq!(site_of("wiadomosci.onet.pl"), "onet.pl");
+    }
+
+    #[test]
+    fn a_site_has_its_name_in_its_own_letters() {
+        let site = get(add_custom("sklep.zażółć.pl").unwrap());
+        assert_eq!((site.name, site.domains), ("zażółć.pl", &["xn--za-6ja4f8n1l.pl"] as &[_]));
+        assert!(site.owns_host("xn--za-6ja4f8n1l.pl"));
+    }
+
+    #[test]
+    fn refuses_what_is_no_site() {
+        for address in ["-.-", "a..b", "-a.pl", "a-.pl", "localhost", "127.0.0.1", "a.pl:8080", "me@a.pl", "javascript:alert(1)", ""] {
+            assert_eq!(add_custom(address), None, "{address}");
+        }
+    }
+
+    #[test]
+    fn a_typed_address_leads_to_its_place() {
+        let site = add_custom("news.place.example").unwrap();
+        let place = |address| place_in(site, address);
+        assert_eq!(place("news.place.example"), None);
+        assert_eq!(place("place.example/other?a=b").as_deref(), Some("https://place.example/other?a=b"));
+        assert_eq!(place("place.example").as_deref(), Some("https://place.example/"));
+        assert_eq!(place("elsewhere.example/x"), None);
+        let facebook = add_custom("facebook.com").unwrap();
+        assert_eq!(place_in(facebook, "facebook.com"), None);
+        assert_eq!(place_in(facebook, "www.facebook.com/groups").as_deref(), Some("https://www.facebook.com/groups"));
+    }
+
+    /// The script only repeats what `allows` decides, so they must not drift apart.
+    #[test]
+    fn the_script_for_links_gets_the_rules() {
+        assert!(service("messenger").stay_script().is_none());
+        let script = service("x").stay_script().unwrap();
+        assert!(!script.contains("/*RULES*/"));
+        for part in ["\"own\":[\"x.com\",\"twitter.com\"]", "accounts.google.com", "l.facebook.com", "\"/login\"", "cdn.fbsbx.com"] {
+            assert!(script.contains(part), "{part}");
+        }
     }
 
     #[test]

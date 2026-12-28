@@ -3,10 +3,11 @@
 mod ads;
 
 use super::SecretResult;
-use crate::{BAR_HEIGHT, Msg, ads::{hosts, rules}, i18n::{Problem, text}, services::{self, Service}, state};
-use gtk::prelude::*;
+use crate::{BAR_HEIGHT, Msg, ads::{hosts, rules}, i18n::{Problem, text}, log, services::{self, Service}, state};
+use gtk::{gdk, prelude::*};
 use muda::Menu;
-use std::{cell::Cell, path::PathBuf, rc::Rc};
+use serde_json::json;
+use std::{cell::Cell, path::PathBuf, rc::Rc, time::{Duration, Instant}};
 use tao::{event_loop::EventLoopProxy, platform::unix::WindowExtUnix, window::{Window, WindowBuilder}};
 use webkit2gtk::{DownloadExt, LoadEvent, URIRequestExt, WebContextExt, WebViewExt};
 use wry::{
@@ -133,6 +134,50 @@ pub fn clear_data(shell: &WebView, done: impl Fn(std::result::Result<(), Problem
     );
 }
 
+/// What a window opened by a page does with a key: locking and quitting must work from everywhere.
+fn shortcut(state: gdk::ModifierType, key: gdk::keys::Key) -> Option<Msg> {
+    use gdk::ModifierType as Held;
+    if state & (Held::CONTROL_MASK | Held::SHIFT_MASK | Held::MOD1_MASK) != Held::CONTROL_MASK {
+        return None;
+    }
+    match key.to_unicode()?.to_ascii_lowercase() {
+        'l' => Some(Msg::Lock),
+        'q' => Some(Msg::Quit),
+        _ => None,
+    }
+}
+
+thread_local! {
+    static USED: Cell<Instant> = Cell::new(Instant::now());
+}
+
+/// Notes when the app was last used. There is no way to ask every desktop how long the whole computer has not been, so
+/// here only what happens in the windows of the app counts.
+pub fn watch_use() {
+    gdk::Event::set_handler(Some(|event: &mut gdk::Event| {
+        use gdk::EventType as Type;
+        if matches!(event.event_type(), Type::KeyPress | Type::ButtonPress | Type::MotionNotify | Type::Scroll | Type::TouchBegin) {
+            USED.set(Instant::now());
+        }
+        gtk::main_do_event(event);
+    }));
+}
+
+pub fn unused_for() -> Option<Duration> {
+    Some(USED.get().elapsed())
+}
+
+/// Where the system does not name a folder for downloads, files would end up in the one that the app was started from.
+fn use_download_folder() {
+    if dirs::download_dir().is_some() {
+        return;
+    }
+    let Some(folder) = dirs::home_dir().map(|home| home.join("Downloads")) else { return };
+    if let Err(error) = std::fs::create_dir_all(&folder).and_then(|()| std::env::set_current_dir(&folder)) {
+        log::warn("downloads.folder.failed", json!({ "error": error.to_string() }));
+    }
+}
+
 /// Nothing to animate here; the layout makes room for the list.
 pub fn slide<'a>(_views: impl Iterator<Item = &'a WebView>, _drawer: f64) -> bool {
     false
@@ -203,6 +248,7 @@ pub fn view_created(view: &WebView, index: Option<usize>, proxy: &EventLoopProxy
 /// Pages opened later refuse requests to advertising networks.
 pub fn prepare_ads() {
     ads::prepare(&rules(hosts()), &state::data_dir().join("ads"));
+    use_download_folder();
 }
 
 /// wry can open popups by itself, but leaves an empty window behind when the page calls
@@ -210,7 +256,7 @@ pub fn prepare_ads() {
 pub fn open_popup(
     features: NewWindowFeatures,
     service: &'static Service,
-    _proxy: &EventLoopProxy<Msg>,
+    proxy: &EventLoopProxy<Msg>,
 ) -> NewWindowResponse {
     let opener = features.opener.webview;
     let webview = webkit2gtk::WebView::builder().related_view(&opener).build();
@@ -225,6 +271,15 @@ pub fn open_popup(
         window.set_application(main.application().as_ref());
     }
     window.add(&webview);
+    // The menu with the shortcuts belongs to the main window.
+    let proxy = proxy.clone();
+    window.connect_key_press_event(move |_, key| match shortcut(key.state(), key.keyval()) {
+        Some(msg) => {
+            let _ = proxy.send_event(msg);
+            gtk::glib::Propagation::Stop
+        }
+        None => gtk::glib::Propagation::Proceed,
+    });
     let weak = window.downgrade();
     webview.connect_close(move |_| {
         if let Some(window) = weak.upgrade() {
@@ -233,10 +288,9 @@ pub fn open_popup(
     });
     let weak = window.downgrade();
     webview.connect_load_changed(move |webview, event| {
-        if event == LoadEvent::Committed
-            && !service.allows(&webview.uri().unwrap_or_default())
-            && let Some(window) = weak.upgrade()
-        {
+        let url = webview.uri().unwrap_or_default();
+        if event == LoadEvent::Committed && !service.allows(&url) && let Some(window) = weak.upgrade() {
+            log::info("popup.strayed", json!({ "service": service.id, "host": services::host_of(&url) }));
             window.close();
         }
     });
@@ -330,6 +384,19 @@ pub fn ask(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_of_pages_know_how_to_lock() {
+        use gdk::{ModifierType as Held, keys::constants as keys};
+        let ctrl = Held::CONTROL_MASK;
+        assert!(matches!(shortcut(ctrl, keys::l), Some(Msg::Lock)));
+        // With Caps Lock on.
+        assert!(matches!(shortcut(ctrl | Held::LOCK_MASK, keys::L), Some(Msg::Lock)));
+        assert!(matches!(shortcut(ctrl, keys::q), Some(Msg::Quit)));
+        for (state, key) in [(Held::empty(), keys::l), (ctrl | Held::SHIFT_MASK, keys::L), (ctrl | Held::MOD1_MASK, keys::l), (ctrl, keys::a), (ctrl, keys::Left)] {
+            assert!(shortcut(state, key).is_none());
+        }
+    }
 
     #[test]
     fn reads_the_language_like_gtk() {

@@ -13,6 +13,7 @@ use std::{
     ptr,
     rc::Rc,
     thread,
+    time::Duration,
 };
 use tao::{event_loop::EventLoopProxy, platform::windows::{IconExtWindows, WindowBuilderExtWindows, WindowExtWindows}, window::{Icon, Window, WindowBuilder}};
 use webview2_com::{
@@ -34,7 +35,7 @@ use windows::{
         },
         Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME},
         System::{
-            SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX},
+            SystemInformation::{GetTickCount, GlobalMemoryStatusEx, MEMORYSTATUSEX},
             WinRT::IUserConsentVerifierInterop,
         },
         UI::{
@@ -42,7 +43,7 @@ use windows::{
                 GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_HIDEREADONLY, OFN_NOCHANGEDIR,
                 OPENFILENAMEW,
             },
-            Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT},
+            Input::KeyboardAndMouse::{GetKeyState, GetLastInputInfo, LASTINPUTINFO, VK_CONTROL, VK_MENU, VK_SHIFT},
             WindowsAndMessaging::{
                 EnumWindows, GetWindowThreadProcessId, IDYES, IsWindowVisible, MB_DEFBUTTON2,
                 MB_ICONERROR, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, MB_RIGHT, MB_RTLREADING, MB_YESNO,
@@ -225,6 +226,20 @@ pub fn darken(view: &WebView, on: bool) {
     if let Err(error) = called {
         crate::log::warn("darkening.unavailable", serde_json::json!({ "code": error.code().to_string() }));
     }
+}
+
+/// Windows notes by itself when the computer was last used.
+pub fn watch_use() {}
+
+pub fn unused_for() -> Option<Duration> {
+    let mut last = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, ..Default::default() };
+    // SAFETY: a plain getter writing to a local variable.
+    if !unsafe { GetLastInputInfo(&mut last) }.as_bool() {
+        return None;
+    }
+    // Both count milliseconds and start again at zero after 49 days.
+    let now = unsafe { GetTickCount() };
+    Some(Duration::from_millis(now.wrapping_sub(last.dwTime).into()))
 }
 
 /// How many bytes of memory this computer has.
@@ -440,6 +455,11 @@ mod tests {
     fn windows_has_a_language() {
         assert!(!languages().is_empty());
         assert!(languages().iter().all(|name| name.is_ascii() && name.len() >= 2));
+    }
+
+    #[test]
+    fn windows_tells_how_long_nobody_has_touched_it() {
+        assert!(unused_for().is_some_and(|unused| unused < Duration::from_secs(50 * 24 * 60 * 60)));
     }
 
     #[test]

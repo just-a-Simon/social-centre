@@ -38,7 +38,7 @@ use tao::{
     window::{ResizeDirection, Theme, Window, WindowBuilder},
 };
 use vault::Vault;
-use watch::{Account, Attempts, Gate, Misses, Sleep};
+use watch::{Account, Attempts, Gate, Idle, Misses, Sleep};
 use wry::{NewWindowResponse, PageLoadEvent, PermissionResponse, WebContext, WebView, WebViewBuilder};
 use zeroize::Zeroizing;
 
@@ -80,6 +80,7 @@ struct App {
     /// so that the others can load.
     dormant: HashSet<usize>,
     sleep: Sleep,
+    idle: Idle,
     unread_misses: Misses,
     host: platform::Host,
     web_context: WebContext,
@@ -249,15 +250,26 @@ impl App {
             Msg::Slot(slot) => {
                 if let Some(&index) = self.state.order().get(slot) {
                     self.select(index);
+                    // Gives the focus to the page as well.
+                    self.run_shell("closeList()");
                 }
             }
             Msg::Order(order) => self.set_order(&order),
             Msg::AddSite(address) => match services::add_custom(&address) {
-                Some(index) => self.activate(index),
+                Some(index) => {
+                    self.activate(index);
+                    if let Some(url) = services::place_in(index, &address) {
+                        self.with_active(|v| v.load_url(&url));
+                    }
+                }
                 None => self.notify(text("dialog.not_address"), text("dialog.not_address_text")),
             },
             Msg::Theme(theme) => {
                 self.state.theme = theme.into();
+                self.save();
+            }
+            Msg::AutoLock(minutes) => {
+                self.state.auto_lock = minutes;
                 self.save();
             }
             Msg::List => match &self.views[self.active] {
@@ -267,7 +279,7 @@ impl App {
                         let _ = proxy.send_event(Msg::ListUnlessEditing(editing == "true"));
                     }));
                 }
-                _ => self.run_shell("toggleList()"),
+                _ => self.run_shell("listShortcut()"),
             },
             Msg::ListUnlessEditing(true) => platform::select_all(self.focused_view()),
             Msg::ListUnlessEditing(false) => self.run_shell("toggleList()"),
@@ -287,7 +299,7 @@ impl App {
                 self.translate(index);
                 self.load_next();
             }
-            Msg::Lock => self.lock(),
+            Msg::Lock => self.lock("user"),
             // It could not be opened, or kept crashing.
             Msg::Reload if self.views[self.active].is_none() => self.select(self.active),
             Msg::Reload => self.with_active(|v| v.reload()),
@@ -503,7 +515,8 @@ impl App {
         self.sync_shell(&message);
     }
 
-    fn lock(&mut self) {
+    /// `reason` is who wanted it: the user or the time.
+    fn lock(&mut self, reason: &str) {
         self.save();
         self.vault = None;
         self.gate.set_unlocked(false);
@@ -515,7 +528,16 @@ impl App {
         self.layout();
         self.sync_shell("");
         report(self.shell.focus());
-        log::info("app.locked", json!({}));
+        // Nor does the title tell what was open.
+        self.window.set_title("Social Centre");
+        log::info("app.locked", json!({ "reason": reason }));
+    }
+
+    fn check_idle(&mut self) {
+        // Also looks while locked, so that the time spent there does not count.
+        if self.idle.is_over(self.state.auto_lock, platform::unused_for(), SystemTime::now()) && !self.locked() {
+            self.lock("unused");
+        }
     }
 
     /// Where ⌘A should select text.
@@ -584,7 +606,10 @@ impl App {
             platform::show_instead(old, view, move || {
                 let _ = proxy.send_event(Msg::Covered(previous));
             });
-            report(view.focus());
+            // An open list keeps the focus until it closes, such as when the open service is taken off the bar.
+            if self.drawer == 0.0 {
+                report(view.focus());
+            }
         } else {
             // Otherwise the old page would stay under the new icon.
             self.hide(previous);
@@ -852,6 +877,10 @@ impl App {
             Some(script) => builder.with_initialization_script_for_main_only(script, true),
             None => builder,
         };
+        let builder = match service.stay_script() {
+            Some(script) => builder.with_initialization_script_for_main_only(script, true),
+            None => builder,
+        };
         let builder = if visible && !service.is_covered() {
             // The user is waiting for it.
             let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
@@ -1067,7 +1096,7 @@ fn bar(state: &State) -> String {
         .map(services::get)
         .map(|s| json!({ "name": s.name, "icon": s.icon, "color": s.color, "home": s.home, "category": s.category }))
         .collect();
-    json!({ "services": services, "categories": services::CATEGORIES, "order": state.order(), "theme": state.theme }).to_string()
+    json!({ "services": services, "categories": services::CATEGORIES, "order": state.order(), "theme": state.theme, "autoLock": state.auto_lock, "autoLocks": state::AUTO_LOCK }).to_string()
 }
 
 fn shell_html(state: &State) -> String {
@@ -1139,6 +1168,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut web_context = WebContext::new((!cfg!(target_os = "macos")).then_some(web_dir));
 
     platform::prepare_ads();
+    platform::watch_use();
     let host = platform::Host::new(&window);
     let shell_proxy = proxy.clone();
     let shell = WebViewBuilder::new_with_web_context(&mut web_context)
@@ -1163,6 +1193,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         accounts: vec![Account::default(); services::count()],
         dormant: HashSet::new(),
         sleep: Sleep::default(),
+        idle: Idle::default(),
         unread_misses: Misses::default(),
         active: state.active_index(),
         vault: None,
@@ -1198,6 +1229,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 (0..app.views.len()).for_each(|index| app.read_unread(index, true));
                 app.check_accounts();
                 app.check_sleepy();
+                app.check_idle();
                 // In case a page never finishes loading.
                 app.load_next();
                 *control_flow = ControlFlow::WaitUntil(Instant::now() + SAVE_INTERVAL);

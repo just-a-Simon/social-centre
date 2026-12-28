@@ -16,7 +16,7 @@ pub use dialog::{ask, fatal, pick_csv};
 use muda::Menu;
 pub use popup::{close_all as close_popups, purge as purge_popups};
 pub use views::{clear_data, forget_strangers, reduce_transparency, select_all, show_instead, slide};
-use std::{process::Command, sync::OnceLock};
+use std::{process::Command, sync::OnceLock, time::Duration};
 use tao::{event_loop::EventLoopProxy, window::{Window, WindowBuilder}};
 use wry::{
     BackgroundThrottlingPolicy, NewWindowFeatures, NewWindowResponse, WebView, WebViewBuilder,
@@ -47,6 +47,19 @@ pub fn attach_menu(menu: &Menu, _window: &Window) -> muda::Result<()> {
 
 /// The app bundle provides the icon.
 pub fn set_window_icon(_window: &Window) {}
+
+/// The system notes by itself when the Mac was last used.
+pub fn watch_use() {}
+
+pub fn unused_for() -> Option<Duration> {
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        fn CGEventSourceSecondsSinceLastEventType(state: i32, event: u32) -> f64;
+    }
+    // All that the user does in this session, with any device: kCGEventSourceStateCombinedSessionState, kCGAnyInputEventType.
+    // SAFETY: a plain getter. It needs no permission, as it tells nothing about the events themselves.
+    Duration::try_from_secs_f64(unsafe { CGEventSourceSecondsSinceLastEventType(0, u32::MAX) }).ok()
+}
 
 /// How many bytes of memory this computer has.
 pub fn memory() -> Option<u64> {
