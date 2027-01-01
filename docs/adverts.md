@@ -47,7 +47,7 @@ A post that is hidden by mistake is worse than an advert that is shown, so when 
 
 - A post disappears only with a sign that ordinary posts do not have, or with a label such as *Sponsored* in the place
   where others have their date. The size of a frame or its place on the page is never enough.
-- Chats are not searched at all: Messenger, WhatsApp, Discord, Snapchat and messages in other services. Windows that
+- Chats are not searched at all: Messenger, WhatsApp, Telegram, Discord, Snapchat and messages in other services. Windows that
   wait for an answer, such as those about cookies, sign-in forms, captchas and players stay too.
 - A list never comes back empty, as pages would then stop loading more. If a service sends nothing but adverts, one is
   left in the data and hidden on the page.

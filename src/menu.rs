@@ -76,6 +76,8 @@ impl AppMenu {
             &labels.item("forward", "menu.forward", cmd(Code::BracketRight)),
             &labels.item("reload", "menu.reload", cmd(Code::KeyR)),
             &labels.item("home", "menu.home", shift(Code::KeyH)),
+            &separator(),
+            &labels.item("inbox", "shell.inbox", shift(Code::KeyN)),
         ])?;
         let accounts = labels.submenu("menu.accounts");
         accounts.append_items(&[

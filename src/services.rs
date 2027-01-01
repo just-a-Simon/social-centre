@@ -14,6 +14,8 @@ pub struct Service {
     pub domains: &'static [&'static str],
     pub icon: &'static str,
     pub color: &'static str,
+    /// The colours of its icon, as the stops of a gradient in CSS.
+    pub look: &'static str,
     /// Keep running at full speed while hidden (calls, incoming messages).
     pub keep_alive: bool,
     /// Runs on the service's pages; Messenger and Instagram use it to draw their chats, with `CHATS_VIEW` in it.
@@ -21,6 +23,15 @@ pub struct Service {
     /// Reads the unread count from the page: text, or null when the page does not say.
     /// Without it the count comes from the page title.
     pub unread: Option<&'static str>,
+    /// Where the unread chats can be read, by `readUnread` in its `script`.
+    pub inbox: Option<Inbox>,
+}
+
+pub struct Inbox {
+    /// The page with the list of chats. Opening it marks nothing as read.
+    pub home: &'static str,
+    /// How the path of every chat begins.
+    chats: &'static str,
 }
 
 /// Draws the chats of the services that have a `script`.
@@ -44,9 +55,11 @@ pub const SERVICES: &[Service] = &[
         domains: &["facebook.com", "messenger.com"],
         icon: include_str!("ui/icons/messenger.svg"),
         color: "#a855f7",
+        look: "#0a7cff, #a033ff 60%, #ff5280",
         keep_alive: true,
         script: Some(include_str!("ui/messenger.js")),
         unread: Some(include_str!("ui/unread-messenger.js")),
+        inbox: Some(Inbox { home: "https://www.facebook.com/messages/", chats: "/messages/" }),
     },
     Service {
         id: "facebook",
@@ -56,10 +69,12 @@ pub const SERVICES: &[Service] = &[
         domains: &["facebook.com"],
         icon: include_str!("ui/icons/facebook.svg"),
         color: "#1877f2",
+        look: "#2d88ff, #0b5ed7",
         keep_alive: false,
         script: None,
         // The title counts chats too, and those belong to Messenger.
         unread: Some(include_str!("ui/unread-facebook.js")),
+        inbox: None,
     },
     Service {
         id: "instagram",
@@ -69,9 +84,11 @@ pub const SERVICES: &[Service] = &[
         domains: &["instagram.com"],
         icon: include_str!("ui/icons/instagram.svg"),
         color: "#e1306c",
+        look: "#f58529, #dd2a7b 50%, #8134af",
         keep_alive: false,
         script: Some(include_str!("ui/instagram.js")),
         unread: None,
+        inbox: Some(Inbox { home: "https://www.instagram.com/direct/inbox/", chats: "/direct/t/" }),
     },
     Service {
         id: "x",
@@ -81,9 +98,11 @@ pub const SERVICES: &[Service] = &[
         domains: &["x.com", "twitter.com"],
         icon: include_str!("ui/icons/x.svg"),
         color: "#3f4550",
+        look: "#4b5563, #111418",
         keep_alive: false,
         script: None,
         unread: None,
+        inbox: None,
     },
     Service {
         id: "tiktok",
@@ -93,9 +112,11 @@ pub const SERVICES: &[Service] = &[
         domains: &["tiktok.com"],
         icon: include_str!("ui/icons/tiktok.svg"),
         color: "#fe2c55",
+        look: "#1fa9a5, #16161a 45%, #fe2c55",
         keep_alive: false,
         script: None,
         unread: None,
+        inbox: None,
     },
     Service {
         id: "whatsapp",
@@ -105,9 +126,11 @@ pub const SERVICES: &[Service] = &[
         domains: &["whatsapp.com"],
         icon: include_str!("ui/icons/whatsapp.svg"),
         color: "#1fa855",
+        look: "#1fa855, #0b6b4f",
         keep_alive: true,
         script: None,
         unread: None,
+        inbox: None,
     },
     Service {
         id: "discord",
@@ -117,9 +140,11 @@ pub const SERVICES: &[Service] = &[
         domains: &["discord.com"],
         icon: include_str!("ui/icons/discord.svg"),
         color: "#5865f2",
+        look: "#7983f5, #4752c4",
         keep_alive: true,
         script: None,
         unread: None,
+        inbox: None,
     },
     Service {
         id: "threads",
@@ -129,9 +154,11 @@ pub const SERVICES: &[Service] = &[
         domains: &["threads.com", "threads.net"],
         icon: include_str!("ui/icons/threads.svg"),
         color: "#52525b",
+        look: "#71717a, #18181b",
         keep_alive: false,
         script: None,
         unread: None,
+        inbox: None,
     },
     Service {
         id: "linkedin",
@@ -141,9 +168,11 @@ pub const SERVICES: &[Service] = &[
         domains: &["linkedin.com"],
         icon: include_str!("ui/icons/linkedin.svg"),
         color: "#0a66c2",
+        look: "#1b7fd4, #084d92",
         keep_alive: false,
         script: None,
         unread: None,
+        inbox: None,
     },
     Service {
         id: "reddit",
@@ -153,9 +182,11 @@ pub const SERVICES: &[Service] = &[
         domains: &["reddit.com"],
         icon: include_str!("ui/icons/reddit.svg"),
         color: "#ff4500",
+        look: "#ff6a33, #d93a00",
         keep_alive: false,
         script: None,
         unread: None,
+        inbox: None,
     },
     Service {
         id: "youtube",
@@ -165,9 +196,11 @@ pub const SERVICES: &[Service] = &[
         domains: &["youtube.com"],
         icon: include_str!("ui/icons/youtube.svg"),
         color: "#e00000",
+        look: "#ff3b30, #b80000",
         keep_alive: false,
         script: None,
         unread: None,
+        inbox: None,
     },
     Service {
         id: "pinterest",
@@ -177,9 +210,11 @@ pub const SERVICES: &[Service] = &[
         domains: &["pinterest.com"],
         icon: include_str!("ui/icons/pinterest.svg"),
         color: "#bd081c",
+        look: "#e0304a, #8f0612",
         keep_alive: false,
         script: None,
         unread: None,
+        inbox: None,
     },
     Service {
         id: "twitch",
@@ -189,9 +224,11 @@ pub const SERVICES: &[Service] = &[
         domains: &["twitch.tv"],
         icon: include_str!("ui/icons/twitch.svg"),
         color: "#9146ff",
+        look: "#a970ff, #6b2fd0",
         keep_alive: false,
         script: None,
         unread: None,
+        inbox: None,
     },
     Service {
         id: "bluesky",
@@ -201,9 +238,11 @@ pub const SERVICES: &[Service] = &[
         domains: &["bsky.app", "bsky.social"],
         icon: include_str!("ui/icons/bluesky.svg"),
         color: "#0285ff",
+        look: "#3aa0ff, #0a5fd6",
         keep_alive: false,
         script: None,
         unread: None,
+        inbox: None,
     },
     Service {
         id: "snapchat",
@@ -213,9 +252,11 @@ pub const SERVICES: &[Service] = &[
         domains: &["snapchat.com"],
         icon: include_str!("ui/icons/snapchat.svg"),
         color: "#c9a800",
+        look: "#d9b800, #a38300",
         keep_alive: false,
         script: None,
         unread: None,
+        inbox: None,
     },
     Service {
         id: "tumblr",
@@ -225,9 +266,25 @@ pub const SERVICES: &[Service] = &[
         domains: &["tumblr.com"],
         icon: include_str!("ui/icons/tumblr.svg"),
         color: "#36465d",
+        look: "#52678a, #1f2d42",
         keep_alive: false,
         script: None,
         unread: None,
+        inbox: None,
+    },
+    Service {
+        id: "telegram",
+        name: "Telegram",
+        category: CHATS,
+        home: "https://web.telegram.org/",
+        domains: &["telegram.org"],
+        icon: include_str!("ui/icons/telegram.svg"),
+        color: "#1f8fd6",
+        look: "#37aee2, #1576b8",
+        keep_alive: true,
+        script: None,
+        unread: None,
+        inbox: None,
     },
 ];
 
@@ -300,12 +357,19 @@ pub fn add_custom(address: &str) -> Option<usize> {
         domains: Box::leak(Box::new([domain])),
         icon: "",
         color,
+        look: leak(format!("{color}, color-mix(in srgb, {color}, #000 35%)")),
         keep_alive: false,
         script: None,
         unread: None,
+        inbox: None,
     }));
     CUSTOM.write().unwrap().push(service);
     Some(count() - 1)
+}
+
+/// What the id of the site at `address` was, or would be, as one that the user has added.
+pub fn custom_id(address: &str) -> Option<String> {
+    Some(format!("web:{}", site_of(parse_address(address)?.domain()?)))
 }
 
 /// The part of a host name that one owner has: "example.com" of "forum.example.com", so
@@ -474,6 +538,13 @@ impl Service {
         self.id == "messenger"
     }
 
+    /// The address of the chat at `path`, which a page has named, if it is one of this service.
+    pub fn chat_address(&self, path: &str) -> Option<String> {
+        let url = Url::parse(self.home).ok()?.join(path).ok()?;
+        let is_chat = url.path().strip_prefix(self.inbox.as_ref()?.chats).is_some_and(|rest| !rest.is_empty());
+        (is_chat && self.is_restorable(url.as_str())).then(|| url.into())
+    }
+
     /// Changes the language of the view that `init_script` draws.
     pub fn translation(&self) -> Option<String> {
         self.script.map(|_| {
@@ -631,7 +702,7 @@ mod tests {
 
     #[test]
     fn chats_are_never_searched_for_adverts() {
-        for id in ["messenger", "whatsapp", "discord", "snapchat"] {
+        for id in ["messenger", "whatsapp", "discord", "snapchat", "telegram"] {
             assert!(!service(id).hides_ads(), "{id}");
         }
         for id in ["facebook", "instagram", "x", "tiktok", "linkedin", "reddit", "youtube"] {
@@ -639,6 +710,23 @@ mod tests {
         }
         assert!(get(add_custom("adverts.example").unwrap()).hides_ads());
         assert!(!service("youtube").refuses_ad_requests() && service("messenger").refuses_ad_requests());
+    }
+
+    #[test]
+    fn only_chats_of_the_service_open_from_the_list_of_unread_ones() {
+        let (m, i) = (service("messenger"), service("instagram"));
+        assert_eq!(m.chat_address("/messages/e2ee/t/12/").as_deref(), Some("https://www.facebook.com/messages/e2ee/t/12/"));
+        assert_eq!(i.chat_address("/direct/t/34/").as_deref(), Some("https://www.instagram.com/direct/t/34/"));
+        for path in ["", "/", "/messages/", "/some.profile", "/messages/../some.profile", "//evil.test/messages/t/1", "https://evil.test/messages/t/1", "javascript:alert(1)"] {
+            assert_eq!(m.chat_address(path), None, "{path}");
+        }
+        assert_eq!(i.chat_address("/direct/t/../../accounts/logout/"), None);
+        assert_eq!(service("x").chat_address("/messages/1"), None);
+        // Each page with a list of chats belongs to its service, and its script can read them.
+        for s in SERVICES.iter().filter(|s| s.inbox.is_some()) {
+            assert!(s.is_restorable(s.inbox.as_ref().unwrap().home), "{}", s.id);
+            assert!(s.init_script().unwrap().contains("readUnread"), "{}", s.id);
+        }
     }
 
     #[test]

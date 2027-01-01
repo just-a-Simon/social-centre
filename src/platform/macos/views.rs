@@ -1,5 +1,5 @@
 //! Switching between views, and the data they leave behind.
-use crate::{i18n::Problem, log, platform::child::{PAGE_GAP, PAGE_RADIUS, SLIDE_SECONDS}, services::is_known_domain};
+use crate::{i18n::Problem, log, platform::{Room, child::{PAGE_GAP, PAGE_RADIUS, SLIDE_SECONDS, side}}, services::is_known_domain};
 use block2::RcBlock;
 use objc2::{MainThreadMarker, msg_send, rc::Retained, runtime::AnyObject, sel};
 use objc2_app_kit::{
@@ -75,16 +75,19 @@ pub fn reduce_transparency() -> bool {
     NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceTransparency()
 }
 
-/// Glides the pages down by `drawer`, which uncovers the list lying under them.
-pub fn slide<'a>(views: impl Iterator<Item = &'a WebView>, drawer: f64) -> bool {
+/// Glides the pages down or aside, which uncovers the list or the panel lying under them.
+pub fn slide<'a>(views: impl Iterator<Item = &'a WebView>, room: Room) -> bool {
     let views: Vec<_> = views.map(|view| view.webview()).collect();
     let changes = RcBlock::new(move |context: NonNull<NSAnimationContext>| {
         // SAFETY: AppKit passes a valid context for the duration of the call.
         unsafe { context.as_ref() }.setDuration(seconds(SLIDE_SECONDS));
         for view in &views {
             let view: &NSView = view;
+            // SAFETY: a plain getter.
+            let Some(window) = (unsafe { view.superview() }) else { continue };
             // The origin is the bottom left corner.
-            view.animator().setFrameOrigin(NSPoint::new(view.frame().origin.x, PAGE_GAP - drawer));
+            let x = side(window.bounds().size.width) - room.panel;
+            view.animator().setFrameOrigin(NSPoint::new(x, PAGE_GAP - room.drawer));
         }
     });
     NSAnimationContext::runAnimationGroup_completionHandler(&changes, None);

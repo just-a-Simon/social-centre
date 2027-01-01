@@ -56,6 +56,7 @@ also runs clippy and looks for known vulnerabilities in the dependencies. As pul
 | `src/watch.rs` | what is noted about each service: who is signed in, crashes, when it may sleep; when the app locks itself |
 | `src/services.rs` | list of services, added sites and the rules for addresses |
 | `src/platform/` | everything that depends on the system |
+| `src/inbox.rs`, `src/ui/inbox.js` | the unread messages of all services; `readUnread` in the script of a service finds them |
 | `src/password.rs`, `src/vault.rs` | master password, importing and storing logins |
 | `src/i18n.rs`, `src/i18n/` | languages: the list, the choice at the first start, the texts |
 | `src/ads.rs`, `src/ads/hosts.txt` | which requests are refused; `ads.rs` in `src/platform/` hands the list to the engine |
@@ -70,6 +71,8 @@ also runs clippy and looks for known vulnerabilities in the dependencies. As pul
 ## Common changes
 
 - **To add a service,** add an entry to `SERVICES` in `src/services.rs` and its icon to `src/ui/icons/`.
+- **To show the unread messages of another service,** give it an `inbox` in `src/services.rs` and a script with `readUnread`,
+  which returns `{ name, texts, time, path }` for each chat, or null while it cannot tell. `tests/ui/inbox.spec.js` shows how.
 - **To correct a translation,** edit its file in `src/i18n/`. Keep the names and what is in braces, such as `{name}`.
 - **To add a text,** add it to `en-US.json` and to all the other files; `cargo test` names what is missing.
 - **To add a language,** add its file and its entry under its continent in `LANGUAGES` in `src/i18n.rs`.

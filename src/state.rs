@@ -16,6 +16,9 @@ use std::{
 /// After how many minutes without use the app may lock itself. Zero is never.
 pub const AUTO_LOCK: &[u32] = &[0, 5, 15, 30, 60];
 
+/// How large the bar and all that opens from it may be, in percent.
+pub const SIZES: &[u32] = &[80, 90, 100, 110, 125, 150];
+
 /// Looks of the bar; `shell.html` draws them.
 pub const THEMES: &[&str] = &["classic", "waves"];
 
@@ -31,6 +34,8 @@ pub struct State {
     /// one off the bar does not sign the user out.
     pub known_sites: Vec<String>,
     pub theme: String,
+    /// One of `SIZES`.
+    pub size: u32,
     /// One of `AUTO_LOCK`.
     pub auto_lock: u32,
     /// Only those of `options::CHOICES` that the user has changed.
@@ -52,6 +57,7 @@ impl Default for State {
             custom: Vec::new(),
             known_sites: Vec::new(),
             theme: THEMES[0].into(),
+            size: 100,
             auto_lock: 0,
             options: BTreeMap::new(),
             language: None,
@@ -116,19 +122,36 @@ impl State {
                 return Ok(Self::default());
             }
         };
-        for address in &state.custom {
-            services::add_custom(address);
+        for address in state.custom.clone() {
+            if let Some(index) = services::add_custom(&address) {
+                state.adopt(&address, services::get(index).id);
+            }
         }
         state.learn_sites();
         // Earlier versions had more themes.
         if !THEMES.contains(&state.theme.as_str()) {
             state.theme = THEMES[0].into();
         }
+        if !SIZES.contains(&state.size) {
+            state.size = 100;
+        }
         if !AUTO_LOCK.contains(&state.auto_lock) {
             state.auto_lock = 0;
         }
         state.language = state.language.filter(|tag| i18n::find(tag).is_some());
         Ok(state)
+    }
+
+    /// A site that the user has added, such as web.telegram.org, may have become a service of its own since. It keeps its
+    /// place on the bar and its address.
+    fn adopt(&mut self, address: &str, id: &str) {
+        let Some(old) = services::custom_id(address).filter(|old| old != id) else { return };
+        for name in self.order.iter_mut().chain([&mut self.active]).filter(|name| **name == old) {
+            *name = id.into();
+        }
+        if let Some(url) = self.urls.remove(&old) {
+            self.urls.insert(id.into(), url);
+        }
     }
 
     pub fn save(&self, path: &Path) -> io::Result<()> {
@@ -262,6 +285,20 @@ mod tests {
         fs::remove_file(&path).unwrap();
         assert_eq!(services::get(state.order()[0]).home, "https://restart.example/a");
         assert_eq!(state.order().len(), 2);
+    }
+
+    #[test]
+    fn an_added_site_that_is_a_service_now_keeps_its_place() {
+        let path = std::env::temp_dir().join(format!("social-centre-adopted-{}.json", std::process::id()));
+        let json = r#"{"active":"web:telegram.org","order":["x","web:telegram.org"],"custom":["https://web.telegram.org/k/"],
+            "urls":{"web:telegram.org":"https://web.telegram.org/a/"},"size":70}"#;
+        fs::write(&path, json).unwrap();
+        let state = State::load(&path).unwrap();
+        fs::remove_file(&path).unwrap();
+        let telegram = services::find("telegram").unwrap();
+        assert_eq!((state.order(), state.active_index()), (vec![3, telegram], telegram));
+        assert_eq!(state.url_for(telegram), "https://web.telegram.org/a/");
+        assert_eq!(state.size, 100);
     }
 
     #[test]

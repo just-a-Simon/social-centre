@@ -102,10 +102,13 @@
   const ACTIVE = 2
   const isActive = user => at(get(at(user['$r:presence_info'])?.__resolverValue)?.['$r:status'])?.__resolverValue === ACTIVE
 
+  const isUnread = (thread, last, until) =>
+    thread.marked_as_unread === true || (Boolean(last) && !isMine(thread, last) && stamp(last) > until)
+
   const readChats = () => (threads() ?? [])
     .sort((a, b) => Boolean(b.is_pin) - Boolean(a.is_pin) || b.last_activity_timestamp_ms - a.last_activity_timestamp_ms)
     .map(thread => {
-      const last = newest(thread), mine = Boolean(last) && isMine(thread, last), time = Number(thread.last_activity_timestamp_ms)
+      const last = newest(thread), time = Number(thread.last_activity_timestamp_ms)
       return {
         id: thread.thread_key,
         name: title(thread),
@@ -114,11 +117,41 @@
         // This already says who sent it, in the language of the account.
         snippet: last?.igd_snippet || last?.text_body || '',
         time: !time ? '' : isSameDay(time, Date.now()) ? clock(time) : date(time, 'short'),
-        unread: thread.marked_as_unread === true || (Boolean(last) && !mine && stamp(last) > readUntil(thread, false)),
+        unread: isUnread(thread, last, readUntil(thread, false)),
         online: users(thread).some(isActive),
         photos: photos(thread),
       }
     })
+
+  /** For the list of unread messages of all services: all that came since we have read the chat, as far as the page knows.
+   *  Null while it has not asked for its chats, such as next to the posts. */
+  const readUnread = () => threads()?.map(thread => ({ thread, last: newest(thread), until: readUntil(thread, false) }))
+    .filter(({ thread, last, until }) => isUnread(thread, last, until))
+    .sort((a, b) => b.thread.last_activity_timestamp_ms - a.thread.last_activity_timestamp_ms)
+    .map(({ thread, last, until }) => {
+      const known = new Map([...messagesOf(thread) ?? [], ...nodes(thread.__IGDInbox__slide_messages_connection)].map(m => [m.id, m]))
+      // Whoever has answered has read what was there until then.
+      const seen = Math.max(until, ...[...known.values()].filter(m => isMine(thread, m)).map(stamp))
+      const news = [...known.values()].filter(m => !isMine(thread, m) && stamp(m) > seen && !at(m.content)?.is_reaction_action_log)
+        .sort((a, b) => stamp(a) - stamp(b))
+      const time = Number(thread.last_activity_timestamp_ms)
+      const words = message => {
+        const { text, share, summary } = readContent(message)
+        const said = text.join('\n') || [share?.title, share?.text].filter(Boolean).join('\n')
+        // What the page says by itself already names who has sent it.
+        return said && thread.is_group ? `${nameOf(at(at(message.sender)?.user_dict))}: ${said}` : said || summary
+      }
+      // One that was marked as unread by hand has nothing new.
+      const lines = (news.length ? news : [last]).filter(Boolean).map(words)
+      return {
+        name: title(thread),
+        // Without the newest one, the others would look like all there is.
+        texts: lines.at(-1) ? lines.filter(Boolean) : [],
+        time: !time ? '' : isSameDay(time, Date.now()) ? clock(time) : date(time, 'short'),
+        path: pathOf({ id: thread.thread_key }),
+      }
+    }) ?? null
+  const pathOf = ({ id }) => `/direct/t/${id}/`
 
   const PATH = /^\/direct\/(?:inbox|t\/([^/]+))\/?$/
   const chatId = () => location.pathname.match(PATH)?.[1] ?? ''
@@ -231,7 +264,7 @@
       if (!isWaiting()) return
       if (row) row.click()
       // Opening the page again would lose what is written elsewhere, so then the user has to choose.
-      else if (!losesDrafts()) return location.assign(`/direct/t/${id}/`)
+      else if (!losesDrafts()) return location.assign(pathOf({ id }))
       await until(() => !isWaiting(), 1000)
     }
   }
@@ -272,13 +305,14 @@
   }
 
   const view = chatView({
+    look: 'instagram',
     words: { asks: 'asks_plain', original: 'original_plain' },
     goHome: () => {
       const link = document.querySelector('a[href="/"]')
       if (link) link.click()
       else location.assign('/')
     },
-    isHere, chatId, readChats, readHeader, readMessages, openChat, openMessage, showsOther, takes, composer, main, form,
+    isHere, chatId, readChats, readUnread, pathOf, readHeader, readMessages, openChat, openMessage, showsOther, takes, composer, main, form,
     shows: chat => Boolean(messagesOf(threadOf(chat?.id))),
     asks: () => all('[role=dialog]').some(dialog => {
       const { width, height } = dialog.getBoundingClientRect()

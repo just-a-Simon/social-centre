@@ -2,8 +2,8 @@
 //! app always uses its own master password here.
 mod ads;
 
-use super::SecretResult;
-use crate::{BAR_HEIGHT, Msg, ads::{hosts, rules}, i18n::{Problem, text}, log, services::{self, Service}, state};
+use super::{Room, SecretResult};
+use crate::{Msg, ads::{hosts, rules}, i18n::{Problem, text}, log, services::{self, Service}, state};
 use gtk::{gdk, prelude::*};
 use muda::Menu;
 use serde_json::json;
@@ -17,22 +17,24 @@ use wry::{
 
 /// Lets GTK do the layout. Positioning child windows by hand only works on X11.
 pub struct Host {
-    column: gtk::Box,
+    /// Fills the window.
     shell: gtk::Box,
+    /// Lies on the shell, and leaves free by its margins what the bar and the things that open from it need.
     content: gtk::Box,
 }
 
 impl Host {
     pub fn new(window: &Window) -> Self {
         let row = || gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        let host = Self { column, shell: row(), content: row() };
-        host.shell.set_size_request(-1, BAR_HEIGHT as i32);
-        host.column.pack_start(&host.shell, false, true, 0);
-        host.column.pack_start(&host.content, true, true, 0);
+        let host = Self { shell: row(), content: row() };
+        // The margins at the sides do not turn around with the language of the desktop.
+        host.content.set_direction(gtk::TextDirection::Ltr);
+        let layers = gtk::Overlay::new();
+        layers.add(&host.shell);
+        layers.add_overlay(&host.content);
         let root = window.default_vbox().expect("tao creates a default box");
-        root.pack_start(&host.column, true, true, 0);
-        host.column.show();
+        root.pack_start(&layers, true, true, 0);
+        layers.show();
         host.shell.show();
         host
     }
@@ -41,7 +43,7 @@ impl Host {
         builder.build_gtk(&self.shell)
     }
 
-    pub fn build_content(&self, _window: &Window, builder: WebViewBuilder) -> Result<WebView> {
+    pub fn build_content(&self, _window: &Window, builder: WebViewBuilder, _room: Room) -> Result<WebView> {
         builder.build_gtk(&self.content)
     }
 
@@ -51,11 +53,12 @@ impl Host {
         _shell: &WebView,
         _views: impl Iterator<Item = &'a WebView>,
         locked: bool,
-        drawer: f64,
+        room: Room,
     ) -> Result<()> {
-        self.shell.set_size_request(-1, (BAR_HEIGHT + drawer) as i32);
+        self.content.set_margin_top((room.bar + room.drawer) as i32);
+        self.content.set_margin_start((-room.panel).max(0.0) as i32);
+        self.content.set_margin_end(room.panel.max(0.0) as i32);
         self.content.set_visible(!locked);
-        self.column.set_child_packing(&self.shell, locked, true, 0, gtk::PackType::Start);
         Ok(())
     }
 }
@@ -178,8 +181,8 @@ fn use_download_folder() {
     }
 }
 
-/// Nothing to animate here; the layout makes room for the list.
-pub fn slide<'a>(_views: impl Iterator<Item = &'a WebView>, _drawer: f64) -> bool {
+/// Nothing to animate here; the layout makes room for what opens.
+pub fn slide<'a>(_views: impl Iterator<Item = &'a WebView>, _room: Room) -> bool {
     false
 }
 
@@ -208,7 +211,7 @@ pub fn select_all(view: &WebView) {
 
 pub fn configure<'a>(
     builder: WebViewBuilder<'a>,
-    _index: usize,
+    _index: Option<usize>,
     _service: &Service,
     _proxy: &EventLoopProxy<Msg>,
 ) -> WebViewBuilder<'a> {

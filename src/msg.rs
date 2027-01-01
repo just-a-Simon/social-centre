@@ -2,8 +2,9 @@
 use crate::{
     i18n::{self, Language, Problem},
     options::{self, Choice},
+    inbox::Answer,
     services,
-    state::{AUTO_LOCK, THEMES},
+    state::{AUTO_LOCK, SIZES, THEMES},
     vault::Vault,
 };
 use std::path::PathBuf;
@@ -33,6 +34,22 @@ pub enum Msg {
     SelectAll,
     /// The list below the bar now takes this much height.
     Drawer(f64),
+    /// The panel with the unread messages now takes this much width.
+    Panel(f64),
+    /// Show the panel with the unread messages, or close it.
+    Inbox,
+    /// Time to look at the services again, while the panel that was opened with this number is still open.
+    ReadInboxes(u32),
+    /// What a page of this service says about its unread chats, or nothing while it cannot tell.
+    InboxRead(usize, Option<Answer>),
+    /// The hidden page with the chats of this service went somewhere outside it.
+    ReaderStrayed(usize),
+    /// A chat of this service, by its path.
+    OpenChat(usize, String),
+    /// Whether the page of this service could open the chat at this address by itself.
+    ChatOpened(usize, String, bool),
+    /// How large the bar and all that opens from it are, in percent.
+    Size(u32),
     /// The view of this service is covered by another one.
     Covered(usize),
     Unlock,
@@ -106,6 +123,7 @@ impl Msg {
             "forward" => Msg::Forward,
             "home" => Msg::Home,
             "list" => Msg::List,
+            "inbox" => Msg::Inbox,
             "select-all" => Msg::SelectAll,
             "fill" => Msg::FillLogin,
             "switch-login" => Msg::FillNextLogin,
@@ -128,7 +146,13 @@ impl Msg {
                     }
                     "auto-lock" => Msg::AutoLock(value.parse().ok().filter(|minutes| AUTO_LOCK.contains(minutes))?),
                     "language" => Msg::Language(i18n::find(value)?),
+                    "size" => Msg::Size(value.parse().ok().filter(|size| SIZES.contains(size))?),
                     "drawer" => Msg::Drawer(value.parse().ok().filter(|h| (0.0..=600.0).contains(h))?),
+                    "panel" => Msg::Panel(value.parse().ok().filter(|w| (0.0..=600.0).contains(w))?),
+                    "chat" => {
+                        let (index, path) = value.split_once(':')?;
+                        Msg::OpenChat(index.parse().ok().filter(|&index| index < services::count())?, path.into())
+                    }
                     "order" => {
                         let order: Vec<usize> =
                             value.split(',').map(str::parse).collect::<Result<_, _>>().ok()?;
@@ -152,7 +176,7 @@ mod tests {
     fn parses_commands_from_the_bar() {
         assert!(matches!(Msg::parse("order:9,0,1"), Some(Msg::Order(o)) if o == [9, 0, 1]));
         for bad in ["order:", "order:0,0", "order:0,99999", "order:a", "select:99999", "theme:cheese", "language:xx", "auto-lock:7", "auto-lock:-5", "choose:ads", "choose:ads=2", "choose:x=true",
-                    "drawer:-1", "drawer:NaN", "drawer:9999", "nonsense"] {
+                    "drawer:-1", "drawer:NaN", "drawer:9999", "panel:-1", "panel:9999", "size:0", "size:101", "chat:0", "chat:99999:/a", "nonsense"] {
             assert!(Msg::parse(bad).is_none(), "{bad}");
         }
         assert!(matches!(Msg::parse("slot:4"), Some(Msg::Slot(4))));
@@ -161,6 +185,9 @@ mod tests {
         assert!(matches!(Msg::parse("theme:waves"), Some(Msg::Theme("waves"))));
         assert!(matches!(Msg::parse("language:zh-Hans"), Some(Msg::Language(l)) if l.tag == "zh-Hans"));
         assert!(matches!(Msg::parse("drawer:300"), Some(Msg::Drawer(300.0))));
+        assert!(matches!(Msg::parse("panel:380"), Some(Msg::Panel(380.0))));
+        assert!(matches!(Msg::parse("size:125"), Some(Msg::Size(125))));
+        assert!(matches!(Msg::parse("chat:2:/direct/t/1:2/"), Some(Msg::OpenChat(2, path)) if path == "/direct/t/1:2/"));
         assert!(matches!(Msg::parse("site:https://a.pl/b:c"), Some(Msg::AddSite(a)) if a == "https://a.pl/b:c"));
     }
 }

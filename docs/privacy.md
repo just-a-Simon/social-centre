@@ -23,7 +23,7 @@ see you as they would in a browser.
 
 ## What the app keeps
 
-- The bar, the theme, the language, the time until the lock and the switches that you have chosen, the window size and the last address in each service.
+- The bar, the theme, its size, the language, the time until the lock and the switches that you have chosen, the window size and the last address in each service.
 - The domains of sites you have added yourself, also after you remove them from the bar, so that you stay signed in.
 - If the file with these gets damaged, a copy, `state.json.broken`. Until you delete it, the data of other sites is not
   cleaned up on macOS.
@@ -35,6 +35,13 @@ see you as they would in a browser.
 These are in `~/Library/Application Support/SocialCentre` on macOS, `%LOCALAPPDATA%\SocialCentre` on Windows and
 `~/.local/share/SocialCentre` on Linux. The Messenger names and chats are kept with the data of the page.
 
+## The panel with unread messages
+
+- It is made of what the pages of Messenger and Instagram show in their lists of chats. The app holds it in memory only:
+  nothing of it is written to the disk or to the log, and it is gone as soon as the app is locked.
+- If Instagram is asleep or shows something else, the app opens your inbox there, out of sight, until you close the panel.
+  Instagram sees that like any visit to the inbox. No chat is opened, so nobody is told that you have read a message.
+
 ## The one exception
 
 If you turn on **Skip sponsored parts of YouTube videos**, the app asks SponsorBlock where those parts are.
@@ -44,5 +51,5 @@ If you turn on **Skip sponsored parts of YouTube videos**, the app asks SponsorB
 
 - A service shows only its own pages and what signing in needs. Links to other sites do not open, not even in your
   browser; in our view of chats they are plain text that you can copy.
-- Pages have no way to talk to the app, except for passkey requests from the sign-in pages of Google and Apple.
+- Pages have no way to talk to the app, which only asks them, except for passkey requests from the sign-in pages of Google and Apple.
 - On macOS, data left by sites other than your services is deleted after unlocking.

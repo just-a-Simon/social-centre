@@ -1,5 +1,14 @@
 # Changes
 
+## Unreleased
+
+- **All unread messages in one place.** The speech bubble in the top right corner opens a panel with everyone who has written
+  to you on Messenger and Instagram. Three dots unfold a message, and one click opens the chat. A message that cannot be
+  shown there, such as an encrypted one without a preview, opens in its chat by itself.
+- **Telegram** is one of the built-in services. If you have added it by its address, it keeps its place on the bar.
+- **Colours of their own** for each service: on the bar, in the list, while it opens, and in the messages of Instagram.
+- **Size of the menu** from 80% to 150%, at the bottom of the list of apps.
+
 ## 0.2.0
 
 The first version to download as finished programs for macOS, Windows and Linux.

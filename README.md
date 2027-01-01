@@ -17,7 +17,7 @@ One window, one lock and nothing but social media. Runs on macOS, Windows and Li
 ![Messages in the light look: the list of chats on the left, the conversation on the right](docs/images/messages-light.png)
 
 Social Centre is one home for all your social media, not an app for a few chosen services. It brings chats, social
-networks and video together in a single desktop app: 16 services are ready to use, and you can add others by their
+networks and video together in a single desktop app: 17 services are ready to use, and you can add others by their
 address. Switch between them with a click or a shortcut, see at a glance where something new is waiting, and lock them
 all at once.
 
@@ -50,6 +50,11 @@ colleagues for business or keep in touch with people you know.
 
 The latest round of work was about messages, smooth movement and everything that testing had found.
 
+- **All unread messages in one place.** The icon in the top right corner opens a panel with everyone who has written to you
+  on Messenger and Instagram.
+- **Telegram** is one of the built-in services.
+- **Colours of their own.** Each service has its own on the bar, in the list, while it opens and in its messages.
+- **A menu as large as you like,** from 80% to 150%.
 - **Far fewer adverts.** They are now taken out of the data before a page sees them, on nine services. TikTok goes on with
   the next film, paid partnerships are hidden, and sponsored parts of YouTube videos can be skipped.
 - **Much less memory.** Services open when you choose them and close three minutes after you leave them. With eight services
@@ -72,11 +77,11 @@ The latest round of work was about messages, smooth movement and everything that
 
 ### All your social apps in one place
 
-- **16 services ready to use.**
+- **17 services ready to use.**
 
   | Chats | Social networks | Video |
   |---|---|---|
-  | Messenger, WhatsApp, Discord, Snapchat | Facebook, Instagram, X, Threads, LinkedIn, Reddit, Pinterest, Bluesky, Tumblr | TikTok, YouTube, Twitch |
+  | Messenger, WhatsApp, Telegram, Discord, Snapchat | Facebook, Instagram, X, Threads, LinkedIn, Reddit, Pinterest, Bluesky, Tumblr | TikTok, YouTube, Twitch |
 
 - **Any other one by its address.** Type it in the list of apps, and it gets an icon on the bar like the rest. Each site
   has one icon: another address of the same site opens in it.
@@ -84,6 +89,16 @@ The latest round of work was about messages, smooth movement and everything that
 - **A bar of your own.** Choose the icons and their order, and one of two themes: classic or slow black-and-white waves.
 - **Unread counts on the icons.** Chats are always counted. Other services are counted from when you open them, or from the
   start with the memory saver off.
+
+### All unread messages in one place
+
+- **Who has written, and what.** The speech bubble in the top right corner opens a panel with the unread chats of Messenger
+  and Instagram: the app, the person and the message. The number on it says how many there are.
+- **The three dots unfold a message.** Nothing is marked as read by that, as the chat itself stays closed.
+- **Straight to the chat** with one click. A message that cannot be shown in the panel, such as an encrypted one that the
+  service gives no preview of, opens there by itself.
+- **Services that are asleep are asked too,** if you are signed in: the app opens their list of chats out of sight for as
+  long as the panel is open.
 
 ### Quick to move around
 
@@ -136,7 +151,7 @@ The latest round of work was about messages, smooth movement and everything that
   themselves.
 - **No imitation of a graphics chip.** On Linux without one, pages are drawn plainly, which takes about a quarter of the
   memory and moves more smoothly.
-- **Awake when it matters.** Messenger, WhatsApp and Discord never sleep, and neither does a page with unsent text or a
+- **Awake when it matters.** Messenger, WhatsApp, Telegram and Discord never sleep, and neither does a page with unsent text or a
   chosen photo, a call, something playing, a download or an open sign-in window.
 - **Lighter videos on weaker computers.** With up to 8 GB of memory or 4 processor threads, pages are asked to play H.264,
   which nearly every graphics chip can play by itself.
@@ -212,6 +227,7 @@ on `main` in the **Actions** tab. What has changed is in the [list of changes](C
 |---|---|---|
 | Open the service with this position on the bar | ⌘1 – ⌘9 | Ctrl+1 – Ctrl+9 |
 | List of apps (selects text while you are typing) | ⌘A | Ctrl+A |
+| Unread messages | ⌘⇧N | Ctrl+Shift+N |
 | Lock | ⌘L | Ctrl+L |
 | Reload | ⌘R | Ctrl+R |
 | Back / forward | ⌘[ / ⌘] | Ctrl+[ / Ctrl+] |
@@ -230,6 +246,8 @@ on `main` in the **Actions** tab. What has changed is in the [list of changes](C
 | Fill in a login | click the key |
 | Import or delete logins | menu **Accounts**; on Windows, right-click the key |
 | Lock | click the padlock |
+| See all unread messages | click the speech bubble in the corner |
+| Read a whole message there | click it, or its three dots; once more folds it |
 
 ### The list of apps
 
@@ -241,6 +259,7 @@ on `main` in the **Actions** tab. What has changed is in the [list of changes](C
 | Add another site | type its address, such as `example.com`, and press Enter |
 | Take an app off the bar | Delete, or the cross next to it; this closes the app but does not sign you out |
 | Change the theme of the bar or the language | at the top of the list |
+| Make the bar, the list and the panel larger or smaller | **−** and **+** at the bottom of the list; a small window may allow less |
 | Lock by itself after a while | at the bottom of the list |
 | Block adverts, hide extras, save memory | **Adverts and memory** at the bottom of the list |
 | Close the list | Escape |
@@ -261,7 +280,7 @@ on `main` in the **Actions** tab. What has changed is in the [list of changes](C
 ### Filling in passwords
 
 1. Export your passwords to a CSV file from Chrome, Edge, Firefox, Safari or Apple Passwords.
-2. Choose **Accounts → Import Logins from a CSV File…**. Only logins for the 16 built-in services are kept.
+2. Choose **Accounts → Import Logins from a CSV File…**. Only logins for the 17 built-in services are kept.
 3. Let the app delete the CSV file when it offers to: it holds **all** your passwords as plain text.
 4. On a sign-in page press ⌘⇧L / Ctrl+Shift+L. With several accounts, ⌘⇧K / Ctrl+Shift+K fills in the next one.
 

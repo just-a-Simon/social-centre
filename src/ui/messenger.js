@@ -2,7 +2,7 @@
 //
 // Selectors rely on roles and data attributes, not on class names (which change with every
 // release) or on labels (which are translated). When Facebook changes, fix `readChats`,
-// `readHeader`, `readMessages`, `STATES` and, in `chats.js`, `send`.
+// `readUnread`, `readHeader`, `readMessages`, `STATES` and, in `chats.js`, `send`.
 (() => {
   if (window.top !== window || window.opener || location.hostname !== 'www.facebook.com') return
 
@@ -101,7 +101,7 @@
   try { kept = JSON.parse(localStorage.getItem(CHATS)) ?? [] } catch {}
   kept = kept.map(c => ({ ...c, snippet: '', time: '', unread: false, online: false }))
   const keepChats = chats => {
-    const text = JSON.stringify(chats.slice(0, 20).map(c => ({ id: c.id, nick: c.nick, path: new URL(c.link.href, location.href).pathname })))
+    const text = JSON.stringify(chats.slice(0, 20).map(c => ({ id: c.id, nick: c.nick, path: pathOf(c) })))
     if (text !== keptText) localStorage.setItem(CHATS, keptText = text)
   }
 
@@ -130,6 +130,18 @@
     if (chats.size) keepChats([...chats.values()])
     return (chats.size ? [...chats.values()] : kept).map(c => ({ ...c, name: names[c.id] ?? c.nick }))
   }
+
+  /** For the list of unread messages of all services. Null until Facebook has drawn its list. */
+  const readUnread = () => {
+    const list = onMessages() && chatList()
+    if (!list) return null
+    // That a chat is unread may be only a matter of its looks, which nobody tells us about.
+    for (const row of all(ROW, list)) fresh.delete(row)
+    const chats = readChats().filter(c => c.link)
+    // Of an encrypted chat there may be nothing to show.
+    return chats.length ? chats.filter(c => c.unread).map(c => ({ name: c.name, texts: [c.snippet].filter(Boolean), time: c.time, path: pathOf(c) })) : null
+  }
+  const pathOf = chat => chat.link ? new URL(chat.link.href, location.href).pathname : chat.path
 
   const main = () => document.querySelector('[role=main]')
   const log = () => main()?.querySelector('[role=log]')
@@ -278,7 +290,7 @@
     asks: pageDialog,
     chatId: () => chatId(location.pathname),
     readChats: () => chats = readChats(),
-    readHeader, readMessages, openChat, shows, showsOther, composer, main,
+    readUnread, pathOf, readHeader, readMessages, openChat, shows, showsOther, composer, main,
     nameOf: id => names[id],
     learn: learnName,
     form: box => box.closest('[role=group]') ?? main(),

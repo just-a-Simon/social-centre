@@ -3,6 +3,7 @@
 
 mod ads;
 mod i18n;
+mod inbox;
 mod log;
 mod menu;
 mod msg;
@@ -19,13 +20,15 @@ use i18n::{Language, Problem, fill, text};
 use menu::AppMenu;
 pub use msg::Msg;
 use muda::MenuEvent;
+use inbox::{Answer, Reading};
 use options::Choice;
 use password::PasswordVault;
+use platform::Room;
 use serde_json::json;
 use services::{NewWindow, unread_from_title};
 use state::State;
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     path::PathBuf,
     process::ExitCode,
     rc::Rc,
@@ -49,6 +52,8 @@ const BAR_HEIGHT: f64 = 76.0;
 /// The bar is as high there, but has less space around it.
 #[cfg(windows)]
 const BAR_HEIGHT: f64 = 68.0;
+/// The smallest window. The bar and all that opens from it fit into it in every language.
+const SMALLEST: (f64, f64) = (640.0, 480.0);
 /// Single-page apps change their address without a navigation event, so it is polled.
 const SAVE_INTERVAL: Duration = Duration::from_secs(5);
 const PAUSE_MEDIA: &str = "document.querySelectorAll('video,audio').forEach(m => m.pause())";
@@ -88,8 +93,16 @@ struct App {
     web_context: WebContext,
     window: Window,
     menu: AppMenu,
-    /// Height of the open list below the bar, or zero.
+    /// Height of the open list below the bar, or zero. In pixels of the shell, like `panel`.
     drawer: f64,
+    /// Width of the open panel with the unread messages, or zero.
+    panel: f64,
+    reading: Reading,
+    /// Hidden pages with the chats of services whose own page is closed or shows something else. Only while the panel
+    /// is open.
+    readers: HashMap<usize, WebView>,
+    /// How much larger than usual the shell is drawn.
+    scale: f64,
     strays: Attempts,
     crashes: Attempts,
     active: usize,
@@ -119,6 +132,9 @@ impl App {
         match msg {
             Msg::ShellReady => {
                 self.sync_size();
+                // Loading the shell may have set it back.
+                self.scale = 1.0;
+                self.sync_scale();
                 self.sync_shell("");
                 // Also finishes a reset that was interrupted.
                 if self.locked() && matches!(self.lock_mode(), "native" | "resetting") {
@@ -277,7 +293,7 @@ impl App {
                 self.save();
             }
             Msg::List => match &self.views[self.active] {
-                Some(view) if self.drawer == 0.0 => {
+                Some(view) if self.is_page_free() => {
                     let proxy = self.proxy.clone();
                     report(view.evaluate_script_with_callback(IS_EDITING, move |editing| {
                         let _ = proxy.send_event(Msg::ListUnlessEditing(editing == "true"));
@@ -289,14 +305,38 @@ impl App {
             Msg::ListUnlessEditing(false) => self.run_shell("toggleList()"),
             Msg::Drawer(height) => {
                 self.drawer = height;
-                if !platform::slide(self.views.iter().flatten(), height) {
-                    self.layout();
+                self.make_room();
+            }
+            Msg::Panel(width) => {
+                let was_open = self.panel > 0.0;
+                self.panel = width;
+                self.make_room();
+                if width == 0.0 {
+                    self.stop_reading();
+                } else if !was_open {
+                    let turn = self.reading.start(Instant::now());
+                    self.read_inboxes(turn);
                 }
-                if height > 0.0 {
-                    report(self.shell.focus());
-                } else {
-                    self.with_active(|v| v.focus());
+            }
+            Msg::Inbox => self.run_shell("toggleInbox()"),
+            Msg::ReadInboxes(turn) => self.read_inboxes(turn),
+            Msg::InboxRead(index, answer) => self.note_inbox(index, answer),
+            Msg::ReaderStrayed(index) => {
+                if self.readers.remove(&index).is_some() {
+                    self.inbox_failed(index, "strayed");
                 }
+            }
+            Msg::OpenChat(index, path) => self.open_chat(index, &path),
+            Msg::ChatOpened(_, _, true) => {}
+            Msg::ChatOpened(index, url, false) => {
+                if let Some(view) = &self.views[index] {
+                    report(view.load_url(&url));
+                }
+            }
+            Msg::Size(size) => {
+                self.state.size = size;
+                self.sync_scale();
+                self.save();
             }
             Msg::Loaded(index) => {
                 // Its scripts still have the language in which it was opened.
@@ -563,7 +603,8 @@ impl App {
         self.save();
         self.vault = None;
         self.gate.set_unlocked(false);
-        self.drawer = 0.0;
+        (self.drawer, self.panel) = (0.0, 0.0);
+        self.stop_reading();
         platform::close_popups(&self.window, &self.shell);
         for index in 0..self.views.len() {
             self.hide(index);
@@ -586,7 +627,7 @@ impl App {
     /// Where ⌘A should select text.
     fn focused_view(&self) -> &WebView {
         match &self.views[self.active] {
-            Some(view) if !self.locked() && self.drawer == 0.0 => view,
+            Some(view) if !self.locked() && self.is_page_free() => view,
             _ => &self.shell,
         }
     }
@@ -651,7 +692,7 @@ impl App {
                 let _ = proxy.send_event(Msg::Covered(previous));
             });
             // An open list keeps the focus until it closes, such as when the open service is taken off the bar.
-            if self.drawer == 0.0 {
+            if self.is_page_free() {
                 report(view.focus());
             }
         } else {
@@ -883,13 +924,14 @@ impl App {
         let visible = index == self.active;
         let (title, load, popup) = (self.proxy.clone(), self.proxy.clone(), self.proxy.clone());
         let gate = self.gate.clone();
+        let (room, is_page_free) = (self.room(), self.is_page_free());
         // No IPC handler here: web pages get no way to talk to the app.
         let builder = WebViewBuilder::new_with_web_context(&mut self.web_context)
             .with_back_forward_navigation_gestures(true)
             .with_accept_first_mouse(true)
             .with_visible(visible)
             // Not while the list is open, as it would close.
-            .with_focused(visible && self.drawer == 0.0)
+            .with_focused(visible && is_page_free)
             .with_permission_handler(|_| PermissionResponse::Default)
             .with_document_title_changed_handler(move |new| {
                 let _ = title.send_event(Msg::Title(index, new));
@@ -934,6 +976,7 @@ impl App {
             let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
             let script = LOADING
                 .replace("/*OPENED*/0", &now.to_string())
+                .replace("/*LOOK*/{}", &json!({ "name": service.name, "color": service.color }).to_string())
                 .replace("/*TEXTS*/{}", &i18n::section("loading").to_string());
             builder.with_initialization_script_for_main_only(script, true)
         } else {
@@ -974,8 +1017,8 @@ impl App {
             Some(script) => builder.with_initialization_script_for_main_only(script, true),
             None => builder,
         };
-        let builder = platform::configure(builder, index, service, &self.proxy);
-        let view = self.host.build_content(&self.window, builder)?;
+        let builder = platform::configure(builder, Some(index), service, &self.proxy);
+        let view = self.host.build_content(&self.window, builder, room)?;
         platform::view_created(&view, Some(index), &self.proxy);
         platform::darken(&view, self.window.theme() == Theme::Dark);
         // Only now: on Windows, requests can be blocked only by what was there before the page.
@@ -985,7 +1028,194 @@ impl App {
 
     fn layout(&self) {
         let views = self.views.iter().flatten();
-        report(self.host.layout(&self.window, &self.shell, views, self.locked(), self.drawer));
+        report(self.host.layout(&self.window, &self.shell, views, self.locked(), self.room()));
+    }
+
+    fn room(&self) -> Room {
+        let side = if i18n::current().right_to_left() { -1.0 } else { 1.0 };
+        Room { bar: BAR_HEIGHT * self.scale, drawer: self.drawer * self.scale, panel: side * self.panel * self.scale }
+    }
+
+    /// Whether nothing of ours is open beside the page, so that it can have the keyboard.
+    fn is_page_free(&self) -> bool {
+        self.drawer == 0.0 && self.panel == 0.0
+    }
+
+    /// Moves the pages for what has opened or closed, and the keyboard with them.
+    fn make_room(&mut self) {
+        if !platform::slide(self.views.iter().flatten(), self.room()) {
+            self.layout();
+        }
+        if self.is_page_free() {
+            self.with_active(|v| v.focus());
+        } else {
+            report(self.shell.focus());
+        }
+    }
+
+    /// Draws the shell as large as the user wants, and as the window allows.
+    fn sync_scale(&mut self) {
+        let size: LogicalSize<f64> = self.window.inner_size().to_logical(self.window.scale_factor());
+        let scale = scale_for(self.state.size, size.width, size.height);
+        if scale == self.scale || self.window.is_minimized() {
+            return;
+        }
+        self.scale = scale;
+        report(self.shell.zoom(scale));
+        self.run_shell(&format!("setScale({scale})"));
+        self.layout();
+    }
+
+    // ------------------------------------------------------------ Unread messages of all services
+
+    /// Asks the services on the bar for their unread chats, and opens the pages that this takes. Goes on while the panel
+    /// is open, so that new messages appear there.
+    fn read_inboxes(&mut self, turn: u32) {
+        if !self.reading.is_on(turn) {
+            return;
+        }
+        let now = Instant::now();
+        for index in self.state.order() {
+            let service = services::get(index);
+            if service.inbox.is_none() {
+                continue;
+            }
+            if self.views[index].is_none() && self.accounts[index].is_signed_out() {
+                // It was closed for that reason, and opening it again would only tell the same.
+                if !self.reading.is_settled(index) {
+                    self.note_inbox(index, Some(Answer::SignedOut));
+                }
+                continue;
+            }
+            if self.views[index].is_none() && self.reading.may_open(index) {
+                if service.keep_alive {
+                    self.open(index);
+                    self.layout();
+                } else {
+                    self.open_reader(index);
+                }
+            }
+            self.ask_inbox(index);
+            if self.reading.is_late(index, now) {
+                self.readers.remove(&index);
+                self.inbox_failed(index, "late");
+            }
+        }
+        let proxy = self.proxy.clone();
+        thread::spawn(move || {
+            thread::sleep(inbox::INTERVAL);
+            let _ = proxy.send_event(Msg::ReadInboxes(turn));
+        });
+    }
+
+    fn ask_inbox(&self, index: usize) {
+        for view in [self.views[index].as_ref(), self.readers.get(&index)].into_iter().flatten() {
+            let proxy = self.proxy.clone();
+            report(view.evaluate_script_with_callback(&inbox::SCRIPT, move |answer| {
+                let _ = proxy.send_event(Msg::InboxRead(index, inbox::parse(&answer)));
+            }));
+        }
+    }
+
+    /// Keeps the number on the icon right while the panel is closed. Asks only pages that are open anyway.
+    fn check_inboxes(&self) {
+        if !self.locked() && !self.reading.is_open() {
+            (0..self.views.len()).filter(|&index| services::get(index).inbox.is_some()).for_each(|index| self.ask_inbox(index));
+        }
+    }
+
+    fn note_inbox(&mut self, index: usize, answer: Option<Answer>) {
+        match answer {
+            Some(answer) => {
+                self.reading.settle(index);
+                let shown = match &answer {
+                    Answer::Chats(chats) => json!({ "state": "read", "chats": chats }),
+                    Answer::SignedOut => json!({ "state": "signed_out", "chats": [] }),
+                };
+                if answer == Answer::SignedOut {
+                    self.readers.remove(&index);
+                }
+                self.run_shell(&format!("setInbox({index}, {shown})"));
+            }
+            // Its page shows something else, such as the posts of Instagram. That one stays as it is.
+            None if !services::get(index).keep_alive && self.reading.may_open(index) => self.open_reader(index),
+            None => {}
+        }
+    }
+
+    /// `reason` is for the log.
+    fn inbox_failed(&mut self, index: usize, reason: &str) {
+        if self.reading.settle(index) {
+            log::warn("inbox.read.failed", json!({ "service": services::get(index).id, "reason": reason }));
+            self.run_shell(&format!("setInbox({index}, {{ state: 'failed', chats: [] }})"));
+        }
+    }
+
+    fn stop_reading(&mut self) {
+        self.reading.stop();
+        self.readers.clear();
+    }
+
+    /// Opens the list of chats of a service out of sight. Nothing can be done there, and it is closed with the panel.
+    fn open_reader(&mut self, index: usize) {
+        match self.create_reader(index) {
+            Ok(Some(view)) => {
+                self.readers.insert(index, view);
+            }
+            Ok(None) => {}
+            Err(error) => {
+                log::warn("inbox.open.failed", json!({ "service": services::get(index).id, "error": error.to_string() }));
+                self.inbox_failed(index, "open");
+            }
+        }
+    }
+
+    fn create_reader(&mut self, index: usize) -> wry::Result<Option<WebView>> {
+        let service = services::get(index);
+        let (Some(inbox), Some(script)) = (&service.inbox, service.init_script()) else { return Ok(None) };
+        let (strayed, room) = (self.proxy.clone(), self.room());
+        let builder = WebViewBuilder::new_with_web_context(&mut self.web_context)
+            .with_visible(false)
+            .with_focused(false)
+            .with_permission_handler(|_| PermissionResponse::Deny)
+            .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
+            .with_on_page_load_handler(move |event, url| {
+                if matches!(event, PageLoadEvent::Started) && !service.allows(&url) {
+                    let _ = strayed.send_event(Msg::ReaderStrayed(index));
+                }
+            })
+            .with_initialization_script_for_main_only(script, true)
+            .with_initialization_script(QUIET_WHEN_HIDDEN);
+        let builder = platform::configure(builder, None, service, &self.proxy);
+        let view = self.host.build_content(&self.window, builder, room)?;
+        platform::view_created(&view, None, &self.proxy);
+        view.load_url(inbox.home)?;
+        Ok(Some(view))
+    }
+
+    /// Goes to a chat from the list of unread ones. `path` comes from a page, so it has to lead to a chat.
+    fn open_chat(&mut self, index: usize, path: &str) {
+        let Some(url) = services::get(index).chat_address(path) else {
+            return log::warn("inbox.chat.refused", json!({ "service": services::get(index).id }));
+        };
+        if self.views[index].is_none() {
+            // It opens right there.
+            self.state.remember(index, &url);
+            return self.activate(index);
+        }
+        self.activate(index);
+        // The page itself is quicker than loading it again, and keeps what is written elsewhere.
+        let Some(view) = &self.views[index] else { return };
+        let script = format!(
+            "(() => {{ const question = {{ path: {}, opened: false }}
+            dispatchEvent(new CustomEvent('social-centre-open', {{ detail: question }}))
+            return question.opened }})()",
+            json!(path)
+        );
+        let proxy = self.proxy.clone();
+        report(view.evaluate_script_with_callback(&script, move |opened| {
+            let _ = proxy.send_event(Msg::ChatOpened(index, url.clone(), opened == "true"));
+        }));
     }
 
     /// Only the words change: pages stay open, and so does what is typed in them and on the lock screen.
@@ -1147,6 +1377,11 @@ fn forget_unlocking() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// How large to draw the shell for a `size` in percent, so that it never has less room than in the smallest window.
+fn scale_for(size: u32, width: f64, height: f64) -> f64 {
+    (f64::from(size) / 100.0).min((width / SMALLEST.0).min(height / SMALLEST.1).max(1.0))
+}
+
 fn report<T>(result: wry::Result<T>) {
     if let Err(error) = result {
         log::warn("webview.call.failed", json!({ "error": error.to_string() }));
@@ -1157,9 +1392,9 @@ fn report<T>(result: wry::Result<T>) {
 fn bar(state: &State) -> String {
     let services: Vec<_> = (0..services::count())
         .map(services::get)
-        .map(|s| json!({ "name": s.name, "icon": s.icon, "color": s.color, "home": s.home, "category": s.category }))
+        .map(|s| json!({ "name": s.name, "icon": s.icon, "color": s.color, "look": s.look, "inbox": s.inbox.is_some(), "home": s.home, "category": s.category }))
         .collect();
-    json!({ "services": services, "categories": services::CATEGORIES, "order": state.order(), "theme": state.theme, "autoLock": state.auto_lock, "autoLocks": state::AUTO_LOCK, "options": options::all() }).to_string()
+    json!({ "services": services, "categories": services::CATEGORIES, "order": state.order(), "theme": state.theme, "size": state.size, "sizes": state::SIZES, "autoLock": state.auto_lock, "autoLocks": state::AUTO_LOCK, "options": options::all() }).to_string()
 }
 
 fn shell_html(state: &State) -> String {
@@ -1210,7 +1445,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let window = platform::frame(WindowBuilder::new())
         .with_title("Social Centre")
         .with_inner_size(LogicalSize::new(state.width, state.height))
-        .with_min_inner_size(LogicalSize::new(640.0, 480.0))
+        .with_min_inner_size(LogicalSize::new(SMALLEST.0, SMALLEST.1))
         .with_maximized(state.maximized)
         .build(&event_loop)?;
 
@@ -1270,6 +1505,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         window,
         menu,
         drawer: 0.0,
+        panel: 0.0,
+        reading: Reading::default(),
+        readers: HashMap::new(),
+        scale: 1.0,
         strays: Attempts::default(),
         crashes: Attempts::default(),
         unlocking: false,
@@ -1291,6 +1530,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             Event::NewEvents(StartCause::ResumeTimeReached { .. }) => {
                 app.save();
                 (0..app.views.len()).for_each(|index| app.read_unread(index, true));
+                app.check_inboxes();
                 app.check_accounts();
                 app.check_sleepy();
                 app.check_idle();
@@ -1307,6 +1547,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             Event::WindowEvent { window_id, event, .. } if window_id == app.window.id() => {
                 match event {
                     WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+                        app.sync_scale();
                         app.layout();
                         app.sync_size();
                     }
@@ -1343,6 +1584,18 @@ mod tests {
                     assert_eq!(lock_mode(true, has_password, native, native_before), "resetting");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn the_shell_is_never_too_large_for_its_window() {
+        assert_eq!(scale_for(100, 1440.0, 920.0), 1.0);
+        assert_eq!(scale_for(150, 1440.0, 920.0), 1.5);
+        assert_eq!(scale_for(150, 800.0, 920.0), 1.25);
+        for &size in state::SIZES {
+            assert_eq!(scale_for(size, 640.0, 480.0), f64::from(size.min(100)) / 100.0);
+            // Systems may give a little less than the least.
+            assert_eq!(scale_for(size, 600.0, 400.0), f64::from(size.min(100)) / 100.0);
         }
     }
 
