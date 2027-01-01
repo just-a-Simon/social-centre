@@ -1,6 +1,8 @@
 # Changes
 
-## Unreleased
+## 0.3.0
+
+Everyone who has written to you, in one place.
 
 - **All unread messages in one place.** The speech bubble in the top right corner opens a panel with everyone who has written
   to you on Messenger and Instagram. Three dots unfold a message, and one click opens the chat. A message that cannot be
@@ -9,6 +11,10 @@
 - **Colours of their own** for each service: on the bar, in the list, while it opens, and in the messages of Instagram.
 - **Size of the menu** from 80% to 150%, at the bottom of the list of apps.
 - **No false alarm:** the words that a conversation did not open go away once it opens after all.
+- **Newer libraries** for encrypting logins and for drawing QR codes. Saved logins open as before.
+
+The programs are not signed with a certificate, so macOS and Windows warn at the first start.
+[How to install them](https://github.com/just-a-Simon/social-centre#install)
 
 ## 0.2.0
 
