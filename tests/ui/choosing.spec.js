@@ -170,6 +170,28 @@ test.describe('when the page does not react to the click', () => {
     await expect.poll(() => sent(page)).toEqual(['Do Bartka'])
   })
 
+  test('nothing says that the chat did not open once the page has moved there after all', async ({ page }) => {
+    await chat(page, 'Bartek').click()
+    await write(page, 'Do Bartka')
+    await page.evaluate(() => {
+      // The page moves at the very moment when the message comes back, before the view has noticed that it is late.
+      new MutationObserver((_, observer) => {
+        if (window.shadow.querySelector('.error').hidden) return
+        observer.disconnect()
+        window.stuck = false
+        document.querySelectorAll('[role=grid] a')[1].click()
+      }).observe(window.shadow, { subtree: true, attributeFilter: ['hidden'] })
+      window.later = 9000
+    })
+    await expect(ours(page)).toHaveValue('Do Bartka')
+    await expect.poll(() => page.evaluate(() => location.pathname)).toBe('/messages/t/2')
+    await expect(page.locator('.error')).toBeHidden()
+    await page.evaluate(() => window.arrive())
+    await expect(page.locator('.message')).toHaveText('Tu Bartek')
+    await ours(page).press('Enter')
+    await expect.poll(() => sent(page)).toEqual(['Do Bartka'])
+  })
+
   test('the chat opens even if the page is late, and the previous one can be chosen', async ({ page }) => {
     await chat(page, 'Bartek').click()
     await ours(page).fill('Do Bartka')

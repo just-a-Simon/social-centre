@@ -2,7 +2,8 @@
   //
   // The page of the service keeps running underneath. `messenger.js` and `instagram.js` read what it shows; this draws
   // it in a layer on top, and passes clicks and new messages back, so encrypted chats work. Only the unread messages leave
-  // the page, for the list of all services in the bar; see `readUnread` and `inbox.rs`. Rust passes them on and keeps none. This file is put into those two at "CHATS", so it shares their scope.
+  // the page, for the list of all services in the bar; see `readUnread` and `inbox.rs`. Rust passes them on and keeps none.
+  // This file is put into those two at "CHATS", so it shares their scope.
 
   // ---------------------------------------------------------------- Our own texts
 
@@ -718,7 +719,11 @@
       if (!here && page.goHome) custom = true
       if (app.hidden) return pause()
       chats = page.readChats()
-      if (opening && hasOpened()) opening = null
+      if (opening && hasOpened()) {
+        opening = null
+        // A message that did not wait for it may have said so. What came back stays, ready to be sent.
+        if (error.says?.textContent === 'not_opened') setError(failure = '')
+      }
       const id = opening?.id ?? page.chatId()
       const moved = id !== current
       if (moved) {

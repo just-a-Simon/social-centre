@@ -8,6 +8,7 @@
 - **Telegram** is one of the built-in services. If you have added it by its address, it keeps its place on the bar.
 - **Colours of their own** for each service: on the bar, in the list, while it opens, and in the messages of Instagram.
 - **Size of the menu** from 80% to 150%, at the bottom of the list of apps.
+- **No false alarm:** the words that a conversation did not open go away once it opens after all.
 
 ## 0.2.0
 
