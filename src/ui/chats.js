@@ -1,8 +1,8 @@
   // The view of chats that Messenger and Instagram share: the list, names and the conversation, nothing else.
   //
   // The page of the service keeps running underneath. `messenger.js` and `instagram.js` read what it shows; this draws
-  // it in a layer on top, and passes clicks and new messages back. Nothing leaves the page, so encrypted chats work, and
-  // Rust never sees a message. This file is put into those two at "CHATS", so it shares their scope.
+  // it in a layer on top, and passes clicks and new messages back, so encrypted chats work. Only the unread messages leave
+  // the page, for the list of all services in the bar; see `readUnread` and `inbox.rs`. Rust passes them on and keeps none. This file is put into those two at "CHATS", so it shares their scope.
 
   // ---------------------------------------------------------------- Our own texts
 
@@ -10,6 +10,8 @@
   let { language, direction, texts } = /*TEXTS*/{}
   // The app may have changed it since it opened this view.
   const LANGUAGE = 'social-centre-language'
+  // Questions of the app: which chats are unread, and whether the page can go to one of them. See `inbox.js` and `open_chat`.
+  const UNREAD = 'social-centre-unread', OPEN = 'social-centre-open'
   try { ({ language, direction, texts } = JSON.parse(sessionStorage.getItem(LANGUAGE)) ?? { language, direction, texts }) } catch {}
   /** Gives `e` texts by their names, such as `{ title: 'send' }`, and keeps the names for a change of language. */
   const say = (e, names) => {
@@ -130,6 +132,12 @@
       .app.light { --bg: #eeeef1; --text: #191c22; --dim: #525968; --soft: #434a58; --focus: #1a5fd8; --bad: #b3261e;
              --warn: #fff0cf; --warntext: #6b4700; --mine: #e2d3fa; --minetext: #2a1450;
              --hover: #1b1d220d; --current: #a855f726; --field: #fff; --bubble: #fff; --line: #1b1d221a; --thumb: #1b1d2238; color-scheme: only light }
+      /* Each service keeps its own colours. Those of Messenger are above. */
+      .app { --look: linear-gradient(135deg, #0a7cff, #a033ff 60%, #ff5280) }
+      .app.instagram { --look: linear-gradient(135deg, #f58529, #dd2a7b 50%, #8134af); --accent: #c9256f; --dot: #ee3a86;
+             --mine: #5a1f45; --minetext: #ffe9f4; --current: #dd2a7b38 }
+      .app.instagram.light { --mine: #fbd5e6; --minetext: #4b0f30; --current: #dd2a7b24 }
+      .back.instagram { background: #c9256f }
       * { box-sizing: border-box; margin: 0 }
       .app, .back { font: 14px/1.4 system-ui, -apple-system, sans-serif; color: var(--text); pointer-events: auto }
       .app { position: absolute; inset: 0; isolation: isolate; display: grid; grid-template-columns: minmax(240px, 340px) 1fr;
@@ -141,7 +149,10 @@
       svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block }
       .side { display: flex; flex-direction: column; min-height: 0; padding-inline-start: 8px; border-inline-end: 1px solid var(--line) }
       .top { display: flex; align-items: center; justify-content: space-between; padding-block: 16px 12px; padding-inline: 22px 14px }
-      h1 { font-size: 22px; font-weight: 700 }
+      h1 { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 700 }
+      /* The mark of the service, a drop in its colours. */
+      h1::before { content: ""; width: 14px; height: 14px; border-radius: 50% 50% 50% 4px; background: var(--look) }
+      .app[dir=rtl] h1::before { border-radius: 50% 50% 4px 50% }
       .icon { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: var(--soft); flex: none;
               transition: background-color .2s, color .2s, opacity .2s, scale .32s var(--spring) }
       .icon:hover { background-color: var(--hover); color: var(--text) }
@@ -160,6 +171,9 @@
       .bars ::-webkit-scrollbar { width: 9px }
       .bars ::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 5px; background: var(--line) content-box; background-color: var(--thumb) }
       .photo { position: relative; flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--hover) }
+      /* Something new has a ring around it, like the stories there. */
+      .instagram .unread .photo:not(.two) { background: var(--look) }
+      .instagram .unread .photo:not(.two) img { inset: 2px; width: calc(100% - 4px); height: calc(100% - 4px); border: 2px solid var(--bg) }
       .photo img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover }
       /* Two people of a group. */
       .photo.two { background: none }
@@ -174,7 +188,7 @@
       .unread .name { font-weight: 700 }
       .unread .snippet { color: var(--text); font-weight: 600 }
       .trouble { color: var(--bad) }
-      .dot { width: 10px; height: 10px; border-radius: 50%; background: #a855f7; flex: none; align-self: center; animation: pop .32s var(--spring) }
+      .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--dot, #a855f7); flex: none; align-self: center; animation: pop .32s var(--spring) }
       .online::after { content: ""; display: inline-block; width: 9px; height: 9px; margin-inline-start: 7px; border-radius: 50%; background: #31c46b }
       /* The conversation fills the pane; the header and the box for writing float over its ends. */
       .talk { position: relative; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; min-height: 0 }
@@ -303,11 +317,11 @@
     const closed = el('div', { className: 'files', hidden: true })
     const dock = el('div', { className: 'dock' }, error, filesBar, closed, form)
     const talk = el('div', { className: 'talk' }, head, messagesBox, dock)
-    const app = el('div', { className: 'app', lang: language, dir: direction },
+    const app = el('div', { className: `app ${page.look ?? ''}`, lang: language, dir: direction },
       el('div', { className: 'side' },
         el('div', { className: 'top' }, say(el('h1'), { textContent: 'chats' }), el('div', { className: 'buttons' }, home, original)), search, chatsBox),
       talk)
-    const back = say(el('button', { className: 'back', dir: direction, type: 'button', onclick: () => setCustom(true) }), { textContent: 'back' })
+    const back = say(el('button', { className: `back ${page.look ?? ''}`, dir: direction, type: 'button', onclick: () => setCustom(true) }), { textContent: 'back' })
     root.append(app, back)
     app.classList.toggle('bars', !/^Mac/.test(navigator.platform))
 
@@ -797,6 +811,15 @@
       app.lang = language
       app.dir = back.dir = direction
       for (const e of all('*', root)) if (e.says) say(e, {})
+    })
+
+    addEventListener(UNREAD, ({ detail }) => { detail.chats = page.readUnread() })
+    addEventListener(OPEN, ({ detail }) => {
+      const chat = page.isHere() && page.readChats().find(c => page.pathOf(c) === detail.path)
+      if (!chat) return
+      detail.opened = custom = true
+      draw()
+      choose(chat)
     })
 
     /** Puts text into our box, where the cursor was. */

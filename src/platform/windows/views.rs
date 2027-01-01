@@ -1,14 +1,14 @@
 //! How pages look and move inside the window: rounded corners, making room for the list, switching.
-use crate::{BAR_HEIGHT, platform::child::PAGE_RADIUS};
+use crate::platform::{Room, child::{PAGE_GAP, PAGE_RADIUS}};
 use std::{cell::RefCell, collections::HashMap};
 use windows::{
     Win32::{
-        Foundation::{HWND, POINT, RECT},
-        Graphics::Gdi::{CreateRoundRectRgn, GetWindowRgnBox, MapWindowPoints, RGN_ERROR, SetWindowRgn},
+        Foundation::{HWND, RECT},
+        Graphics::Gdi::{CreateRoundRectRgn, GetWindowRgnBox, RGN_ERROR, SetWindowRgn},
         UI::{
             HiDpi::GetDpiForWindow,
             WindowsAndMessaging::{
-                GetClientRect, GetParent, HWND_TOP, KillTimer, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetTimer,
+                GetClientRect, HWND_TOP, KillTimer, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetTimer,
                 SetWindowPos,
             },
         },
@@ -44,25 +44,17 @@ pub fn resized(view: &WebView) {
     }
 }
 
-/// Moves the pages down by `drawer`, which uncovers the list lying under them, or back. In one step: a timer of Windows
+/// Moves the pages down or aside, which uncovers the list or the panel lying under them, or back. In one step: a timer of Windows
 /// moves them about 60 times in a second, which looks rough on a quick display and only keeps the list waiting.
-pub fn slide<'a>(views: impl Iterator<Item = &'a WebView>, drawer: f64) -> bool {
+pub fn slide<'a>(views: impl Iterator<Item = &'a WebView>, room: Room) -> bool {
     for page in views.filter_map(container) {
         // SAFETY: the page belongs to a view that is open.
         let _ = unsafe {
-            let y = pixels(page, BAR_HEIGHT + drawer);
-            SetWindowPos(page, None, place(page).x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)
+            let (x, y) = (pixels(page, PAGE_GAP - room.panel), pixels(page, room.bar + room.drawer));
+            SetWindowPos(page, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)
         };
     }
     true
-}
-
-/// Where a page lies in the window.
-fn place(page: HWND) -> POINT {
-    let mut corner = [POINT::default()];
-    // SAFETY: writes only to the local variable.
-    unsafe { MapWindowPoints(Some(page), GetParent(page).ok(), &mut corner) };
-    corner[0]
 }
 
 /// How long a page that was hidden may take to draw itself: about three pictures on a common display.

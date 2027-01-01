@@ -68,18 +68,18 @@ pub fn memory() -> Option<u64> {
 
 pub fn configure<'a>(
     builder: WebViewBuilder<'a>,
-    index: usize,
+    index: Option<usize>,
     service: &Service,
     proxy: &EventLoopProxy<Msg>,
 ) -> WebViewBuilder<'a> {
+    let builder = builder.with_user_agent(user_agent()).with_background_throttling(if service.keep_alive {
+        BackgroundThrottlingPolicy::Disabled
+    } else {
+        BackgroundThrottlingPolicy::Throttle
+    });
+    let Some(index) = index else { return builder };
     let (proxy, started, files) = (proxy.clone(), proxy.clone(), proxy.clone());
     builder
-        .with_user_agent(user_agent())
-        .with_background_throttling(if service.keep_alive {
-            BackgroundThrottlingPolicy::Disabled
-        } else {
-            BackgroundThrottlingPolicy::Throttle
-        })
         .with_on_web_content_process_terminate_handler(move || {
             let _ = proxy.send_event(Msg::Crashed(index));
         })

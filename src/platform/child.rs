@@ -1,5 +1,5 @@
 //! Layout for systems where web views are positioned by hand inside the window.
-use crate::BAR_HEIGHT;
+use super::Room;
 use tao::{
     dpi::{LogicalPosition, LogicalSize},
     window::Window,
@@ -27,40 +27,40 @@ impl Host {
         builder.with_bounds(bounds(window)).build_as_child(window)
     }
 
-    pub fn build_content(&self, window: &Window, builder: WebViewBuilder) -> Result<WebView> {
-        builder.with_bounds(page_bounds(window, 0.0)).build_as_child(window)
+    pub fn build_content(&self, window: &Window, builder: WebViewBuilder, room: Room) -> Result<WebView> {
+        builder.with_bounds(page_bounds(window, room)).build_as_child(window)
     }
 
-    /// The bar and its list lie under the pages, ready to be uncovered.
+    /// The bar and what opens from it lie under the pages, ready to be uncovered.
     pub fn layout<'a>(
         &self,
         window: &Window,
         shell: &WebView,
         views: impl Iterator<Item = &'a WebView>,
         _locked: bool,
-        drawer: f64,
+        room: Room,
     ) -> Result<()> {
         shell.set_bounds(bounds(window))?;
         for view in views {
-            view.set_bounds(page_bounds(window, drawer))?;
+            view.set_bounds(page_bounds(window, room))?;
             super::resized(view);
         }
         Ok(())
     }
 }
 
-/// Where a page goes. The open list pushes it down without changing its size.
-fn page_bounds(window: &Window, drawer: f64) -> Rect {
+/// Where a page goes. The open list pushes it down, and the open panel aside, without changing its size.
+fn page_bounds(window: &Window, room: Room) -> Rect {
     let size = window.inner_size().to_logical::<f64>(window.scale_factor());
     let side = side(size.width);
     Rect {
-        position: LogicalPosition::new(side, BAR_HEIGHT + drawer).into(),
-        size: LogicalSize::new(size.width - 2.0 * side, (size.height - BAR_HEIGHT - PAGE_GAP).max(1.0)).into(),
+        position: LogicalPosition::new(side - room.panel, room.bar + room.drawer).into(),
+        size: LogicalSize::new(size.width - 2.0 * side, (size.height - room.bar - PAGE_GAP).max(1.0)).into(),
     }
 }
 
 /// Space at the sides of the bar and the page; the same as `--side` in `shell.html`.
-fn side(width: f64) -> f64 {
+pub fn side(width: f64) -> f64 {
     if cfg!(windows) { PAGE_GAP } else { (width * 0.02).clamp(PAGE_GAP, 36.0) }
 }
 
@@ -81,8 +81,10 @@ mod tests {
     #[test]
     fn the_page_matches_its_frame() {
         let shell = include_str!("../ui/shell.html");
-        let side_there = if cfg!(windows) { format!("{PAGE_GAP}px") } else { format!("clamp({PAGE_GAP}px, 2vw, 36px)") };
-        assert!(shell.contains(&format!("--side: {side_there}; --below: {PAGE_GAP}px; --round: {PAGE_RADIUS}px;")));
+        // The size of the menu changes neither of them, and it is the scale of all that the shell measures.
+        let scaled = |length: f64| format!("calc({length}px / var(--scale))");
+        let side_there = if cfg!(windows) { scaled(PAGE_GAP) } else { format!("clamp({}, 2vw, {})", scaled(PAGE_GAP), scaled(36.0)) };
+        assert!(shell.contains(&format!("--side: {side_there}; --below: {}; --round: {};", scaled(PAGE_GAP), scaled(PAGE_RADIUS))));
         assert!(shell.contains(&format!("transform {}s ease-in-out", SLIDE_SECONDS.to_string().trim_start_matches('0'))));
         assert_eq!([640.0, 1440.0, 3000.0].map(side), if cfg!(windows) { [4.0; 3] } else { [14.0, 28.8, 36.0] });
     }

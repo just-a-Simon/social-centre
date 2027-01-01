@@ -20,6 +20,10 @@
     if (/^\/(login|signin|uas\/login|authwall)\b/.test(location.pathname)) return true
     // WhatsApp's screen with the QR code.
     if (document.querySelector('[data-testid^=link_device_qr]')) return true
+    // Those of Telegram, in both of its versions: a QR code, or the number of a phone.
+    if (location.hostname === 'web.telegram.org') {
+      return [...document.querySelectorAll('#auth-pages, #auth-qr-form, #auth-phone-number-form')].some(visible)
+    }
     // The buttons of Reddit, TikTok and Twitch say what they are in every language.
     const button = '#login-button, #header-login-button, #top-right-action-bar-login-button, [data-a-target=login-button]'
     if ([...document.querySelectorAll(button)].some(visible)) return true

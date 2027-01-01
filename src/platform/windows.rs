@@ -265,10 +265,11 @@ pub fn select_all(view: &WebView) {
 
 pub fn configure<'a>(
     builder: WebViewBuilder<'a>,
-    index: usize,
+    index: Option<usize>,
     _service: &Service,
     proxy: &EventLoopProxy<Msg>,
 ) -> WebViewBuilder<'a> {
+    let Some(index) = index else { return builder };
     let (proxy, started) = (proxy.clone(), proxy.clone());
     builder
         // Keep Edge's own ⟨Ctrl+P⟩, ⟨F5⟩ and similar shortcuts.
@@ -349,6 +350,7 @@ fn shortcut(key: u32, shift: bool) -> Option<String> {
         (0x4C, true) => "fill",          // L
         (0x4B, true) => "switch-login",  // K
         (0x48, true) => "home",          // H
+        (0x4E, true) => "inbox",         // N
         (0x51, false) => "quit",         // Q
         (0x52, false) => "reload",       // R
         (0xDB, false) => "back",         // [

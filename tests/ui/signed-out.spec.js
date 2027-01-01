@@ -13,6 +13,8 @@ for (const [name, url, html, want] of [
   ['a guest on YouTube', 'https://www.youtube.com/results', '<script>ytcfg = { get: () => false }</script><input name=search_query value=kot>', true],
   ['a guest on the first page of YouTube', 'https://www.youtube.com/', '<script>ytcfg = { get: () => false }</script>', true],
   ['a guest on a channel', 'https://www.youtube.com/@watch/shorts', '<script>ytcfg = { get: () => false }</script>', true],
+  ['the QR code of Telegram', 'https://web.telegram.org/a/', '<div id=auth-qr-form>Log in to Telegram by QR Code</div>', true],
+  ['the other version of Telegram', 'https://web.telegram.org/k/', '<div id=auth-pages>Log in</div>', true],
   ['a video on another site', 'https://www.reddit.com/watch?v=1', '<button>Log In</button>', true],
 
   ['a guest with a video', 'https://www.youtube.com/watch?v=1', '<script>ytcfg = { get: () => false }</script>', null],
@@ -25,6 +27,7 @@ for (const [name, url, html, want] of [
   ['a draft in a shadow root', 'https://www.reddit.com/r/x', '<button>Log In</button><div id=h></div><script>h.attachShadow({ mode: "open" }).innerHTML = "<textarea>szkic</textarea>"</script>', null],
   ['an empty field for a code', 'https://x.com/i/flow/verify', '<input autocomplete=one-time-code><a href=/x>Sign in</a>', null],
 
+  ['someone signed in to Telegram', 'https://web.telegram.org/k/', '<div id=auth-pages style="display: none">Log in</div><div id=page-chats>Anna</div>', false],
   ['a page of someone signed in', 'https://www.threads.com/', '<button>Post</button>', false],
   ['someone signed in with a video', 'https://www.youtube.com/watch?v=1', '<script>ytcfg = { get: () => true }</script>', false],
   ['a link to another site', 'https://www.reddit.com/r/x', '<a href="https://a.example">Log in</a>', false],
