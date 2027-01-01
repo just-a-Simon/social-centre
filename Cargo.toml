@@ -33,7 +33,7 @@ base64 = "0.23"
 btleplug = "0.11.8"    # same version as webauthn-authenticator-rs uses
 dispatch2 = "0.3.1"
 flate2 = "1"
-qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 sha2 = "0.11"
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
 webauthn-authenticator-rs = { version = "0.6.3", features = ["cable"] }
