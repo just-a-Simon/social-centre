@@ -6,11 +6,11 @@ description = "Your messengers and social media in one window, behind one lock"
 license = "MIT"
 
 [dependencies]
-argon2 = "0.5"
-chacha20poly1305 = "0.10"
+argon2 = "0.6"
+chacha20poly1305 = "0.11"
 csv = "1.4"
 dirs = "7"
-getrandom = "0.3"
+getrandom = "0.4"
 idna = "1.1"    # already used by url
 muda = "0.22.3"
 serde = { version = "1.0.230", features = ["derive"] }
