@@ -29,7 +29,6 @@
     "talk_delivered": "配信済み",
     "talk_read": "既読",
     "talk_asks": "{name}が入力を求めています(暗号化されたチャットのPINなど)。",
-    "talk_not_ready": "会話の準備がまだできていません。",
     "talk_unsure": "メッセージが送信されたかどうか分かりません。元のページで確認してください。",
     "talk_failed": "未配信",
     "size": "メニューの大きさ",

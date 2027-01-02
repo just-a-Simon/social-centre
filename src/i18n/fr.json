@@ -29,7 +29,6 @@
     "talk_delivered": "Distribué",
     "talk_read": "Lu",
     "talk_asks": "{name} demande quelque chose, par exemple le code PIN des discussions chiffrées.",
-    "talk_not_ready": "La conversation n’est pas encore prête.",
     "talk_unsure": "Impossible de savoir si le message a été envoyé. Vérifiez dans la vue d’origine.",
     "talk_failed": "Non distribué",
     "size": "Taille du menu",

@@ -29,7 +29,6 @@
     "talk_delivered": "已送達",
     "talk_read": "已讀",
     "talk_asks": "{name} 需要你輸入內容，例如加密聊天的 PIN 碼。",
-    "talk_not_ready": "對話尚未準備好。",
     "talk_unsure": "不確定訊息是否已傳送。請在原始頁面中查看。",
     "talk_failed": "未送達",
     "size": "選單大小",

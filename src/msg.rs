@@ -38,8 +38,6 @@ pub enum Msg {
     Panel(f64),
     /// Show the panel with the unread messages, or close it.
     Inbox,
-    /// Time to look at the services again, while the panel that was opened with this number is still open.
-    ReadInboxes(u32),
     /// What a page of this service says about its unread chats, or nothing while it cannot tell. True for its own page,
     /// and not one that was opened only to ask.
     InboxRead(usize, bool, Option<Answer>),
@@ -47,17 +45,18 @@ pub enum Msg {
     Talk(usize, String),
     /// The small window goes back to the list.
     TalkClosed,
-    /// Time to look at the conversation with this number again.
-    ReadTalk(u32),
-    TalkRead(u32, Option<inbox::Talk>),
-    /// Whether the page could open the conversation with this number by itself.
-    TalkOpened(u32, bool),
+    /// What the page of this service says about the chat at this path.
+    TalkRead(usize, String, Option<inbox::Talk>),
+    /// Whether the page of this service could open the chat at this path by itself.
+    TalkOpened(usize, String, bool),
     /// Send a message from the small window: the service, the path of the chat, a key for the answer, and the text.
     Say(usize, String, String, Zeroizing<String>),
     /// Whether the page has taken the message with this key.
     Said(String, bool),
     /// The hidden page with the chats of this service went somewhere outside it.
     ReaderStrayed(usize),
+    #[cfg_attr(windows, allow(dead_code))]
+    ReaderCrashed(usize),
     /// A chat of this service, by its path.
     OpenChat(usize, String),
     /// Whether the page of this service could open the chat at this address by itself.

@@ -804,8 +804,10 @@
     // What did not go out stays in sight, even if the chat has nothing new.
     const known = new Set(chats.map(([i, { path }]) => idOf(i, path)))
     chats.unshift(...[...talks.values()].filter(({ id, news }) => news && !known.has(id)).map(({ i, chat }) => [i, chat]))
-    mail.querySelector('.badge').textContent = count > 99 ? '99+' : count || ''
-    mail.ariaLabel = count ? fillIn('unread', { name: texts.inbox, count }) : texts.inbox
+    // Something that did not go out is more urgent than any number.
+    const isTrouble = document.body.classList.contains('unlocked') && [...talks.values()].some(({ news }) => news)
+    mail.querySelector('.badge').textContent = isTrouble ? '!' : count > 99 ? '99+' : count || ''
+    mail.ariaLabel = isTrouble ? `${texts.inbox}: ${texts.talk_failed}` : count ? fillIn('unread', { name: texts.inbox, count }) : texts.inbox
     inbox.querySelector('h2 span').textContent = count || ''
     inbox.classList.toggle('asking', asked.some(i => asking.has(i)))
     if (!inboxing) return
@@ -912,9 +914,7 @@
   /** Keeps what is written. What is on its way is still sent. */
   const leaveTalk = () => {
     if (!talk) return
-    talk.draft = talkInput.value
-    // The page had no time to take these.
-    giveBack(talk, talk.pending.filter(message => !message.taken), texts.talk_not_ready)
+    talk.draft = document.body.classList.contains('unlocked') ? talkInput.value : talk.news ? talkInput.value : ''
     talk = answer = null
     talkBox.inert = true
     inbox.querySelector('h2').inert = unread.inert = false
@@ -992,47 +992,41 @@
       fitInput()
     } else to.draft = [text, to.draft].filter(Boolean).join('\n')
   }
-  const handOver = ({ i, chat }, message) => {
-    message.taken = true
-    send('say:' + JSON.stringify([i, chat.path, message.key, message.text]))
-  }
   const say = () => {
     const text = talkInput.value.trim()
     if (!text || !talk) return
     talk.news = ''
+    drawInbox()
     talkInput.value = ''
     fitInput()
-    const message = { key: `${Date.now().toString(36)}-${++lastKey}`, text, state: 'sending', since: Date.now(), known: new Set(answer?.messages.map(({ id }) => id)) }
+    const message = { key: `${Date.now().toString(36)}-${++lastKey}`, text, state: 'sending', since: 0, known: new Set(answer?.messages.map(({ id }) => id)) }
     talk.pending.push(message)
-    handOver(talk, message)
+    send('say:' + JSON.stringify([talk.i, talk.chat.path, message.key, text]))
     drawTalk()
     lines.scrollTop = lines.scrollHeight
   }
-  /** Called from Rust: the page was not there yet to take the message. It is asked again with the next look. */
-  const notSaid = key => {
-    for (const { pending } of talks.values()) for (const message of pending) if (message.key === key) message.taken = false
-  }
-  /** Called from Rust, as long as the window is open or something is on its way. */
-  const setTalk = (i, path, now) => {
-    const at = talks.get(idOf(i, path))
-    if (!at) return
-    const late = []
-    for (const message of at.pending) {
-      const [, state, why] = now.said.find(([key]) => key === message.key) ?? []
-      if (state === 'failed') giveBack(at, [message], why)
+  /** Called from Rust: what became of messages, whichever conversation is open, or none. It tells of each one in the end. */
+  const setSaid = news => {
+    for (const [key, state, why] of news) for (const at of talks.values()) {
+      const message = at.pending.find(message => message.key === key)
+      if (!message) continue
+      if (state === 'failed') giveBack(at, [message], why || texts.talk_unsure)
       else if (state === 'sent' && message.state !== 'sent') Object.assign(message, { state: 'sent', since: Date.now() })
-      else if (!state && !message.taken && now.ready) handOver(at, message)
-      if (message.state === 'sending' && Date.now() - message.since > 30000) late.push(message)
     }
-    giveBack(at, late.filter(message => at.pending.includes(message)), texts.talk_unsure)
-    // The page shows it now, so ours can go. Or it cannot be recognised there, and would stay for ever.
-    // Each of its messages stands for one of ours, as people do write the same twice.
-    at.pending = at.pending.filter(({ state, text, known, since }) => {
-      const found = now.messages.find(m => m.mine && !m.id.startsWith('out ') && !known.has(m.id) && !at.found.has(m.id) && same(m.text, text))
-      if (found) at.found.add(found.id)
-      return !found && !(state === 'sent' && Date.now() - since > 6000)
+    if (talk) drawTalk()
+    drawInbox()
+  }
+  /** Called from Rust, as long as the window is open. */
+  const setTalk = (i, path, now) => {
+    if (!talk || talk.id !== idOf(i, path)) return
+    const { found } = talk
+    // The page shows it now, so ours can go. Each of its messages stands for one of ours, as people do write the same
+    // twice. Or it cannot be recognised there, and would stay for ever.
+    talk.pending = talk.pending.filter(({ state, text, known, since }) => {
+      const shown = now.messages.find(m => m.mine && !m.id.startsWith('out ') && !known.has(m.id) && !found.has(m.id) && same(m.text, text))
+      if (shown) found.add(shown.id)
+      return !shown && !(state === 'sent' && Date.now() - since > 6000)
     })
-    if (at !== talk) return drawInbox()
     answer = now
     drawTalk()
   }
@@ -1272,7 +1266,8 @@
       closeInbox()
       // Nobody may read them from behind the lock.
       inboxes.clear()
-      talks.clear()
+      // Only what is on its way or has failed is kept, out of sight, to tell of it afterwards.
+      for (const [id, { pending, news }] of talks) if (!pending.length && !news) talks.delete(id)
       talkInput.value = ''
       lines.replaceChildren()
       lines.nodes = new Map()
@@ -1282,13 +1277,14 @@
       drawInbox()
     }
     else if (titleless) setTimeout(drawAhead, 1000)
+    drawInbox()
     fit()
     animate()
     error.textContent = message
     // Only works once the form is visible.
     if (locked) (mode === 'create' || mode === 'password' ? password : unlock).focus()
   }
-  const setBusy = () => { busy = unlock.disabled = true; drawLock() }
+  const setBusy = () => { talks.clear(); busy = unlock.disabled = true; drawLock() }
   /** Changes only words, so that nothing that is typed gets lost. */
   const setLanguage = now => {
     ;({ language, direction, texts } = now)

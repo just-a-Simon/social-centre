@@ -4,7 +4,7 @@ mod views;
 
 pub use super::child::Host;
 pub use views::{resized, show_instead, slide};
-use super::SecretResult;
+use super::{Page, SecretResult};
 use crate::{Msg, ads::{hosts, is_ad, patterns}, i18n::{self, Problem}, services::{self, Service}, state};
 use muda::{ContextMenu, Menu, Submenu};
 use std::{
@@ -265,11 +265,11 @@ pub fn select_all(view: &WebView) {
 
 pub fn configure<'a>(
     builder: WebViewBuilder<'a>,
-    index: Option<usize>,
+    page: Page,
     _service: &Service,
     proxy: &EventLoopProxy<Msg>,
 ) -> WebViewBuilder<'a> {
-    let Some(index) = index else { return builder };
+    let Page::Service(index) = page else { return builder };
     let (proxy, started) = (proxy.clone(), proxy.clone());
     builder
         // Keep Edge's own ⟨Ctrl+P⟩, ⟨F5⟩ and similar shortcuts.
@@ -285,9 +285,11 @@ pub fn configure<'a>(
 }
 
 /// WebView2 receives the keyboard directly, so menu shortcuts have to be caught here.
-pub fn view_created(view: &WebView, index: Option<usize>, proxy: &EventLoopProxy<Msg>) {
-    if let Some(index) = index {
-        watch_for_crashes(view, index, proxy.clone());
+pub fn view_created(view: &WebView, page: Option<Page>, proxy: &EventLoopProxy<Msg>) {
+    if let Some(page) = page {
+        watch_for_crashes(view, page, proxy.clone());
+    }
+    if let Some(Page::Service(index)) = page {
         let service = services::get(index);
         if service.refuses_ad_requests()
             && let Err(error) = ads::attach(view, patterns(hosts()), |url| is_ad(hosts(), url, |host| service.owns_host(host)))
@@ -322,7 +324,7 @@ pub fn view_created(view: &WebView, index: Option<usize>, proxy: &EventLoopProxy
     }
 }
 
-fn watch_for_crashes(view: &WebView, index: usize, proxy: EventLoopProxy<Msg>) {
+fn watch_for_crashes(view: &WebView, page: Page, proxy: EventLoopProxy<Msg>) {
     let handler = ProcessFailedEventHandler::create(Box::new(move |_, args| {
         let Some(args) = args else { return Ok(()) };
         let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
@@ -330,7 +332,7 @@ fn watch_for_crashes(view: &WebView, index: usize, proxy: EventLoopProxy<Msg>) {
         unsafe { args.ProcessFailedKind(&mut kind)? };
         // Other processes, such as the one for graphics, are restarted by WebView2.
         if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED {
-            let _ = proxy.send_event(Msg::Crashed(index));
+            let _ = proxy.send_event(page.crashed());
         }
         Ok(())
     }));

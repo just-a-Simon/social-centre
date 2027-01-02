@@ -30,4 +30,23 @@ pub struct Room {
     pub panel: f64,
 }
 
+/// What a view shows, for news of the system about it.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Page {
+    /// A service, by its index in `services`.
+    Service(usize),
+    /// The chats of a service, opened out of sight only for the panel.
+    Reader(usize),
+}
+
+impl Page {
+    #[cfg_attr(not(any(target_os = "macos", target_os = "linux", target_os = "windows")), allow(dead_code))]
+    fn crashed(self) -> crate::Msg {
+        match self {
+            Page::Service(index) => crate::Msg::Crashed(index),
+            Page::Reader(index) => crate::Msg::ReaderCrashed(index),
+        }
+    }
+}
+
 pub type SecretResult<T> = Result<T, Box<dyn std::error::Error>>;

@@ -41,10 +41,14 @@ const K = `<style>.tab { display: none } .tab.active { display: block }</style>
 // What both do with a conversation: the box takes a paste like an editor does, and the button sends what is in it.
 const TALK = `<script>
   Object.assign(telegram, { sent: [], delay: 50, broken: false, lines: [['1', false, 'Będziesz jutro?']], id: '' })
+  // For everyone, or for one person.
+  const isBroken = () => telegram.broken === true || telegram.broken === telegram.id
+  const execCommand = document.execCommand
+  document.execCommand = function (...args) { return !isBroken() && execCommand.apply(this, args) }
   window.talk = id => { telegram.id = id; document.querySelector('.talk')?.remove(); document.body.insertAdjacentHTML('beforeend', frame(id, telegram.lines.map(line).join('')))
     const box = document.querySelector('[contenteditable=true]'), button = document.querySelector('.talk button'), note = () => button.classList.toggle('send', box.textContent !== '')
-    box.addEventListener('paste', e => { e.preventDefault(); if (telegram.broken) return; box.textContent = e.clipboardData.getData('text/plain'); note() })
-    box.addEventListener('beforeinput', e => { if (telegram.broken) e.preventDefault() })
+    box.addEventListener('paste', e => { e.preventDefault(); if (isBroken()) return; box.textContent = e.clipboardData.getData('text/plain'); note() })
+    box.addEventListener('beforeinput', e => { if (isBroken()) e.preventDefault() })
     box.addEventListener('input', note)
     button.addEventListener('click', () => { const text = box.textContent; setTimeout(() => {
       telegram.sent.push([telegram.id, text]); telegram.lines.push([String(telegram.lines.length + 1), true, text, true]); box.textContent = ''; note()

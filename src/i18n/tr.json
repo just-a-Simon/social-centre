@@ -29,7 +29,6 @@
     "talk_delivered": "Teslim edildi",
     "talk_read": "Okundu",
     "talk_asks": "{name} bir şey soruyor, örneğin şifreli sohbetlerin PIN’ini.",
-    "talk_not_ready": "Konuşma henüz hazır değil.",
     "talk_unsure": "Mesajın gönderilip gönderilmediği bilinmiyor. Özgün görünümde kontrol edin.",
     "talk_failed": "Teslim edilmedi",
     "size": "Menü boyutu",

@@ -29,7 +29,6 @@
     "talk_delivered": "Dostarczono",
     "talk_read": "Odczytano",
     "talk_asks": "{name} o coś pyta, np. o kod PIN do szyfrowanych rozmów.",
-    "talk_not_ready": "Rozmowa nie jest jeszcze gotowa.",
     "talk_unsure": "Nie wiadomo, czy wiadomość wyszła. Sprawdź w oryginalnym widoku.",
     "talk_failed": "Nie dostarczono",
     "size": "Rozmiar menu",

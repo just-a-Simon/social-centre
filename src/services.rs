@@ -543,7 +543,13 @@ impl Service {
     pub fn chat_address(&self, path: &str) -> Option<String> {
         let url = Url::parse(self.home).ok()?.join(path).ok()?;
         let place = url.fragment().map_or_else(|| url.path().to_owned(), |fragment| format!("{}#{fragment}", url.path()));
-        let is_chat = self.inbox.as_ref()?.chats.iter().any(|&start| place.len() > start.len() && place.starts_with(start));
+        let is_number = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+        let is_chat = self.inbox.as_ref()?.chats.iter().any(|&start| match place.strip_prefix(start) {
+            // After "#" pages take orders of all kinds, such as links to open. A chat has a number there.
+            Some(rest) if start.ends_with('#') => is_number(rest.strip_prefix('-').unwrap_or(rest)),
+            Some(rest) => !rest.is_empty(),
+            None => false,
+        });
         (is_chat && self.is_restorable(url.as_str())).then(|| url.into())
     }
 
@@ -727,7 +733,7 @@ mod tests {
         let t = service("telegram");
         assert_eq!(t.chat_address("/a/#-100123").as_deref(), Some("https://web.telegram.org/a/#-100123"));
         assert_eq!(t.chat_address("/k/#42").as_deref(), Some("https://web.telegram.org/k/#42"));
-        for path in ["/a/", "/a/#", "/z/#42", "#42", "//evil.test/a/#42"] {
+        for path in ["/a/", "/a/#", "/a/#-", "/z/#42", "#42", "//evil.test/a/#42", "/k/#?tgaddr=tg://resolve", "/a/#42?x", "/k/#@someone"] {
             assert_eq!(t.chat_address(path), None, "{path}");
         }
         // Each page with a list of chats belongs to its service, and its script can read them.

@@ -115,13 +115,19 @@
     for (const type of ['mousedown', 'mouseup', 'click'])
       e.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, composed: true, view: window, detail: 1 }))
   }
+  const pressRow = (page, row) => { if (row) press(page.button ? row.querySelector(page.button) : row) }
   const openChat = path => {
     const page = version(), [pathname, id] = path.split('#')
     if (!page || pathname !== location.pathname) return false
     // Whoever unlocks it finds the chat in the list.
     if (isLocked()) return true
+    // What is on its way goes first: another chat in between would stop it.
+    if (busy) {
+      next = path
+      return true
+    }
     const row = rows(page).get(id)
-    if (row) press(page.button ? row.querySelector(page.button) : row)
+    if (row) pressRow(page, row)
     else {
       // Far down in the list, so it is not drawn. Telegram looks at its address only when it starts.
       history.replaceState(null, '', path)
@@ -157,8 +163,8 @@
       time: page.clock(e), state: mine && (isLast || page.state(e) === 'failed') ? page.state(e) : '' }
   })
 
-  // The editors may draw emoji as pictures without a name, so those do not count.
-  const bare = text => text.replace(/[\s\u200b-\u200d\u2060\ufeff\ufe0f]+|\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}/gu, '')
+  // The editors may draw emoji as pictures without a name, and make marks such as **these** into a style. Neither counts.
+  const bare = text => text.replace(/[\s\u200b-\u200d\u2060\ufeff\ufe0f*_~`|]+|\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}/gu, '')
   const isWritten = (box, text) => bare(words(box)) === bare(text) && Boolean(words(box).trim()) === Boolean(text.trim())
   /** Puts `text` in place of all that is in the box. */
   const write = async (box, text) => {
@@ -183,36 +189,43 @@
   /** Sends `text` to exactly this chat, or throws the name of a text that says why not. */
   const send = async (id, text) => {
     const page = version()
+    if (!page.isOpen(id)) pressRow(page, rows(page).get(id))
     if (!await until(() => page.isOpen(id) && composer(), 10000)) throw new Error('not_opened')
     const box = composer(), isHere = () => page.isOpen(id) && composer() === box && box.isConnected
     if (document.querySelector(page.occupied)) throw new Error('not_ready')
     // What the user has begun to write there comes back afterwards.
     const draft = box.innerText.trim()
-    if (!await write(box, text)) {
-      await write(box, draft)
-      throw new Error('text_refused')
+    try {
+      if (!await write(box, text) || !await until(() => last(page.send), 2000)) throw new Error('text_refused')
+      if (!isHere() || !isWritten(box, text) || document.querySelector(page.occupied)) throw new Error('text_refused')
+      press(last(page.send))
+      if (!await until(() => !box.isConnected || !words(box).trim(), 4000)) throw new Error('unsure')
+    } finally {
+      // Nor may ours stay there: it is back in the small window, and could be sent twice.
+      if (isHere() && !isWritten(box, draft)) await write(box, draft)
     }
-    if (!await until(() => last(page.send), 2000) || !isHere() || !isWritten(box, text) || document.querySelector(page.occupied)) throw new Error('text_refused')
-    press(last(page.send))
-    if (!await until(() => !box.isConnected || !words(box).trim(), 4000)) throw new Error('unsure')
-    if (draft && isHere()) await write(box, draft)
   }
 
   /** What became of each message, by its key. */
-  const sent = new Map(), queue = []
-  let busy = false
+  const sent = new Map()
+  // The chat that was chosen while something was on its way to another one.
+  let queue = [], busy = false, next = null
   const sendAll = async () => {
     busy = true
     for (let job; job = queue.shift();) {
       try {
         await send(job.id, job.text)
-        sent.set(job.key, ['sent', ''])
+        sent.set(job.key, ['sent', '', ''])
       } catch (e) {
-        // Those after it come back as well, or they would arrive without what they follow.
-        for (const { key } of [job, ...queue.splice(0)]) sent.set(key, ['failed', texts[e.message] ?? texts.unsure])
+        // Those after it to the same person come back as well, or they would arrive without what they follow.
+        for (const { key } of [job, ...queue.filter(({ id }) => id === job.id)]) sent.set(key, ['failed', texts[e.message] ?? texts.unsure, e.message])
+        queue = queue.filter(({ id }) => id !== job.id)
       }
     }
     busy = false
+    const path = next
+    next = null
+    if (path) openChat(path)
   }
 
   let asked = 0
@@ -223,19 +236,15 @@
     if (!page || (!isLocked() && !rows(page).size)) return
     const ready = !isLocked() && page.isOpen(id)
     detail.talk = { ready, writable: ready && Boolean(composer()), asks: isLocked(), reason: '', messages: ready ? readMessages(page) : [],
-      said: [...sent].map(([key, [state, why]]) => [key, state, why]) }
+      said: [...sent].map(([key, now]) => [key, ...now]) }
   })
   addEventListener('social-centre-say', ({ detail: { path, text, key }, detail }) => {
     const page = version(), id = path.split('#')[1]
-    if (!page || isLocked() || sent.has(key) || !text.trim()) return
-    if (!page.isOpen(id)) {
-      const row = rows(page).get(id)
-      if (!row) return
-      press(page.button ? row.querySelector(page.button) : row)
-    }
+    if (!page || isLocked() || !text.trim() || !(page.isOpen(id) || rows(page).has(id))) return
     detail.taken = true
+    if (sent.has(key)) return
     for (const old of [...sent.keys()].slice(0, -30)) sent.delete(old)
-    sent.set(key, ['waiting', ''])
+    sent.set(key, ['waiting', '', ''])
     queue.push({ id, text: text.trim(), key })
     if (!busy) sendAll()
   })

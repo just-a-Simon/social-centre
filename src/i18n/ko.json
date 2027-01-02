@@ -29,7 +29,6 @@
     "talk_delivered": "전달됨",
     "talk_read": "읽음",
     "talk_asks": "{name}에서 암호화된 채팅의 PIN과 같은 입력을 요청하고 있습니다.",
-    "talk_not_ready": "대화가 아직 준비되지 않았습니다.",
     "talk_unsure": "메시지가 전송되었는지 알 수 없습니다. 원본 보기에서 확인하세요.",
     "talk_failed": "전달되지 않음",
     "size": "메뉴 크기",

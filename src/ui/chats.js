@@ -781,6 +781,25 @@
     }
     /** What became of the messages from the small window of the app, by their keys: 'waiting', 'sent', or 'failed' and why. */
     const said = new Map()
+    // The chat that the app has chosen while something was on its way to another one.
+    let next = null
+    const chatAt = path => page.isHere() && page.readChats().find(c => page.pathOf(c) === path)
+    /** Opens the chat of a message from the small window, unless it is open. */
+    const goToChatOf = ({ id, path }) => {
+      if (id === current && !opening?.late) return
+      const chat = chatAt(path)
+      if (!chat) throw new Error('not_opened')
+      custom = true
+      choose(chat)
+    }
+    const openFor = path => {
+      const chat = chatAt(path)
+      if (!chat) return false
+      custom = true
+      draw()
+      choose(chat)
+      return true
+    }
     const sendAll = async () => {
       busy = true
       resize()
@@ -789,10 +808,11 @@
         id = job.id
         isOurs = !job.key
         try {
+          if (job.key) goToChatOf(job)
           await until(() => !isLoading(), 8000)
           if (opening) throw new Error('not_opened')
           await send(id, job.text, job.files, () => entering(job.message))
-          if (job.key) said.set(job.key, ['sent', ''])
+          if (job.key) said.set(job.key, ['sent', '', ''])
           // Normally the page shows it at once. If we cannot recognise it there, do not keep ours for ever.
           setTimeout(forget, 10000, job.message)
         } catch (e) {
@@ -802,7 +822,7 @@
           for (const { message, key } of failed) {
             forget(message)
             // The small window has kept its text.
-            if (key) said.set(key, ['failed', texts[e.message] ?? texts.unsure])
+            if (key) said.set(key, ['failed', texts[e.message] ?? texts.unsure, e.message])
           }
           const ours = failed.filter(({ key }) => !key)
           if (!ours.length) continue
@@ -822,6 +842,9 @@
       busy = false
       resize()
       if (custom && isOurs && current === id) input.focus()
+      const path = next
+      next = null
+      if (path) openFor(path)
     }
     original.onclick = () => setCustom(false)
     if (home) home.onclick = () => page.goHome()
@@ -845,11 +868,12 @@
 
     addEventListener(UNREAD, ({ detail }) => { detail.chats = page.readUnread() })
     addEventListener(OPEN, ({ detail }) => {
-      const chat = page.isHere() && page.readChats().find(c => page.pathOf(c) === detail.path)
-      if (!chat) return
-      detail.opened = custom = true
-      draw()
-      choose(chat)
+      // What is on its way goes first: another chat in between would stop it.
+      if (!busy) detail.opened = openFor(detail.path)
+      else if (chatAt(detail.path)) {
+        next = detail.path
+        detail.opened = true
+      }
     })
     const ids = new WeakMap()
     let lastId = 0
@@ -874,18 +898,16 @@
       draw()
       const ready = page.idAt(detail.path) === current && !app.hidden && !opening
       detail.talk = { ready, writable: Boolean(page.composer()), asks: Boolean(page.asks()), reason: page.whyClosed?.() ?? '',
-        messages: ready ? drawnMessages.slice(-40).map(describe) : [], said: [...said].map(([key, [state, why]]) => [key, state, why]) }
+        messages: ready ? drawnMessages.slice(-40).map(describe) : [], said: [...said].map(([key, now]) => [key, ...now]) }
     })
     addEventListener(SAY, ({ detail: { path, text, key }, detail }) => {
       const id = started && page.isHere() ? page.idAt(path) : ''
-      const chat = id && page.readChats().find(c => page.pathOf(c) === path)
-      if (!id || said.has(key) || !text.trim() || !(chat || id === current)) return
+      if (!id || !text.trim() || !(id === current || chatAt(path))) return
       detail.taken = true
-      custom = true
-      if (id !== current || opening?.late) choose(chat)
+      if (said.has(key)) return
       for (const old of [...said.keys()].slice(0, -30)) said.delete(old)
-      said.set(key, ['waiting', ''])
-      queueUp({ id, typed: text, text: text.trim(), files: [], key })
+      said.set(key, ['waiting', '', ''])
+      queueUp({ id, path, typed: text, text: text.trim(), files: [], key })
     })
 
     /** Puts text into our box, where the cursor was. */

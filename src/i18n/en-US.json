@@ -29,7 +29,6 @@
     "talk_delivered": "Delivered",
     "talk_read": "Read",
     "talk_asks": "{name} is asking for something, such as the PIN for encrypted chats.",
-    "talk_not_ready": "The conversation is not ready yet.",
     "talk_unsure": "It is not known whether the message was sent. Check in the original view.",
     "talk_failed": "Not delivered",
     "size": "Menu size",

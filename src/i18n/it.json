@@ -29,7 +29,6 @@
     "talk_delivered": "Consegnato",
     "talk_read": "Letto",
     "talk_asks": "{name} chiede qualcosa, per esempio il PIN delle chat cifrate.",
-    "talk_not_ready": "La conversazione non è ancora pronta.",
     "talk_unsure": "Non si sa se il messaggio è stato inviato. Controlla nella vista originale.",
     "talk_failed": "Non consegnato",
     "size": "Dimensione del menu",

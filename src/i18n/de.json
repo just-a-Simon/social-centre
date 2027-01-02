@@ -29,7 +29,6 @@
     "talk_delivered": "Zugestellt",
     "talk_read": "Gelesen",
     "talk_asks": "{name} fragt etwas ab, zum Beispiel die PIN für verschlüsselte Chats.",
-    "talk_not_ready": "Die Unterhaltung ist noch nicht bereit.",
     "talk_unsure": "Es ist nicht bekannt, ob die Nachricht gesendet wurde. Sieh in der Originalansicht nach.",
     "talk_failed": "Nicht zugestellt",
     "size": "Menügröße",

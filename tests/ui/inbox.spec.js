@@ -75,7 +75,7 @@ test.describe('the panel', () => {
     await expect(cards(page).locator('.words')).toHaveText(bad)
     await expect(cards(page).locator('.who bdi')).toHaveText(bad)
     await cards(page).click()
-    await page.evaluate(bad => setTalk(0, `/messages/t/"]${bad}`, { ready: true, writable: false, asks: false, reason: bad, said: [],
+    await page.evaluate(bad => setTalk(0, `/messages/t/"]${bad}`, { ready: true, writable: false, asks: false, reason: bad,
       messages: [{ id: bad, text: bad, author: bad, time: bad, state: bad }, { id: '2', note: bad }] }), bad)
     await expect(page.locator('#lines p')).toHaveText(bad)
     await expect(page.locator('#talk-news')).toHaveText(bad)

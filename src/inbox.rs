@@ -11,12 +11,6 @@ pub static SCRIPT: LazyLock<String> =
 /// How often to look while the list is open.
 pub const INTERVAL: Duration = Duration::from_secs(1);
 
-/// How often to look at the conversation in the small window.
-pub const TALK_INTERVAL: Duration = Duration::from_millis(400);
-
-/// The same while something is being sent, as this keeps the clocks of the page going; see `wake` in `chats.js`.
-pub const SENDING_INTERVAL: Duration = Duration::from_millis(80);
-
 /// The longest message that the small window takes, in bytes.
 pub const LONGEST: usize = 40_000;
 
@@ -82,9 +76,14 @@ pub struct Talk {
     /// Why nobody can write there, in the words of the page.
     pub reason: String,
     pub messages: Vec<Line>,
-    /// What became of the messages that were written in the small window: their key, state and what went wrong.
-    pub said: Vec<(String, String, String)>,
+    /// What became of the messages that were written in the small window.
+    #[serde(skip_serializing)]
+    pub said: Vec<Said>,
 }
+
+/// The key of a message, its state, and what went wrong: in words for the user, and the name of those words.
+#[derive(Deserialize, Debug, PartialEq)]
+pub struct Said(pub String, pub String, pub String, pub String);
 
 #[derive(Deserialize, Serialize, Default, Debug, PartialEq)]
 #[serde(default)]
@@ -138,67 +137,17 @@ pub fn parse_talk(answer: &str) -> Option<Talk> {
     }
     cut(&mut talk.reason, MAX_NAME);
     talk.said.truncate(MAX_LINES);
-    Some(talk)
-}
-
-/// The conversation that is open in the small window.
-pub struct Open {
-    pub index: usize,
-    pub path: String,
-    turn: u32,
-    /// Keys of messages that the page has not reported yet.
-    waiting: HashSet<String>,
-    /// Since when the window is closed. What is on its way is still sent.
-    closed: Option<Instant>,
-}
-
-impl Open {
-    /// How long a message may take once the window is closed.
-    const PATIENCE: Duration = Duration::from_secs(25);
-
-    pub fn new(index: usize, path: String, turn: u32) -> Self {
-        Self { index, path, turn, waiting: HashSet::new(), closed: None }
-    }
-
-    pub fn is(&self, turn: u32) -> bool {
-        self.turn == turn
-    }
-
-    pub fn wait_for(&mut self, key: &str) {
-        self.waiting.insert(key.into());
-    }
-
-    pub fn note(&mut self, talk: &Talk) {
-        for (key, state, _) in &talk.said {
-            if state != "waiting" {
-                self.waiting.remove(key);
-            }
+    for Said(key, state, why, code) in &mut talk.said {
+        for text in [key, state, why, code] {
+            cut(text, MAX_NAME);
         }
     }
-
-    /// How long to wait before the next look.
-    pub fn interval(&self) -> Duration {
-        if self.waiting.is_empty() { TALK_INTERVAL } else { SENDING_INTERVAL }
-    }
-
-    pub fn forget(&mut self, key: &str) {
-        self.waiting.remove(key);
-    }
-
-    pub fn close(&mut self, now: Instant) {
-        self.closed.get_or_insert(now);
-    }
-
-    /// Whether nobody needs its page any more.
-    pub fn is_over(&self, now: Instant) -> bool {
-        self.closed.is_some_and(|since| self.waiting.is_empty() || now.duration_since(since) > Self::PATIENCE)
-    }
+    Some(talk)
 }
 
 /// What is known since the list was opened.
 #[derive(Default)]
 pub struct Reading {
-    turn: u32,
     since: Option<Instant>,
     /// Services that have answered, or that nobody waits for any more.
     settled: HashSet<usize>,
@@ -212,23 +161,16 @@ impl Reading {
     /// Slow pages take long, but nobody waits for ever.
     const PATIENCE: Duration = Duration::from_secs(25);
 
-    /// Returns the number that `is_on` asks for.
-    pub fn start(&mut self, now: Instant) -> u32 {
-        *self = Self { turn: self.turn.wrapping_add(1), since: Some(now), ..Self::default() };
-        self.turn
+    pub fn start(&mut self, now: Instant) {
+        *self = Self { since: Some(now), ..Self::default() };
     }
 
     pub fn stop(&mut self) {
-        *self = Self { turn: self.turn, ..Self::default() };
+        *self = Self::default();
     }
 
     pub fn is_open(&self) -> bool {
         self.since.is_some()
-    }
-
-    /// Whether the list is still open since the `start` that gave this number.
-    pub fn is_on(&self, turn: u32) -> bool {
-        self.is_open() && self.turn == turn
     }
 
     /// Notes that the service has answered. True for the first time.
@@ -299,11 +241,13 @@ mod tests {
     #[test]
     fn reads_a_conversation() {
         let text = |value: Value| json!(value.to_string()).to_string();
-        let talk = parse_talk(&text(json!({ "ready": true, "writable": true, "said": [["k1", "sent", ""]],
+        let talk = parse_talk(&text(json!({ "ready": true, "writable": true, "said": [["k1", "failed", "ż".repeat(9999), "unsure"]],
             "messages": [{ "id": "1", "text": "Hej", "mine": true, "state": "read" }, { "id": "2", "note": "Dzisiaj" }] }))).unwrap();
         assert!(talk.ready && talk.writable && !talk.asks);
         assert_eq!((talk.messages[0].text.as_str(), talk.messages[1].note.as_str()), ("Hej", "Dzisiaj"));
-        assert_eq!(talk.said, [("k1".into(), "sent".into(), String::new())]);
+        let Said(key, state, why, code) = &talk.said[0];
+        assert_eq!((key.as_str(), state.as_str(), code.as_str()), ("k1", "failed", "unsure"));
+        assert_eq!(why.chars().count(), MAX_NAME + 1);
         for nothing in ["null", "\"null\"", "3", "\"{\\\"messages\\\":3}\""] {
             assert_eq!(parse_talk(nothing), None, "{nothing}");
         }
@@ -320,35 +264,20 @@ mod tests {
     }
 
     #[test]
-    fn a_closed_window_waits_for_what_is_on_its_way() {
-        let now = Instant::now();
-        let mut open = Open::new(2, "/direct/t/1/".into(), 7);
-        assert!(open.is(7) && !open.is(6) && !open.is_over(now));
-        assert_eq!(open.interval(), TALK_INTERVAL);
-        open.wait_for("a");
-        assert_eq!(open.interval(), SENDING_INTERVAL);
-        open.close(now);
-        assert!(!open.is_over(now) && open.is_over(now + Open::PATIENCE + Duration::from_secs(1)));
-        open.note(&Talk { said: vec![("a".into(), "waiting".into(), String::new())], ..Talk::default() });
-        assert!(!open.is_over(now));
-        open.note(&Talk { said: vec![("a".into(), "sent".into(), String::new())], ..Talk::default() });
-        assert!(open.is_over(now));
-    }
-
-    #[test]
     fn asks_until_there_is_an_answer() {
         let (mut reading, start) = (Reading::default(), Instant::now());
         assert!(!reading.may_open(1) && !reading.is_late(1, start));
-        let first = reading.start(start);
-        assert!(reading.is_on(first) && reading.may_open(1) && !reading.may_open(1));
+        reading.start(start);
+        assert!(reading.is_open() && reading.may_open(1) && !reading.may_open(1));
         let late = start + Reading::PATIENCE + Duration::from_secs(1);
         assert!(!reading.is_late(1, start) && reading.is_late(1, late));
         assert!(reading.settle(1) && !reading.settle(1) && !reading.is_late(1, late));
         assert!(!reading.may_open(1));
-        // Closed and opened again at once: the old timer finds out that it is not needed.
+        // Opened again, everyone is asked anew.
+        reading.note_page(1);
         reading.stop();
-        assert!(!reading.is_open() && !reading.is_on(first));
-        let second = reading.start(start);
-        assert!(reading.is_on(second) && !reading.is_on(first) && reading.may_open(1));
+        assert!(!reading.is_open() && !reading.may_open(1));
+        reading.start(start);
+        assert!(reading.may_open(1) && !reading.can_ask_page(1));
     }
 }

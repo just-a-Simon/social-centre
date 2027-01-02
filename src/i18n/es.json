@@ -29,7 +29,6 @@
     "talk_delivered": "Entregado",
     "talk_read": "Leído",
     "talk_asks": "{name} pide algo, por ejemplo el PIN de los chats cifrados.",
-    "talk_not_ready": "La conversación aún no está lista.",
     "talk_unsure": "No se sabe si el mensaje se ha enviado. Compruébalo en la vista original.",
     "talk_failed": "No entregado",
     "size": "Tamaño del menú",
