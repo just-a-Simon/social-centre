@@ -44,9 +44,10 @@ export const shell = (language, { bar, framed = false, titleless = false }) => {
   return Object.entries(values).reduce((html, [from, to]) => html.replaceAll(from, () => to), html)
 }
 
-/** Shows `html` as if it came from `url`. Everything else is refused, so nothing reaches the network. */
+/** Shows `html` as if it came from `url`. Everything else is refused, so nothing reaches the network. What a page
+ *  makes itself (blob:) never does, but WebKit asks about that too. */
 export const open = async (page, url, html) => {
-  await page.route('**/*', route => route.request().url() === url
+  await page.route(/^(?!blob:)/, route => route.request().url() === url
     ? route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html><body>${html}` })
     : route.abort())
   await page.goto(url)
