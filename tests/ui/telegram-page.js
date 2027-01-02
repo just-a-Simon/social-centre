@@ -38,7 +38,32 @@ const K = `<style>.tab { display: none } .tab.active { display: block }</style>
   document.addEventListener('click', e => { if (e.target.closest('a')) e.preventDefault() })
   window.show = (...chats) => { document.querySelector('.chatlist').innerHTML = chats.map(row).join('') }
 </script>`
-const PAGES = { '/a/': A, '/k/': K }
+// What both do with a conversation: the box takes a paste like an editor does, and the button sends what is in it.
+const TALK = `<script>
+  Object.assign(telegram, { sent: [], delay: 50, broken: false, lines: [['1', false, 'Będziesz jutro?']], id: '' })
+  window.talk = id => { telegram.id = id; document.querySelector('.talk')?.remove(); document.body.insertAdjacentHTML('beforeend', frame(id, telegram.lines.map(line).join('')))
+    const box = document.querySelector('[contenteditable=true]'), button = document.querySelector('.talk button'), note = () => button.classList.toggle('send', box.textContent !== '')
+    box.addEventListener('paste', e => { e.preventDefault(); if (telegram.broken) return; box.textContent = e.clipboardData.getData('text/plain'); note() })
+    box.addEventListener('beforeinput', e => { if (telegram.broken) e.preventDefault() })
+    box.addEventListener('input', note)
+    button.addEventListener('click', () => { const text = box.textContent; setTimeout(() => {
+      telegram.sent.push([telegram.id, text]); telegram.lines.push([String(telegram.lines.length + 1), true, text, true]); box.textContent = ''; note()
+      document.querySelector('.lines').innerHTML = telegram.lines.map(line).join('') }, telegram.delay) }) }
+  document.addEventListener('mousedown', e => { const r = e.target.closest('[data-testid^=chat-item], a[data-peer-id]'); if (r) setTimeout(() => talk(r.dataset.peerId ?? r.dataset.testid.slice(10)), 30) })
+</script>`
+const A_TALK = `<script>
+  const line = ([id, mine, text, sent]) => \`<div class="Message message-list-item \${mine ? 'own' : ''}" data-message-id="\${id}"><div class="message-content"><div class="text-content">\${text}
+    <span class="MessageMeta"><span class="message-time">12:34</span>\${sent ? '<div data-testid="message-status" data-status="succeeded"></div>' : ''}</span></div></div></div>\`
+  const frame = (id, lines) => \`<div class="talk messages-layout"><div class="MiddleHeader"><div class="ChatInfo"><div class="Avatar" data-peer-id="\${id}"></div></div></div>
+    <div class="MessageList lines">\${lines}</div><div id="editable-message-text" contenteditable="true"></div><button class="main-button">x</button></div>\`
+</script>`
+const K_TALK = `<script>
+  const line = ([id, mine, text, sent]) => \`<div class="bubble \${mine ? 'is-out' : 'is-in'} \${sent ? 'is-sent' : ''}" data-mid="\${id}" data-peer-id="\${telegram.id}" data-timestamp="1700000000">
+    <div class="bubble-content"><div class="message">\${text}<span class="time"><span class="tgico">\\ue903</span>12:34</span></div></div></div>\`
+  const frame = (id, lines) => { for (const a of document.querySelectorAll('a[data-peer-id]')) a.classList.toggle('active', a.dataset.peerId === id)
+    return \`<div class="talk chat active"><div class="lines">\${lines}</div><div class="input-message-input" contenteditable="true"></div><button class="btn-send">x</button></div>\` }
+</script>`
+const PAGES = { '/a/': A + A_TALK + TALK, '/k/': K + K_TALK + TALK }
 
 export const start = async (page, version) => {
   await page.addInitScript({ content: script('telegram') })

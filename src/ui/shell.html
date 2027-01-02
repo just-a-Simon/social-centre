@@ -21,7 +21,7 @@
     /* Around the bar, and between the list and the page. */
     --gap: 8px; --between: 12px;
     --edge: 0 0 0 1px #ffffff33, 0 -1px 0 .5px #ffffff40, inset 0 0 0 2px #ffffff33;
-    --ease: cubic-bezier(.2, .8, .2, 1); --spring: cubic-bezier(.3, 1.5, .5, 1);
+    --ease: cubic-bezier(.2, .8, .2, 1); --spring: cubic-bezier(.3, 1.5, .5, 1); --flow: cubic-bezier(.22, .9, .24, 1);
   }
   @media (prefers-color-scheme: light) {
     :root {
@@ -127,7 +127,7 @@
            border-radius: var(--round); box-shadow: 0 0 0 1px color-mix(in srgb, var(--tone) 45%, transparent), var(--edge), 0 8px 26px #0000002e; transition: transform .24s ease-in-out }
   .unlocked #frame:not([hidden]) { display: block }
   .listing #frame { transform: translateY(380px) }
-  .inboxing #frame { transform: translateX(calc(var(--way, 1) * -380px)) }
+  .inboxing #frame { transform: translateX(calc(var(--way, 1) * -1 * var(--panel, 380px))) }
 
   /* Lies under the pages, which slide down to show it. */
   #drawer { display: none; position: absolute; left: var(--side); right: var(--side); top: /*HEIGHT*/0px; height: calc(380px - var(--between)); padding: 16px 18px 12px;
@@ -144,15 +144,15 @@
 
   /* The unread messages of all services. Like the list, it lies under the pages, which move aside; it unfolds from the
      icon in the corner. */
-  #inbox { display: none; position: absolute; inset-inline-end: var(--side); top: /*HEIGHT*/0px; bottom: var(--below); width: calc(380px - var(--between));
+  #inbox { display: none; position: absolute; inset-inline-end: var(--side); top: /*HEIGHT*/0px; bottom: var(--below); width: calc(var(--panel, 380px) - var(--between));
            border-radius: var(--sheet); flex-direction: column; overflow: hidden; visibility: hidden; opacity: 0; transform-origin: 100% 0; transform: translateY(-14px) scale(.9, .6);
            transition: opacity .2s, transform .24s var(--ease), visibility 0s .24s }
   [dir=rtl] #inbox { transform-origin: 0 0 }
   .unlocked #inbox { display: flex }
-  .inboxing #inbox { visibility: visible; opacity: 1; transform: none; transition: opacity .2s, transform .36s var(--ease) }
-  .titleless #inbox { transition: none; transform: none }
+  .inboxing #inbox { visibility: visible; opacity: 1; transform: none; transition: opacity .2s, transform .36s var(--ease), width .42s var(--flow) }
+  .titleless #inbox { transition: width .42s var(--flow); transform: none }
   /* On Linux the page fills the window up to its edges, so the panel keeps its distance by itself. */
-  .unframed #inbox { inset-inline-end: 12px; bottom: 12px; width: 356px }
+  .unframed #inbox { inset-inline-end: 12px; bottom: 12px; width: calc(var(--panel, 380px) - 24px) }
   #inbox h2 { display: flex; align-items: center; justify-content: space-between; padding: 17px 20px 11px; font-size: 16px; font-weight: 650 }
   #inbox h2 span { color: var(--dim); font-size: 13px; font-weight: 500 }
   /* Runs along the top while a service is being asked. */
@@ -161,8 +161,9 @@
   #inbox.asking::before { opacity: 1; animation: pass 1.3s ease-in-out infinite }
   @keyframes pass { from { background-position: -70% 0 } to { background-position: 170% 0 } }
   #unread { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 2px 12px 14px }
-  .mail { position: relative; flex: none; padding-block: 11px 12px; padding-inline: 16px 48px; border-radius: 17px; background: var(--fill); overflow: hidden;
-          box-shadow: inset 0 1px 1px -.5px var(--hover), inset 0 0 0 .5px var(--line); transition: background-color .18s }
+  .mail { position: relative; flex: none; display: block; width: 100%; padding-block: 11px 12px; padding-inline: 16px 14px; border-radius: 17px; background: var(--fill); overflow: hidden; text-align: start;
+          box-shadow: inset 0 1px 1px -.5px var(--hover), inset 0 0 0 .5px var(--line); transition: background-color .18s, scale .32s var(--spring) }
+  .mail:active { scale: .98 }
   .mail:hover { background: var(--hover) }
   /* Whose message it is can be seen from afar. */
   .mail::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 4px; background: linear-gradient(var(--look)) }
@@ -172,21 +173,69 @@
   .mail .who { display: flex; gap: 8px; align-items: baseline; margin-top: 7px; font-size: 15px; font-weight: 650 }
   .mail .who bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
   .mail .who small { flex: none; color: var(--dim); font-size: 12px; font-weight: 400 }
-  .mail .words { margin-top: 3px; color: var(--soft); line-height: 1.4; overflow-wrap: anywhere; unicode-bidi: plaintext }
-  .mail:not(.open) .words:not(.hidden) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden }
-  .mail .words p { max-width: none; color: inherit; line-height: inherit; white-space: pre-wrap }
-  .mail.open .words { color: var(--text); user-select: text; -webkit-user-select: text; cursor: text }
-  .mail.open .words p + p { margin-top: 6px }
+  .mail .words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 3px; color: var(--soft); line-height: 1.4; overflow-wrap: anywhere; unicode-bidi: plaintext }
   .mail .words.hidden { color: var(--dim); font-style: italic }
-  .mail .more { position: absolute; inset-inline-end: 8px; top: 50%; width: 34px; height: 34px; margin-top: -17px; padding: 7px; border-radius: 50%; color: var(--soft); transition: background-color .2s }
-  .mail.open .more { top: 8px; margin-top: 0 }
-  .mail .more:hover, .mail.open .more { background: var(--hover); color: var(--text) }
-  .more svg { display: block; width: 100%; height: 100%; fill: currentColor }
-  .mail .go { margin-top: 10px; padding: 7px 15px; border-radius: 16px; background: linear-gradient(135deg, var(--look)); color: #fff; font-size: 13px; font-weight: 600; text-shadow: 0 1px 2px #0006 }
+  .mail .words.trouble { color: var(--bad) }
+  /* The list steps back while one conversation is open. */
+  #inbox > h2, #unread { transition: opacity .24s, transform .42s var(--flow) }
+  .talking #inbox > h2, .talking #unread { opacity: 0; transform: scale(.96) }
   .state { flex: none; display: flex; align-items: center; gap: 9px; padding: 8px 14px; border-radius: 14px; color: var(--dim); font-size: 13px; text-align: start }
   button.state:hover { background: var(--hover); color: var(--text) }
   #unread .none { margin: auto; padding: 24px; text-align: center; color: var(--dim) }
-  .titleless :is(.mail, .mail .go, .state) { border-radius: 8px }
+  .titleless :is(.mail, .state) { border-radius: 8px }
+
+  /* One conversation: the card grows into it, and the box for writing rises from below. Each service has bubbles of its own. */
+  #talk { position: absolute; inset: 0; display: flex; flex-direction: column; visibility: hidden; border-radius: inherit;
+          --ours: linear-gradient(135deg, var(--look)); --ourtext: #fff; --theirs: var(--bubble); --bow: 18px; --tail: 6px; --bubble: #26262b; --sheet-fill: #131315;
+          background: radial-gradient(120% 46% at 50% 0, color-mix(in srgb, var(--c, transparent) 24%, transparent), transparent), var(--sheet-fill) }
+  .talking #talk, #talk.leaving { visibility: visible }
+  #talk[data-app=messenger] { --ours: linear-gradient(135deg, #0a6cff, #8d35ee) fixed }
+  #talk[data-app=instagram] { --ours: linear-gradient(135deg, #7638fa, #c9256f); --bow: 21px; --tail: 5px }
+  #talk[data-app=telegram] { --ours: #2b6ea6; --bow: 14px; --tail: 3px }
+  @media (prefers-color-scheme: light) {
+    #talk { --bubble: #fff; --sheet-fill: #f3f3f6 }
+    #talk[data-app=telegram] { --ours: #dcf5c8; --ourtext: #17300b; --sheet-fill: #dfe8ef }
+  }
+  #talk header { position: relative; flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 12px 11px; box-shadow: 0 .5px 0 var(--line) }
+  #talk header .tile { width: 34px; height: 34px; padding: 7px; border-radius: 50% }
+  #talk[data-app=instagram] header .tile { box-shadow: 0 0 0 2px var(--sheet-fill), 0 0 0 3.5px #dd2a7b }
+  #talk header .who { flex: 1; min-width: 0 }
+  #talk header :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3 }
+  #talk header b { font-size: 15px; font-weight: 650 }
+  #talk header small { color: var(--dim); font-size: 12px }
+  #talk header button { flex: none; width: 34px; height: 34px; padding: 8px; border-radius: 50%; color: var(--soft); transition: background-color .2s }
+  #talk header button:hover { background: var(--hover); color: var(--text) }
+  #talk header button svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+  [dir=rtl] #talk-back svg { transform: scaleX(-1) }
+  #lines { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; padding: 12px 14px 8px; overflow-anchor: none }
+  #lines > :first-child { margin-top: auto }
+  .line { max-width: 84%; align-self: flex-start; display: flex; flex-direction: column; align-items: flex-start }
+  .line.mine { align-self: flex-end; align-items: flex-end }
+  .line.turn { margin-top: 8px }
+  .line small { padding: 0 11px 2px; color: var(--dim); font-size: 11.5px }
+  .line p { max-width: 100%; padding: 8px 13px; border-radius: var(--bow); border-end-start-radius: var(--tail); background: var(--theirs); color: var(--text); line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere;
+            unicode-bidi: plaintext; user-select: text; -webkit-user-select: text; cursor: text }
+  .line.mine p { border-end-start-radius: var(--bow); border-end-end-radius: var(--tail); background: var(--ours); color: var(--ourtext) }
+  #talk[data-app=instagram] .line:not(.mine) p { background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 17%, transparent) }
+  #talk[data-app=telegram] .line p { box-shadow: 0 1px 1px #00000026 }
+  .line i { padding: 3px 6px 0; color: var(--dim); font-size: 11px; font-style: normal }
+  .line i.failed { color: var(--bad) }
+  .line.waiting p { opacity: .62 }
+  .line p { transition: opacity .35s }
+  #lines .note { align-self: center; max-width: none; padding: 10px 0 6px; color: var(--dim); font-size: 11.5px; text-align: center }
+  #talk-news { flex: none; margin: 0 12px; padding: 8px 14px; border-radius: 14px; background: var(--field); color: var(--bad); font-size: 13px; line-height: 1.35; max-width: none }
+  #talk-news[hidden] { display: none }
+  #talk form { flex: none; flex-direction: row; align-items: flex-end; gap: 6px; margin: 8px 12px 12px; padding: 4px; border-radius: 23px; background: var(--field); box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow .2s }
+  #talk form[hidden] { display: none }
+  #talk form:focus-within { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 75%, var(--text)) }
+  #talk textarea { flex: 1; min-width: 0; max-height: 128px; padding: 9px 4px 9px 14px; border: 0; outline: none; resize: none; background: none; color: inherit; font: inherit; line-height: 1.4 }
+  [dir=rtl] #talk textarea { padding: 9px 14px 9px 4px }
+  #talk textarea::placeholder { color: var(--dim); opacity: 1 }
+  #talk form button { flex: none; width: 38px; height: 38px; padding: 9px; border-radius: 50%; background: linear-gradient(135deg, var(--look)); color: #fff; transition: scale .32s var(--spring), opacity .2s }
+  #talk form button:disabled { scale: .8; opacity: .35 }
+  #talk form button:active { scale: .9 }
+  #talk form button svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round }
+  .titleless #talk :is(header button, form, form button) { border-radius: 8px }
 
   .top { display: flex; gap: 12px; align-items: center; justify-content: space-between }
   #search { width: min(340px, 100%); min-width: 0; padding: 9px 16px }
@@ -322,6 +371,16 @@
 <section id="inbox" class="glass" data-label="inbox" inert>
   <h2><bdi data-text="inbox"></bdi><span></span></h2>
   <div id="unread" role="list" aria-live="polite"></div>
+  <div id="talk" role="group" inert>
+    <header>
+      <button id="talk-back" data-title="talk_back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <span class="face"></span><div class="who"><b><bdi></bdi></b><small></small></div>
+      <button id="talk-open" data-title="inbox_open"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg></button>
+    </header>
+    <div id="lines" role="log"></div>
+    <p id="talk-news" role="alert" hidden></p>
+    <form><textarea rows="1" data-placeholder="talk_write"></textarea><button data-title="talk_send"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></form>
+  </div>
 </section>
 <section id="drawer" class="glass" data-label="list" inert>
   <div class="top">
@@ -699,11 +758,10 @@
 
   // ---------------------------------------------------------------- Unread messages of all services
 
-  const PANEL = 380
-  const DOTS = '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>'
+  const PANEL = 380, WIDE = 470
   const [mail, inbox, unread] = ['mail', 'inbox', 'unread'].map(id => document.getElementById(id))
-  // What the services have said, by their index, and which messages are unfolded. Only here, and only until the app is locked.
-  const inboxes = new Map(), unfolded = new Set()
+  // What the services have said, by their index. Only here, and only until the app is locked.
+  const inboxes = new Map()
   let inboxing = false, asking = new Set()
   const make = (tag, props = {}, ...children) => {
     const e = Object.assign(document.createElement(tag), props)
@@ -722,30 +780,16 @@
   }
   /** One chat: where it is, who has written and what. All of it comes from a page, so it is only ever set as text. */
   const drawMail = (i, chat) => {
-    const s = services[i], id = `${i} ${chat.path}`, canShow = chat.texts.length > 0, isOpen = canShow && unfolded.has(id)
-    const words = make('div', { className: canShow ? 'words' : 'words hidden' },
-      ...canShow ? (isOpen ? chat.texts : chat.texts.slice(-1)).map(textContent => make('p', { textContent })) : [texts.inbox_hidden])
-    const more = make('button', { className: 'more', innerHTML: DOTS })
-    more.title = more.ariaLabel = texts[canShow ? 'inbox_show' : 'inbox_open']
-    if (canShow) more.setAttribute('aria-expanded', isOpen)
-    const card = make('div', { className: isOpen ? 'mail open' : 'mail' },
+    const s = services[i], id = idOf(i, chat.path), isTrouble = talks.get(id)?.news
+    const said = isTrouble ? texts.talk_failed : chat.texts.at(-1)
+    const card = make('button', { className: 'mail' },
       make('div', { className: 'from' }, tileOf(s), make('span', { textContent: fillIn('inbox_new', { name: s.name }) })),
-      make('div', { className: 'who' }, make('bdi', { textContent: chat.name }), make('small', { textContent: chat.time })), words, more)
-    card.setAttribute('role', 'listitem')
-    paintFor(card, s)
-    const act = () => {
-      // Nothing to show here, such as when it is encrypted, so the chat itself opens.
-      if (!canShow) return goTo(i, chat)
-      if (!unfolded.delete(id)) unfolded.add(id)
-      drawInbox()
-      unread.querySelector(`[data-id="${CSS.escape(id)}"] .more`)?.focus({ preventScroll: true })
-    }
+      make('div', { className: 'who' }, make('bdi', { textContent: chat.name }), make('small', { textContent: chat.time })),
+      make('div', { className: `words${isTrouble ? ' trouble' : said ? '' : ' hidden'}`, textContent: said || texts.inbox_hidden }))
     card.dataset.id = id
-    more.onclick = e => { e.stopPropagation(); act() }
-    // Not when someone has just selected a part of the text.
-    card.onclick = () => { if (!isOpen || getSelection().isCollapsed) act() }
-    if (isOpen) card.append(make('button', { className: 'go', textContent: texts.inbox_open, onclick: e => { e.stopPropagation(); goTo(i, chat) } }))
-    return card
+    card.onclick = () => openTalk(i, chat, card)
+    paintFor(card, s)
+    return make('div', { role: 'listitem' }, card)
   }
   /** A service without a list of chats: still asked, signed out or not readable. A click goes there. */
   const drawState = (i, text) => {
@@ -757,6 +801,9 @@
   const drawInbox = () => {
     const asked = order.filter(i => services[i].inbox), of = i => inboxes.get(i) ?? { state: 'asking', chats: [] }
     const chats = asked.flatMap(i => of(i).chats.map(chat => [i, chat])), count = chats.length
+    // What did not go out stays in sight, even if the chat has nothing new.
+    const known = new Set(chats.map(([i, { path }]) => idOf(i, path)))
+    chats.unshift(...[...talks.values()].filter(({ id, news }) => news && !known.has(id)).map(({ i, chat }) => [i, chat]))
     mail.querySelector('.badge').textContent = count > 99 ? '99+' : count || ''
     mail.ariaLabel = count ? fillIn('unread', { name: texts.inbox, count }) : texts.inbox
     inbox.querySelector('h2 span').textContent = count || ''
@@ -764,18 +811,17 @@
     if (!inboxing) return
     const words = { asking: 'inbox_asking', signed_out: 'inbox_signed_out', failed: 'inbox_failed' }
     const states = asked.filter(i => words[of(i).state]).map(i => drawState(i, texts[words[of(i).state]]))
-    const none = !count && !states.length ? [make('div', { className: 'none', textContent: texts.inbox_empty })] : []
-    const { scrollTop } = unread
+    const none = !chats.length && !states.length ? [make('div', { className: 'none', textContent: texts.inbox_empty })] : []
+    const { scrollTop } = unread, focused = unread.contains(document.activeElement) && document.activeElement.dataset.id
     unread.replaceChildren(...chats.map(([i, chat]) => drawMail(i, chat)), ...states, ...none)
     unread.scrollTop = scrollTop
+    if (focused) unread.querySelector(`[data-id="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true })
   }
   /** Called from Rust, as often as a page answers. */
   const setInbox = (i, answer) => {
     const isSame = JSON.stringify(inboxes.get(i)) === JSON.stringify(answer)
     if (!asking.delete(i) && isSame) return
     inboxes.set(i, answer)
-    const now = new Set([...inboxes].flatMap(([i, { chats }]) => chats.map(chat => `${i} ${chat.path}`)))
-    for (const id of unfolded) if (!now.has(id)) unfolded.delete(id)
     // Drawing the same again would take away the focus and what is selected.
     if (isSame) inbox.classList.toggle('asking', asking.size > 0)
     else drawInbox()
@@ -790,7 +836,7 @@
     inbox.inert = false
     document.body.classList.add('inboxing')
     mail.setAttribute('aria-expanded', true)
-    send('panel:' + PANEL)
+    setWide(false)
     // Only now, or the page would have the keyboard in between.
     closeList()
   }
@@ -799,17 +845,214 @@
     inboxing = false
     inbox.inert = true
     asking.clear()
-    unfolded.clear()
+    leaveTalk()
     document.body.classList.remove('inboxing')
     mail.setAttribute('aria-expanded', false)
     send('panel:0')
   }
+
+  // ---------------------------------------------------------------- One conversation, in the place of the list
+
+  const talkBox = document.getElementById('talk'), lines = document.getElementById('lines'), talkNews = document.getElementById('talk-news')
+  const [talkForm, talkInput, talkSend] = ['form', 'textarea', 'form button'].map(q => talkBox.querySelector(q))
+  const idOf = (i, path) => `${i} ${path}`
+  // What was written in each, sent or not. `news` says why something did not go out.
+  const talks = new Map()
+  let talk = null, answer = null, shrinking, lastKey = 0
+  const FLOW = { duration: 420, easing: 'cubic-bezier(.22, .9, .24, 1)' }
+  const wide = () => Math.round(Math.min(WIDE, Math.max(PANEL, innerWidth - 170)))
+
+  /** More room for a conversation. Where pages move in one step, they come back only once the panel has become narrow. */
+  const setWide = isWide => {
+    clearTimeout(shrinking)
+    const width = isWide ? wide() : PANEL
+    document.documentElement.style.setProperty('--panel', width + 'px')
+    const tell = () => { if (inboxing) send('panel:' + width) }
+    if (isWide || !document.body.classList.contains('talking') || still.matches) tell()
+    else shrinking = setTimeout(tell, /*FRAMED*/false && !titleless ? 0 : FLOW.duration)
+  }
+  /** Lets the window grow out of `card`, or shrink back into it. */
+  const grow = (card, how) => {
+    if (still.matches) return
+    const outer = inbox.getBoundingClientRect(), from = card?.isConnected ? card.getBoundingClientRect() : null
+    const small = from ? `inset(${from.top - outer.top}px ${outer.right - from.right}px ${outer.bottom - from.bottom}px ${from.left - outer.left}px round 17px)` : 'inset(8% 8% 8% 8% round 24px)'
+    const head = talkBox.querySelector('header'), way = from ? from.top - outer.top + 14 : 30
+    const clip = talkBox.animate([{ clipPath: small, opacity: from ? 1 : 0 }, { clipPath: 'inset(0 round 24px)', opacity: 1 }], { ...FLOW, direction: how })
+    head.animate([{ transform: `translateY(${way}px)` }, { transform: 'none' }], { ...FLOW, direction: how })
+    lines.animate([{ transform: `translateY(${way / 2}px)`, opacity: 0 }, { opacity: 0, offset: .15 }, { transform: 'none', opacity: 1 }], { ...FLOW, direction: how })
+    talkForm.animate([{ transform: 'translateY(64px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { ...FLOW, delay: how === 'normal' ? 130 : 0, fill: 'backwards', direction: how })
+    return clip
+  }
+  const openTalk = (i, chat, card) => {
+    const id = idOf(i, chat.path), s = services[i]
+    if (!talks.has(id)) talks.set(id, { id, i, chat, draft: '', pending: [], found: new Set(), news: '' })
+    talk = Object.assign(talks.get(id), { chat })
+    answer = null
+    paintFor(talkBox, s)
+    talkBox.dataset.app = s.id ?? ''
+    talkBox.ariaLabel = chat.name
+    talkBox.querySelector('.face').replaceChildren(tileOf(s))
+    talkBox.querySelector('bdi').textContent = chat.name
+    talkBox.querySelector('small').textContent = s.name
+    talkInput.value = talk.draft
+    lines.replaceChildren()
+    lines.nodes = new Map()
+    drawTalk()
+    for (const moving of talkBox.getAnimations({ subtree: true })) moving.cancel()
+    talkBox.classList.remove('leaving')
+    grow(card, 'normal')
+    setWide(true)
+    document.body.classList.add('talking')
+    talkBox.inert = false
+    inbox.querySelector('h2').inert = unread.inert = true
+    fitInput()
+    talkInput.focus({ preventScroll: true })
+    send(`talk:${i}:${chat.path}`)
+  }
+  /** Keeps what is written. What is on its way is still sent. */
+  const leaveTalk = () => {
+    if (!talk) return
+    talk.draft = talkInput.value
+    // The page had no time to take these.
+    giveBack(talk, talk.pending.filter(message => !message.taken), texts.talk_not_ready)
+    talk = answer = null
+    talkBox.inert = true
+    inbox.querySelector('h2').inert = unread.inert = false
+    document.body.classList.remove('talking')
+    send('talk-closed')
+  }
+  const closeTalk = () => {
+    if (!talk) return
+    const { id } = talk
+    setWide(false)
+    leaveTalk()
+    drawInbox()
+    const card = unread.querySelector(`[data-id="${CSS.escape(id)}"]`)
+    talkBox.classList.add('leaving')
+    const moving = grow(card, 'reverse'), done = () => { if (!talk) talkBox.classList.remove('leaving') }
+    if (moving) moving.onfinish = done
+    else done()
+    ;(card ?? mail).focus({ preventScroll: true })
+  }
+  const fitInput = () => {
+    talkInput.style.height = 'auto'
+    talkInput.style.height = `${Math.min(talkInput.scrollHeight, 128)}px`
+    talkSend.disabled = !talkInput.value.trim()
+  }
+  const same = (a, b) => a.replace(/\s+/g, '') === b.replace(/\s+/g, '')
+  const STATES = { sending: 'talk_sending', sent: 'talk_sent', delivered: 'talk_delivered', read: 'talk_read', failed: 'talk_failed' }
+  const makeLine = ({ note, mine, author, text, time, state, turn }) => {
+    if (note) return make('div', { className: 'note', textContent: note })
+    const line = make('div', { className: `line${mine ? ' mine' : ''}${turn ? ' turn' : ''}${state === 'sending' ? ' waiting' : ''}`, title: time })
+    if (author) line.append(make('small', { textContent: author }))
+    line.append(make('p', { textContent: text }))
+    if (state) line.append(make('i', { className: state, textContent: texts[STATES[state]] ?? '' }))
+    return line
+  }
+  /** The conversation as the page has it, and below it what it does not show yet. */
+  const drawTalk = () => {
+    const isKnown = answer?.ready && answer.messages.length > 0
+    // Until the page has opened the chat, there is what the list knows.
+    const shown = isKnown ? answer.messages : talk.chat.texts.map((text, n) => ({ id: `known ${n}`, text, time: '', state: '' }))
+    const mine = new Set(talk.pending.map(({ text }) => text.replace(/\s+/g, '')))
+    const all = shown.filter(({ id, text }) => !(id.startsWith('out ') && mine.has(text.replace(/\s+/g, ''))))
+      .concat(talk.pending.map(({ key, text, state }) => ({ id: `ours ${key}`, mine: true, text, time: '', state })))
+    if (!isKnown) all.push({ id: 'loading', note: answer?.asks ? fillIn('talk_asks', { name: services[talk.i].name }) : texts.talk_loading })
+    all.forEach((m, n) => { m.turn = n > 0 && !m.note && (Boolean(all[n - 1].note) || Boolean(all[n - 1].mine) !== Boolean(m.mine)) })
+    const old = lines.nodes, atEnd = lines.scrollHeight - lines.scrollTop - lines.clientHeight < 60, wasKnown = lines.isKnown
+    const gone = [...old].filter(([id]) => !all.some(m => m.id === id)).map(([, { m }]) => m)
+    lines.nodes = new Map(all.map(m => {
+      const before = old.get(m.id), look = JSON.stringify(m)
+      return [m.id, before?.look === look ? before : { m, look, node: makeLine(m), isNew: !before }]
+    }))
+    const nodes = [...lines.nodes.values()]
+    if (nodes.some(({ node }, n) => lines.children[n] !== node) || lines.children.length !== nodes.length) lines.replaceChildren(...nodes.map(({ node }) => node))
+    if (atEnd || !wasKnown) lines.scrollTop = lines.scrollHeight
+    for (const entry of nodes) {
+      const { m, node, isNew } = entry
+      entry.isNew = false
+      // One that only takes the place of ours, or of what the list knew, is already there for the eye.
+      if (!isNew || still.matches || m.note || gone.some(g => !g.note && same(g.text, m.text))) continue
+      node.animate([{ transform: `translateY(${m.mine ? 26 : 14}px) scale(.96)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: isKnown && wasKnown ? 340 : 260, easing: EASE })
+    }
+    lines.isKnown = isKnown
+    const isClosed = isKnown && !answer.writable && Boolean(answer.reason)
+    talkNews.textContent = talk.news || (isClosed ? answer.reason : '')
+    talkNews.hidden = !talkNews.textContent
+    talkForm.hidden = isClosed
+  }
+  /** Text that did not go out comes back into its box, with the reason. */
+  const giveBack = (to, failed, why) => {
+    if (!failed.length) return
+    to.pending = to.pending.filter(message => !failed.includes(message))
+    const text = failed.map(({ text }) => text).join('\n')
+    to.news = why
+    if (to === talk) {
+      talkInput.value = [text, talkInput.value].filter(Boolean).join('\n')
+      fitInput()
+    } else to.draft = [text, to.draft].filter(Boolean).join('\n')
+  }
+  const handOver = ({ i, chat }, message) => {
+    message.taken = true
+    send('say:' + JSON.stringify([i, chat.path, message.key, message.text]))
+  }
+  const say = () => {
+    const text = talkInput.value.trim()
+    if (!text || !talk) return
+    talk.news = ''
+    talkInput.value = ''
+    fitInput()
+    const message = { key: `${Date.now().toString(36)}-${++lastKey}`, text, state: 'sending', since: Date.now(), known: new Set(answer?.messages.map(({ id }) => id)) }
+    talk.pending.push(message)
+    handOver(talk, message)
+    drawTalk()
+    lines.scrollTop = lines.scrollHeight
+  }
+  /** Called from Rust: the page was not there yet to take the message. It is asked again with the next look. */
+  const notSaid = key => {
+    for (const { pending } of talks.values()) for (const message of pending) if (message.key === key) message.taken = false
+  }
+  /** Called from Rust, as long as the window is open or something is on its way. */
+  const setTalk = (i, path, now) => {
+    const at = talks.get(idOf(i, path))
+    if (!at) return
+    const late = []
+    for (const message of at.pending) {
+      const [, state, why] = now.said.find(([key]) => key === message.key) ?? []
+      if (state === 'failed') giveBack(at, [message], why)
+      else if (state === 'sent' && message.state !== 'sent') Object.assign(message, { state: 'sent', since: Date.now() })
+      else if (!state && !message.taken && now.ready) handOver(at, message)
+      if (message.state === 'sending' && Date.now() - message.since > 30000) late.push(message)
+    }
+    giveBack(at, late.filter(message => at.pending.includes(message)), texts.talk_unsure)
+    // The page shows it now, so ours can go. Or it cannot be recognised there, and would stay for ever.
+    // Each of its messages stands for one of ours, as people do write the same twice.
+    at.pending = at.pending.filter(({ state, text, known, since }) => {
+      const found = now.messages.find(m => m.mine && !m.id.startsWith('out ') && !known.has(m.id) && !at.found.has(m.id) && same(m.text, text))
+      if (found) at.found.add(found.id)
+      return !found && !(state === 'sent' && Date.now() - since > 6000)
+    })
+    if (at !== talk) return drawInbox()
+    answer = now
+    drawTalk()
+  }
+  talkInput.oninput = fitInput
+  talkForm.onsubmit = e => { e.preventDefault(); say() }
+  talkInput.onkeydown = e => {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return
+    e.preventDefault()
+    say()
+  }
+  document.getElementById('talk-back').onclick = () => closeTalk()
+  document.getElementById('talk-open').onclick = () => { if (talk) goTo(talk.i, talk.chat) }
+
   const toggleInbox = () => inboxing ? closeInbox() : openInbox()
   mail.onclick = toggleInbox
   addEventListener('keydown', e => {
-    if (!inboxing || e.key !== 'Escape') return
+    if (!inboxing || e.key !== 'Escape' || e.isComposing) return
     e.preventDefault()
-    closeInbox()
+    if (talk) closeTalk()
+    else closeInbox()
   })
 
   const toggleList = () => listing ? closeList() : openList()
@@ -1029,6 +1272,12 @@
       closeInbox()
       // Nobody may read them from behind the lock.
       inboxes.clear()
+      talks.clear()
+      talkInput.value = ''
+      lines.replaceChildren()
+      lines.nodes = new Map()
+      talkBox.ariaLabel = ''
+      for (const e of talkBox.querySelectorAll('header bdi, header small')) e.textContent = ''
       unread.replaceChildren()
       drawInbox()
     }
@@ -1050,6 +1299,7 @@
     services.forEach((s, i) => nameButton(buttons[i], s))
     if (listing) drawList()
     drawInbox()
+    if (talk) drawTalk()
   }
   let active = 0
   const setActive = i => { active = i; document.documentElement.style.setProperty('--tone', services[i].color); buttons.forEach((b, n) => b.classList.toggle('active', n === i)) }

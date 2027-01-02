@@ -14,7 +14,7 @@ export const LANGUAGES = [...read('i18n.rs').matchAll(/^    "(\w*)" \{\n([^}]+)^
   [...lines.matchAll(/"([\w-]+)" "(.+)",/g)].map(([, tag, name]) => [tag, name, continent]))
 
 /** What `i18n::section` gives to a page. The views of chats share their texts, which name the service. */
-const VIEWS = { messenger: 'Messenger', instagram: 'Instagram' }
+const VIEWS = { messenger: 'Messenger', instagram: 'Instagram', telegram: 'Telegram' }
 export const texts = (section, language) => ({
   language,
   direction: RIGHT_TO_LEFT.includes(language) ? 'rtl' : 'ltr',

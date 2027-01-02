@@ -51,7 +51,7 @@ colleagues for business or keep in touch with people you know.
 The latest round of work was about messages, smooth movement and everything that testing had found.
 
 - **All unread messages in one place.** The icon in the top right corner opens a panel with everyone who has written to you
-  on Messenger, Instagram and Telegram.
+  on Messenger, Instagram and Telegram. A click on a message opens a small window where you can answer.
 - **Telegram** is one of the built-in services.
 - **Colours of their own.** Each service has its own on the bar, in the list, while it opens and in its messages.
 - **A menu as large as you like,** from 80% to 150%.
@@ -94,10 +94,12 @@ The latest round of work was about messages, smooth movement and everything that
 
 - **Who has written, and what.** The speech bubble in the top right corner opens a panel with the unread chats of Messenger,
   Instagram and Telegram: the app, the person and the message. The number on it says how many there are.
-- **The three dots unfold a message.** Nothing is marked as read by that, as the chat itself stays closed.
+- **Answer right there.** A click lets the message grow into a small window with the conversation and a box for writing, in
+  the colours of its service. Encrypted chats can be read there too, as the page of the service decrypts them as usual.
+- **Nothing gets lost.** A message that did not go out comes back with the reason, also when you have closed the window
+  meanwhile, and what you have begun to write stays with its chat.
 - **Muted chats of Telegram stay out of it,** such as busy channels, unless someone has mentioned you there.
-- **Straight to the chat** with one click. A message that cannot be shown in the panel, such as an encrypted one that the
-  service gives no preview of, opens there by itself.
+- **Straight to the service** with the arrow in the corner of the window, for photos, calls and all the rest.
 - **Services that are asleep are asked too,** if you are signed in: the app opens their list of chats out of sight for as
   long as the panel is open.
 
@@ -248,7 +250,8 @@ on `main` in the **Actions** tab. What has changed is in the [list of changes](C
 | Import or delete logins | menu **Accounts**; on Windows, right-click the key |
 | Lock | click the padlock |
 | See all unread messages | click the speech bubble in the corner |
-| Read a whole message there | click it, or its three dots; once more folds it |
+| Read a conversation there and answer | click the message, write and press Enter; Shift+Enter starts a new line |
+| Go back to the list, or close the panel | Escape |
 
 ### The list of apps
 

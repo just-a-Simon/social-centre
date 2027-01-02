@@ -101,6 +101,9 @@ struct App {
     /// Hidden pages with the chats of services whose own page is closed or shows something else. Only while the panel
     /// is open.
     readers: HashMap<usize, WebView>,
+    /// The conversation in the small window, or one from which something is still being sent.
+    talk: Option<inbox::Open>,
+    talks: u32,
     /// How much larger than usual the shell is drawn.
     scale: f64,
     strays: Attempts,
@@ -320,7 +323,25 @@ impl App {
             }
             Msg::Inbox => self.run_shell("toggleInbox()"),
             Msg::ReadInboxes(turn) => self.read_inboxes(turn),
-            Msg::InboxRead(index, answer) => self.note_inbox(index, answer),
+            Msg::InboxRead(index, by_page, answer) => {
+                if by_page && matches!(answer, Some(Answer::Chats(_))) {
+                    self.reading.note_page(index);
+                }
+                self.note_inbox(index, answer);
+            }
+            Msg::Talk(index, path) => self.open_talk(index, path),
+            Msg::TalkClosed => self.close_talk(),
+            Msg::ReadTalk(turn) => self.read_talk(turn),
+            Msg::TalkRead(turn, answer) => self.note_talk(turn, answer),
+            Msg::TalkOpened(turn, opened) => self.note_opened(turn, opened),
+            Msg::Say(index, path, key, text) => self.say(index, &path, key, &text),
+            Msg::Said(_, true) => {}
+            Msg::Said(key, false) => {
+                if let Some(talk) = &mut self.talk {
+                    talk.forget(&key);
+                }
+                self.run_shell(&format!("notSaid({})", json!(key)));
+            }
             Msg::ReaderStrayed(index) => {
                 if self.readers.remove(&index).is_some() {
                     self.inbox_failed(index, "strayed");
@@ -604,6 +625,7 @@ impl App {
         self.vault = None;
         self.gate.set_unlocked(false);
         (self.drawer, self.panel) = (0.0, 0.0);
+        self.talk = None;
         self.stop_reading();
         platform::close_popups(&self.window, &self.shell);
         for index in 0..self.views.len() {
@@ -731,7 +753,9 @@ impl App {
 
     fn is_sleepy(&self, index: usize) -> bool {
         let keep_alive = services::get(index).keep_alive;
-        self.views[index].is_some() && self.sleep.is_due(index, self.active, keep_alive, Instant::now())
+        // Someone may be writing there in the small window.
+        let is_talking = self.talk.as_ref().is_some_and(|talk| talk.index == index);
+        self.views[index].is_some() && !is_talking && self.sleep.is_due(index, self.active, keep_alive, Instant::now())
     }
 
     fn check_sleepy(&mut self) {
@@ -1092,7 +1116,7 @@ impl App {
                     self.open(index);
                     self.layout();
                 } else {
-                    self.open_reader(index);
+                    self.open_reader(index, None);
                 }
             }
             self.ask_inbox(index);
@@ -1109,10 +1133,11 @@ impl App {
     }
 
     fn ask_inbox(&self, index: usize) {
-        for view in [self.views[index].as_ref(), self.readers.get(&index)].into_iter().flatten() {
+        for (by_page, view) in [(true, self.views[index].as_ref()), (false, self.readers.get(&index))] {
+            let Some(view) = view else { continue };
             let proxy = self.proxy.clone();
             report(view.evaluate_script_with_callback(&inbox::SCRIPT, move |answer| {
-                let _ = proxy.send_event(Msg::InboxRead(index, inbox::parse(&answer)));
+                let _ = proxy.send_event(Msg::InboxRead(index, by_page, inbox::parse(&answer)));
             }));
         }
     }
@@ -1138,7 +1163,7 @@ impl App {
                 self.run_shell(&format!("setInbox({index}, {shown})"));
             }
             // Its page shows something else, such as the posts of Instagram. That one stays as it is.
-            None if !services::get(index).keep_alive && self.reading.may_open(index) => self.open_reader(index),
+            None if !services::get(index).keep_alive && self.reading.may_open(index) => self.open_reader(index, None),
             None => {}
         }
     }
@@ -1153,12 +1178,111 @@ impl App {
 
     fn stop_reading(&mut self) {
         self.reading.stop();
-        self.readers.clear();
+        self.close_talk();
+        self.close_readers();
     }
 
-    /// Opens the list of chats of a service out of sight. Nothing can be done there, and it is closed with the panel.
-    fn open_reader(&mut self, index: usize) {
-        match self.create_reader(index) {
+    /// Closes the pages that were opened only for the panel, but not one that is still sending.
+    fn close_readers(&mut self) {
+        let sending = self.talk.as_ref().map(|talk| talk.index);
+        self.readers.retain(|&index, _| sending == Some(index));
+    }
+
+    // ------------------------------------------------------------ The small window with one conversation
+
+    /// The page that shows the chats of this service: the one on its icon, or the one that was opened for the panel.
+    fn talk_view(&self, index: usize) -> Option<&WebView> {
+        let by_page = services::get(index).keep_alive || self.reading.can_ask_page(index);
+        self.readers.get(&index).or(self.views[index].as_ref().filter(|_| by_page))
+    }
+
+    /// Opens a chat in the page of its service, out of sight, where it is decrypted as usual. The small window shows what
+    /// the page has, and hands over what is written there.
+    fn open_talk(&mut self, index: usize, path: String) {
+        let Some(url) = services::get(index).chat_address(&path) else {
+            return log::warn("inbox.chat.refused", json!({ "service": services::get(index).id }));
+        };
+        self.talks = self.talks.wrapping_add(1);
+        let turn = self.talks;
+        let script = inbox::open_script(&path);
+        self.talk = Some(inbox::Open::new(index, path, turn));
+        if let Some(view) = self.talk_view(index) {
+            let proxy = self.proxy.clone();
+            report(view.evaluate_script_with_callback(&script, move |answer| {
+                let _ = proxy.send_event(Msg::TalkOpened(turn, inbox::is_yes(&answer)));
+            }));
+        } else if services::get(index).keep_alive {
+            self.state.remember(index, &url);
+            self.open(index);
+            self.layout();
+        } else {
+            self.open_reader(index, Some(&url));
+        }
+        self.read_talk(turn);
+    }
+
+    fn note_opened(&mut self, turn: u32, opened: bool) {
+        let Some(talk) = self.talk.as_ref().filter(|talk| talk.is(turn) && !opened) else { return };
+        if let (Some(view), Some(url)) = (self.talk_view(talk.index), services::get(talk.index).chat_address(&talk.path)) {
+            report(view.load_url(&url));
+        }
+    }
+
+    /// Looks at the conversation again and again, as pages cannot tell the app that something has changed.
+    fn read_talk(&mut self, turn: u32) {
+        let Some(talk) = self.talk.as_ref().filter(|talk| talk.is(turn)) else { return };
+        if talk.is_over(Instant::now()) {
+            self.talk = None;
+            if !self.reading.is_open() {
+                self.close_readers();
+            }
+            return;
+        }
+        if let Some(view) = self.talk_view(talk.index) {
+            let proxy = self.proxy.clone();
+            report(view.evaluate_script_with_callback(&inbox::talk_script(&talk.path), move |answer| {
+                let _ = proxy.send_event(Msg::TalkRead(turn, inbox::parse_talk(&answer)));
+            }));
+        }
+        let (proxy, interval) = (self.proxy.clone(), talk.interval());
+        thread::spawn(move || {
+            thread::sleep(interval);
+            let _ = proxy.send_event(Msg::ReadTalk(turn));
+        });
+    }
+
+    fn note_talk(&mut self, turn: u32, answer: Option<inbox::Talk>) {
+        let (Some(talk), Some(answer)) = (self.talk.as_mut().filter(|talk| talk.is(turn)), answer) else { return };
+        talk.note(&answer);
+        let script = format!("setTalk({}, {}, {})", talk.index, json!(talk.path), json!(answer));
+        self.run_shell(&script);
+    }
+
+    /// What is on its way is still sent.
+    fn close_talk(&mut self) {
+        if let Some(talk) = &mut self.talk {
+            talk.close(Instant::now());
+            if talk.is_over(Instant::now()) {
+                self.talk = None;
+            }
+        }
+    }
+
+    fn say(&mut self, index: usize, path: &str, key: String, text: &str) {
+        let Some(talk) = self.talk.as_mut().filter(|talk| talk.index == index && talk.path == path) else {
+            return self.handle(Msg::Said(key, false));
+        };
+        talk.wait_for(&key);
+        let Some(view) = self.talk_view(index) else { return self.handle(Msg::Said(key, false)) };
+        let proxy = self.proxy.clone();
+        report(view.evaluate_script_with_callback(&inbox::say_script(path, text, &key), move |answer| {
+            let _ = proxy.send_event(Msg::Said(key.clone(), inbox::is_yes(&answer)));
+        }));
+    }
+
+    /// Opens the list of chats of a service out of sight, or one chat. It is closed with the panel.
+    fn open_reader(&mut self, index: usize, url: Option<&str>) {
+        match self.create_reader(index, url) {
             Ok(Some(view)) => {
                 self.readers.insert(index, view);
             }
@@ -1170,7 +1294,7 @@ impl App {
         }
     }
 
-    fn create_reader(&mut self, index: usize) -> wry::Result<Option<WebView>> {
+    fn create_reader(&mut self, index: usize, url: Option<&str>) -> wry::Result<Option<WebView>> {
         let service = services::get(index);
         let (Some(inbox), Some(script)) = (&service.inbox, service.init_script()) else { return Ok(None) };
         let (strayed, room) = (self.proxy.clone(), self.room());
@@ -1189,7 +1313,7 @@ impl App {
         let builder = platform::configure(builder, None, service, &self.proxy);
         let view = self.host.build_content(&self.window, builder, room)?;
         platform::view_created(&view, None, &self.proxy);
-        view.load_url(inbox.home)?;
+        view.load_url(url.unwrap_or(inbox.home))?;
         Ok(Some(view))
     }
 
@@ -1206,15 +1330,9 @@ impl App {
         self.activate(index);
         // The page itself is quicker than loading it again, and keeps what is written elsewhere.
         let Some(view) = &self.views[index] else { return };
-        let script = format!(
-            "(() => {{ const question = {{ path: {}, opened: false }}
-            dispatchEvent(new CustomEvent('social-centre-open', {{ detail: question }}))
-            return question.opened }})()",
-            json!(path)
-        );
         let proxy = self.proxy.clone();
-        report(view.evaluate_script_with_callback(&script, move |opened| {
-            let _ = proxy.send_event(Msg::ChatOpened(index, url.clone(), opened == "true"));
+        report(view.evaluate_script_with_callback(&inbox::open_script(path), move |answer| {
+            let _ = proxy.send_event(Msg::ChatOpened(index, url.clone(), inbox::is_yes(&answer)));
         }));
     }
 
@@ -1392,7 +1510,7 @@ fn report<T>(result: wry::Result<T>) {
 fn bar(state: &State) -> String {
     let services: Vec<_> = (0..services::count())
         .map(services::get)
-        .map(|s| json!({ "name": s.name, "icon": s.icon, "color": s.color, "look": s.look, "inbox": s.inbox.is_some(), "home": s.home, "category": s.category }))
+        .map(|s| json!({ "name": s.name, "icon": s.icon, "color": s.color, "look": s.look, "id": s.id, "inbox": s.inbox.is_some(), "home": s.home, "category": s.category }))
         .collect();
     json!({ "services": services, "categories": services::CATEGORIES, "order": state.order(), "theme": state.theme, "size": state.size, "sizes": state::SIZES, "autoLock": state.auto_lock, "autoLocks": state::AUTO_LOCK, "options": options::all() }).to_string()
 }
@@ -1508,6 +1626,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         panel: 0.0,
         reading: Reading::default(),
         readers: HashMap::new(),
+        talk: None,
+        talks: 0,
         scale: 1.0,
         strays: Attempts::default(),
         crashes: Attempts::default(),

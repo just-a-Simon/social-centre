@@ -41,7 +41,11 @@ These are in `~/Library/Application Support/SocialCentre` on macOS, `%LOCALAPPDA
   hidden stays hidden, and so does everything behind the lock of Telegram itself. The app holds it in memory only:
   nothing of it is written to the disk or to the log, and it is gone as soon as the app is locked.
 - If Instagram is asleep or shows something else, the app opens your inbox there, out of sight, until you close the panel.
-  Instagram sees that like any visit to the inbox. No chat is opened, so nobody is told that you have read a message.
+  Instagram sees that like any visit to the inbox. The list
+  itself opens no chat, so nobody is told that you have read a message.
+- A click on a message does open its chat, out of sight, in the page of the service, which decrypts and sends as usual. So
+  the other person may see that you have read it. The app passes on what the page shows and what you write, and keeps
+  neither. What you have begun to write is gone once the app is locked.
 
 ## The one exception
 

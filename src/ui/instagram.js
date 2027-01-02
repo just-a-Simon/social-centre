@@ -154,7 +154,8 @@
   const pathOf = ({ id }) => `/direct/t/${id}/`
 
   const PATH = /^\/direct\/(?:inbox|t\/([^/]+))\/?$/
-  const chatId = () => location.pathname.match(PATH)?.[1] ?? ''
+  const idAt = path => path.match(PATH)?.[1] ?? ''
+  const chatId = () => idAt(location.pathname)
   const readHeader = () => {
     const thread = threadOf(chatId())
     return thread && { name: title(thread), status: '', photos: photos(thread) }
@@ -312,7 +313,7 @@
       if (link) link.click()
       else location.assign('/')
     },
-    isHere, chatId, readChats, readUnread, pathOf, readHeader, readMessages, openChat, openMessage, showsOther, takes, composer, main, form,
+    isHere, chatId, idAt, readChats, readUnread, pathOf, readHeader, readMessages, openChat, openMessage, showsOther, takes, composer, main, form,
     shows: chat => Boolean(messagesOf(threadOf(chat?.id))),
     asks: () => all('[role=dialog]').some(dialog => {
       const { width, height } = dialog.getBoundingClientRect()

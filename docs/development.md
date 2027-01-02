@@ -72,7 +72,9 @@ also runs clippy and looks for known vulnerabilities in the dependencies. As pul
 
 - **To add a service,** add an entry to `SERVICES` in `src/services.rs` and its icon to `src/ui/icons/`.
 - **To show the unread messages of another service,** give it an `inbox` in `src/services.rs` and a script with `readUnread`,
-  which returns `{ name, texts, time, path }` for each chat, or null while it cannot tell. `tests/ui/inbox.spec.js` shows how.
+  which returns `{ name, texts, time, path }` for each chat, or null while it cannot tell. To answer
+  there, it also needs the events `social-centre-open`, `-talk` and `-say`; `src/ui/telegram.js` has all of them, and
+  `tests/ui/telegram.spec.js` shows how they are used.
 - **To correct a translation,** edit its file in `src/i18n/`. Keep the names and what is in braces, such as `{name}`.
 - **To add a text,** add it to `en-US.json` and to all the other files; `cargo test` names what is missing.
 - **To add a language,** add its file and its entry under its continent in `LANGUAGES` in `src/i18n.rs`.

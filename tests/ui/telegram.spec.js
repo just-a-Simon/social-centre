@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
-import { script } from './helpers.js'
+import { script, texts } from './helpers.js'
 import { start } from './telegram-page.js'
 
 const INBOX = readFileSync(new URL('../../src/ui/inbox.js', import.meta.url), 'utf8').replace('/*SIGNED_OUT*/false', () => script('signed-out'))
@@ -11,6 +11,16 @@ const go = (page, path) => page.evaluate(path => {
   dispatchEvent(new CustomEvent('social-centre-open', { detail: question }))
   return question.opened
 }, path)
+const { texts: messages } = texts('telegram', 'pl')
+const talkOf = (page, path) => page.evaluate(path => {
+  const question = { path }
+  dispatchEvent(new CustomEvent('social-centre-talk', { detail: question }))
+  return question.talk
+}, path)
+const say = (page, path, key, text) => page.evaluate(detail => {
+  dispatchEvent(new CustomEvent('social-centre-say', { detail }))
+  return detail.taken === true
+}, { path, key, text })
 const ANNA = { id: '42', name: 'Anna', text: 'Będziesz jutro?', unread: 2 }
 
 for (const version of ['/a/', '/k/']) test.describe(`Telegram at ${version}`, () => {
@@ -58,6 +68,47 @@ for (const version of ['/a/', '/k/']) test.describe(`Telegram at ${version}`, ()
     expect(await page.evaluate(() => telegram.opened)).toEqual(['chat-item-42'])
     // The other version has to be opened by its address.
     expect(await go(page, `${version === '/a/' ? '/k/' : '/a/'}#42`)).toBe(false)
+  })
+
+  test('shows a conversation and sends there, one after another', async ({ page }) => {
+    await show(page, ANNA)
+    expect(await talkOf(page, `${version}#42`)).toMatchObject({ ready: false, messages: [] })
+    await go(page, `${version}#42`)
+    await expect.poll(async () => (await talkOf(page, `${version}#42`)).ready).toBe(true)
+    const { messages, writable } = await talkOf(page, `${version}#42`)
+    expect(messages.map(({ id, mine, text }) => [id, mine, text])).toEqual([['1', false, 'Będziesz jutro?']])
+    expect(writable).toBe(true)
+    expect(await say(page, `${version}#42`, 'k1', 'Tak 😀\nna pewno')).toBe(true)
+    expect(await say(page, `${version}#42`, 'k2', 'O piątej')).toBe(true)
+    // The same one again is not a new one.
+    expect(await say(page, `${version}#42`, 'k2', 'O piątej')).toBe(false)
+    await expect.poll(async () => (await talkOf(page, `${version}#42`)).said).toEqual([['k1', 'sent', ''], ['k2', 'sent', '']])
+    expect(await page.evaluate(() => telegram.sent)).toEqual([['42', 'Tak 😀\nna pewno'], ['42', 'O piątej']])
+    expect((await talkOf(page, `${version}#42`)).messages.map(({ state }) => state)).toEqual(['', '', 'sent'])
+  })
+
+  test('keeps what the user has begun to write there', async ({ page }) => {
+    await show(page, ANNA)
+    await page.evaluate(() => { talk('42'); document.querySelector('[contenteditable=true]').textContent = 'zaczęte' })
+    await say(page, `${version}#42`, 'k1', 'Z okienka')
+    await expect.poll(async () => (await talkOf(page, `${version}#42`)).said).toEqual([['k1', 'sent', '']])
+    expect(await page.evaluate(() => [telegram.sent, document.querySelector('[contenteditable=true]').textContent])).toEqual([[['42', 'Z okienka']], 'zaczęte'])
+  })
+
+  test('sends nothing when it is not sure', async ({ page }) => {
+    await show(page, ANNA, { ...ANNA, id: '43', name: 'Bartek' })
+    await page.evaluate(() => { talk('42'); telegram.broken = true })
+    await page.evaluate(() => { document.execCommand = () => false })
+    await say(page, `${version}#42`, 'k1', 'Hej')
+    await expect.poll(async () => (await talkOf(page, `${version}#42`)).said).toEqual([['k1', 'failed', messages.text_refused]])
+    // An answer or a change of an old message is open there.
+    await page.evaluate(version => { telegram.broken = false
+      if (version === '/a/') document.querySelector('.talk').insertAdjacentHTML('beforeend', '<div class="ComposerEmbeddedMessage"></div>')
+      else document.querySelector('.talk').classList.add('is-helper-active') }, version)
+    await say(page, `${version}#42`, 'k2', 'Hej')
+    await expect.poll(async () => (await talkOf(page, `${version}#42`)).said.at(-1)).toEqual(['k2', 'failed', messages.not_ready])
+    expect(await page.evaluate(() => telegram.sent)).toEqual([])
+    expect(await say(page, `${version}#999`, 'k3', 'Hej')).toBe(false)
   })
 
   test('starts again at a chat that is not drawn', async ({ page }) => {

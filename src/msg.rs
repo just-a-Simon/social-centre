@@ -2,7 +2,7 @@
 use crate::{
     i18n::{self, Language, Problem},
     options::{self, Choice},
-    inbox::Answer,
+    inbox::{self, Answer},
     services,
     state::{AUTO_LOCK, SIZES, THEMES},
     vault::Vault,
@@ -40,8 +40,22 @@ pub enum Msg {
     Inbox,
     /// Time to look at the services again, while the panel that was opened with this number is still open.
     ReadInboxes(u32),
-    /// What a page of this service says about its unread chats, or nothing while it cannot tell.
-    InboxRead(usize, Option<Answer>),
+    /// What a page of this service says about its unread chats, or nothing while it cannot tell. True for its own page,
+    /// and not one that was opened only to ask.
+    InboxRead(usize, bool, Option<Answer>),
+    /// Show a chat of this service, by its path, in the small window.
+    Talk(usize, String),
+    /// The small window goes back to the list.
+    TalkClosed,
+    /// Time to look at the conversation with this number again.
+    ReadTalk(u32),
+    TalkRead(u32, Option<inbox::Talk>),
+    /// Whether the page could open the conversation with this number by itself.
+    TalkOpened(u32, bool),
+    /// Send a message from the small window: the service, the path of the chat, a key for the answer, and the text.
+    Say(usize, String, String, Zeroizing<String>),
+    /// Whether the page has taken the message with this key.
+    Said(String, bool),
     /// The hidden page with the chats of this service went somewhere outside it.
     ReaderStrayed(usize),
     /// A chat of this service, by its path.
@@ -124,6 +138,7 @@ impl Msg {
             "home" => Msg::Home,
             "list" => Msg::List,
             "inbox" => Msg::Inbox,
+            "talk-closed" => Msg::TalkClosed,
             "select-all" => Msg::SelectAll,
             "fill" => Msg::FillLogin,
             "switch-login" => Msg::FillNextLogin,
@@ -149,9 +164,15 @@ impl Msg {
                     "size" => Msg::Size(value.parse().ok().filter(|size| SIZES.contains(size))?),
                     "drawer" => Msg::Drawer(value.parse().ok().filter(|h| (0.0..=600.0).contains(h))?),
                     "panel" => Msg::Panel(value.parse().ok().filter(|w| (0.0..=600.0).contains(w))?),
-                    "chat" => {
+                    "chat" | "talk" => {
                         let (index, path) = value.split_once(':')?;
-                        Msg::OpenChat(index.parse().ok().filter(|&index| index < services::count())?, path.into())
+                        let index = index.parse().ok().filter(|&index| index < services::count())?;
+                        if name == "chat" { Msg::OpenChat(index, path.into()) } else { Msg::Talk(index, path.into()) }
+                    }
+                    "say" => {
+                        let (index, path, key, text): (usize, String, String, String) = serde_json::from_str(value).ok()?;
+                        let fits = index < services::count() && !text.trim().is_empty() && text.len() <= inbox::LONGEST;
+                        fits.then_some(Msg::Say(index, path, key, Zeroizing::new(text)))?
                     }
                     "order" => {
                         let order: Vec<usize> =
@@ -176,7 +197,7 @@ mod tests {
     fn parses_commands_from_the_bar() {
         assert!(matches!(Msg::parse("order:9,0,1"), Some(Msg::Order(o)) if o == [9, 0, 1]));
         for bad in ["order:", "order:0,0", "order:0,99999", "order:a", "select:99999", "theme:cheese", "language:xx", "auto-lock:7", "auto-lock:-5", "choose:ads", "choose:ads=2", "choose:x=true",
-                    "drawer:-1", "drawer:NaN", "drawer:9999", "panel:-1", "panel:9999", "size:0", "size:101", "chat:0", "chat:99999:/a", "nonsense"] {
+                    "drawer:-1", "drawer:NaN", "drawer:9999", "panel:-1", "panel:9999", "size:0", "size:101", "chat:0", "chat:99999:/a", "talk:0", "talk:99999:/a", "say:x", "say:[99999,\"/a\",\"k\",\"x\"]", "say:[0,\"/a\",\"k\",\" \"]", "nonsense"] {
             assert!(Msg::parse(bad).is_none(), "{bad}");
         }
         assert!(matches!(Msg::parse("slot:4"), Some(Msg::Slot(4))));
@@ -188,6 +209,9 @@ mod tests {
         assert!(matches!(Msg::parse("panel:380"), Some(Msg::Panel(380.0))));
         assert!(matches!(Msg::parse("size:125"), Some(Msg::Size(125))));
         assert!(matches!(Msg::parse("chat:2:/direct/t/1:2/"), Some(Msg::OpenChat(2, path)) if path == "/direct/t/1:2/"));
+        assert!(matches!(Msg::parse("talk:0:/messages/t/1"), Some(Msg::Talk(0, path)) if path == "/messages/t/1"));
+        assert!(matches!(Msg::parse(r#"say:[0,"/messages/t/1","k1","Hej: \"ty\"\nco?"]"#),
+            Some(Msg::Say(0, path, key, text)) if path == "/messages/t/1" && key == "k1" && *text == "Hej: \"ty\"\nco?"));
         assert!(matches!(Msg::parse("site:https://a.pl/b:c"), Some(Msg::AddSite(a)) if a == "https://a.pl/b:c"));
     }
 }

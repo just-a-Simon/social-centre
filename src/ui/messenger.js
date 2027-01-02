@@ -290,6 +290,7 @@
     asks: pageDialog,
     chatId: () => chatId(location.pathname),
     readChats: () => chats = readChats(),
+    idAt: chatId,
     readUnread, pathOf, readHeader, readMessages, openChat, shows, showsOther, composer, main,
     nameOf: id => names[id],
     learn: learnName,
