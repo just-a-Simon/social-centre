@@ -276,8 +276,9 @@
 <p id="news" role="status"></p>
 <div id="frame" hidden></div>
 <section id="inbox" class="glass" data-label="inbox" inert>
-  <h2><bdi data-text="inbox"></bdi><span></span></h2>
+  <h2><bdi data-text="inbox"></bdi><span></span><button id="to-archive" data-title="archive" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 5h16v4H4zM6 9v10h12V9M10 13h4"/></svg></button></h2>
   <div id="unread" role="list" aria-live="polite"></div>
+  <div id="archive" role="group" data-label="archive" hidden></div>
   <div id="talk" role="group" inert>
     <header>
       <button id="talk-back" data-title="talk_back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>

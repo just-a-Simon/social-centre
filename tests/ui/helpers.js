@@ -24,7 +24,7 @@ export const texts = (section, language) => ({
 
 /** A script exactly as the app has it, before Rust fills in its placeholders; only the texts are there, in `language`. */
 export const script = (name, language = 'pl') =>
-  read(`ui/${name}.js`).replace('/*CHATS*/', () => read('ui/chats.js')).replace('/*TEXTS*/{}', () => JSON.stringify(texts(name, language)))
+  read(`ui/${name}.js`).replace('/*CHATS*/', () => read('ui/chats.js')).replace('/*ARCHIVE*/', () => read('ui/archive.js')).replace('/*TEXTS*/{}', () => JSON.stringify(texts(name, language)))
 
 /** The bar, the list of apps and the lock screen, filled in like in `shell_html` in main.rs. */
 export const shell = (language, { bar, framed = false, titleless = false }) => {

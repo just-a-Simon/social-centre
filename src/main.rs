@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod ads;
+mod archive;
 mod i18n;
 mod inbox;
 mod log;
@@ -11,6 +12,7 @@ mod options;
 mod panel;
 mod password;
 mod platform;
+mod recording;
 mod services;
 mod state;
 mod talk;
@@ -107,6 +109,7 @@ struct App {
     /// The conversation in the small window, and what was written there and is on its way.
     desk: Desk,
     reader_crashes: Attempts,
+    recording: recording::Recording,
     /// When to look at the unread chats and at the desk again, if there is a reason to.
     inbox_due: Option<Instant>,
     desk_due: Option<Instant>,
@@ -206,6 +209,7 @@ impl App {
                             platform::forget_strangers(&self.shell, self.state.known_sites.clone());
                         }
                         self.select(self.active);
+                        self.open_archive();
                     }
                     Err(problem) => {
                         log::warn("unlock.failed", json!({ "mode": mode, "error": problem.logged }));
@@ -362,6 +366,28 @@ impl App {
                     report(view.load_url(&url));
                 }
             }
+            Msg::Archive => self.show_archive(),
+            Msg::ArchiveRead(index, answer) => self.note_archive(index, answer),
+            Msg::ArchiveMedia(picture, media) => self.note_picture(&picture, media),
+            Msg::Compare(index, account, id) => self.compare(index, account, id),
+            Msg::Rewinding(taken) => self.note_rewinding(taken),
+            Msg::ReportTimes(times) => self.write_report(times),
+            Msg::ShowReport => self.show_report(),
+            Msg::AskForgetArchive => {
+                let proxy = self.proxy.clone();
+                platform::ask(
+                    &self.window,
+                    text("shell.archive_delete"),
+                    text("dialog.archive_delete_text"),
+                    &[text("dialog.cancel"), text("dialog.delete")],
+                    move |button| {
+                        if button == 1 {
+                            let _ = proxy.send_event(Msg::ForgetArchive);
+                        }
+                    },
+                );
+            }
+            Msg::ForgetArchive => self.forget_archive(),
             Msg::Size(size) => {
                 self.state.size = size;
                 self.sync_scale();
@@ -595,6 +621,9 @@ impl App {
         self.state.options.insert(name.into(), on);
         self.save();
         log::info("option.changed", json!({ "option": name, "on": on }));
+        if choice == Choice::Archive {
+            return if on { self.open_archive() } else { self.close_archive() };
+        }
         if !options::changes_pages(choice) {
             // Sleeping counts from now on, and what was left out may be opened.
             (0..self.views.len()).filter(|&index| self.views[index].is_some()).for_each(|index| self.sleep.start(index, Instant::now()));
@@ -631,6 +660,7 @@ impl App {
 
     /// `reason` is who wanted it: the user or the time.
     fn lock(&mut self, reason: &str) {
+        self.close_archive();
         self.save();
         self.vault = None;
         self.gate.set_unlocked(false);
@@ -1143,6 +1173,7 @@ impl App {
     }
 
     fn save(&mut self) {
+        self.save_archive();
         for index in self.state.order() {
             if let Some(url) = self.views[index].as_ref().and_then(|v| v.url().ok()) {
                 self.state.remember(index, &url);
@@ -1242,12 +1273,16 @@ fn forget_unlocking() -> Result<(), Box<dyn std::error::Error>> {
     let native = native_marker_path();
     if native.exists() {
         Vault::System.clear()?;
+        if recording::dir().exists() {
+            Vault::System.forget_archive_key()?;
+        }
         std::fs::remove_file(native)?;
     }
     let password = password_vault_path();
     if password.exists() {
         std::fs::remove_file(password)?;
     }
+    archive::store::forget(&recording::dir())?;
     // Tells where the user has been.
     let broken = state::broken_path(&state_path());
     if broken.exists() {
@@ -1392,6 +1427,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         readers: HashMap::new(),
         desk: Desk::default(),
         reader_crashes: Attempts::default(),
+        recording: recording::Recording::default(),
         inbox_due: None,
         desk_due: None,
         scale: 1.0,

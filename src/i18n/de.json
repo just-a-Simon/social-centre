@@ -84,7 +84,20 @@
     "set_password": "Passwort festlegen",
     "try_again": "Erneut versuchen",
     "finish": "Löschen abschließen",
-    "deleting": "Wird gelöscht…"
+    "deleting": "Wird gelöscht…",
+    "option_archive": "Geöffnete Chats verschlüsselt auf diesem Computer speichern, um gelöschte Nachrichten zu finden",
+    "archive": "Chat-Archiv",
+    "archive_empty": "Das Archiv ist eingeschaltet. Chats erscheinen hier, sobald du sie öffnest.",
+    "archive_off": "Das Archiv ist ausgeschaltet. Wenn es an ist, speichert die App verschlüsselte Kopien der geöffneten Chats auf diesem Computer und zeigt, was daraus verschwunden ist.",
+    "archive_on": "Archiv einschalten",
+    "archive_compare": "Letzte 2 Wochen vergleichen",
+    "archive_comparing": "Vergleiche…",
+    "archive_count": "Gespeicherte Nachrichten: {count}",
+    "archive_found": "Unterschiede: {count}",
+    "archive_none": "Keine Unterschiede",
+    "archive_failed": "Vergleich nicht möglich. Öffne diesen Chat und versuche es noch einmal.",
+    "archive_show": "Datei zeigen",
+    "archive_delete": "Archiv löschen"
   },
   "menu": {
     "about": "Über Social Centre",
@@ -149,7 +162,9 @@
     "crashing_text": "Die Seite wurde mehrmals hintereinander beendet. Klicke auf ihr Symbol, um es erneut zu versuchen.",
     "straying": "Führt zu einer anderen Website: {name}",
     "straying_text": "Mehrmals hintereinander wurde eine Website geöffnet, die nicht zu diesem Dienst gehört: {host}. Klicke auf das Symbol des Dienstes, um es erneut zu versuchen, oder füge die andere Website separat hinzu.",
-    "unknown_address": "unbekannte Adresse"
+    "unknown_address": "unbekannte Adresse",
+    "archive_delete_text": "Die gespeicherten Chats und Fotos verschwinden endgültig von diesem Computer. In den Diensten ändert sich nichts.",
+    "archive_unavailable": "Das Archiv konnte nicht geöffnet werden"
   },
   "problem": {
     "start": "Social Centre konnte nicht gestartet werden",
@@ -225,5 +240,25 @@
     "file_refused": "{name} hat die Datei nicht angenommen.",
     "text_refused": "{name} hat den Text nicht angenommen.",
     "unsure": "Es ist nicht bekannt, ob die Nachricht gesendet wurde. Sieh in der Originalansicht nach."
+  },
+  "report": {
+    "title": "Unterschiede im Chat: {name}",
+    "deleted": "Gelöscht",
+    "changed": "Geändert oder zurückgezogen",
+    "now": "Jetzt:",
+    "listed": "Vielleicht gelöscht: stand nur in der Chatliste. Es kann auch eine Reaktion oder ein Anruf gewesen sein.",
+    "saved": "Gespeichert: {time}",
+    "noticed": "Fehlen oder Änderung bemerkt: {time}",
+    "you": "Du",
+    "none": "In diesem Zeitraum ist nichts verschwunden oder geändert worden.",
+    "partial": "Die Seite hat den Chat nur zurück bis {time} geladen. Ältere Nachrichten wurden nicht verglichen.",
+    "since": "Die Kopie dieses Chats beginnt erst am: {time}. Was vorher verschwunden ist, weiß niemand.",
+    "limits": "Die Datei zeigt nur, was die App vor dem Verschwinden gespeichert hat. Auch selbstlöschende Nachrichten sehen gelöscht aus.",
+    "missing": "konnte nicht gespeichert werden",
+    "image": "Foto",
+    "sticker": "Sticker",
+    "video": "Video",
+    "audio": "Aufnahme",
+    "file": "Datei"
   }
 }

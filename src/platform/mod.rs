@@ -49,4 +49,12 @@ impl Page {
     }
 }
 
+/// What the system keeps for the app, encrypted for this user.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Secret {
+    Logins,
+    /// The key of the copies of conversations.
+    Archive,
+}
+
 pub type SecretResult<T> = Result<T, Box<dyn std::error::Error>>;

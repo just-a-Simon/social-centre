@@ -56,6 +56,8 @@
     return Boolean(test())
   }
 
+  /*ARCHIVE*/
+
   /** Draws the view over a `page`, an object with what `messenger.js` and `instagram.js` know about theirs. */
   const chatView = page => {
     // While `send` edits the page's own box, so that `guard` can tell its input from the user's.
@@ -910,6 +912,29 @@
       queueUp({ id, path, typed: text, text: text.trim(), files: [], key })
     })
 
+    // Right after a change, a page may still show the conversation from before under the new address.
+    let arrived = { id: '', at: 0 }
+    const KINDS = ['image', 'video', 'audio']
+    const archive = answerArchive({
+      account: () => started && page.isHere() ? page.account() : '',
+      listed: () => (page.readUnread() ?? []).map(chat => ({ ...chat, id: page.idAt(chat.path) })),
+      read: () => {
+        if (!started || !page.isHere()) return null
+        const id = page.chatId(), chat = page.readChats().find(c => c.id === id)
+        if (id !== arrived.id) arrived = { id, at: Date.now() }
+        if (!id || page.showsOther(id) || (!page.shows(chat) && Date.now() - arrived.at < 5000)) return null
+        const messages = (page.readAll ?? page.readMessages)().filter(m => !['sending', 'failed'].includes(m.state)).map(m => m.note || m.hole ? { note: m.note, hole: m.hole } : {
+          id: typeof m.element === 'string' ? m.element : '', mine: m.mine, author: m.name || m.author, time: m.time ?? '', stamp: m.stamp, removed: m.removed,
+          // The same words every time, whether the picture has loaded or not.
+          text: [m.share?.title, m.share?.text, ...m.text].filter(Boolean).join('\n') || m.summary || '',
+          media: m.media.flatMap(item => KINDS.filter(kind => item[kind]).map(kind => ({ kind, url: item[kind], poster: item.poster }))),
+        })
+        return { id, path: chat ? page.pathOf(chat) : location.pathname, name: chat?.name ?? page.readHeader()?.name ?? '',
+          messages: addStamps(messages, document.documentElement.lang || navigator.language) }
+      },
+      isAtEnd: () => page.isAtEnd(), showLatest: () => page.showLatest(), showOlder: () => page.showOlder(), nudge: () => page.showLatest(),
+    })
+
     /** Puts text into our box, where the cursor was. */
     const insert = text => {
       input.setRangeText(text, input.selectionStart, input.selectionEnd, 'end')
@@ -971,7 +996,8 @@
       if (messagesBox.clientHeight !== height) return
       pinned = messagesBox.scrollHeight - messagesBox.scrollTop - messagesBox.clientHeight < 60
       if (messagesBox.scrollTop < 200) page.showOlder()
-      else if (pinned) page.showLatest()
+      // While the app looks for older messages, the page stays there.
+      else if (pinned && !archive.isBusy()) page.showLatest()
     }, { passive: true })
 
     let timer, started = false

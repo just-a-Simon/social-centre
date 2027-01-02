@@ -2,7 +2,7 @@
 //! app always uses its own master password here.
 mod ads;
 
-use super::{Page, Room, SecretResult};
+use super::{Page, Room, Secret, SecretResult};
 use crate::{Msg, ads::{hosts, rules}, i18n::{Problem, text}, log, services::{self, Service}, state};
 use gtk::{gdk, prelude::*};
 use muda::Menu;
@@ -89,12 +89,17 @@ pub fn verify_user(_window: &Window, done: impl Fn(std::result::Result<(), Probl
     done(Err(Problem::new("problem.password_only")));
 }
 
-pub fn load_secret() -> SecretResult<Option<Vec<u8>>> {
+pub fn load_secret(_secret: Secret) -> SecretResult<Option<Vec<u8>>> {
     Err(Problem::new("problem.password_only").into())
 }
 
-pub fn store_secret(_bytes: &[u8]) -> SecretResult<()> {
+pub fn store_secret(_secret: Secret, _bytes: &[u8]) -> SecretResult<()> {
     Err(Problem::new("problem.password_only").into())
+}
+
+/// Opens a file with the app that the user has chosen for its kind.
+pub fn open_file(path: &std::path::Path) -> std::io::Result<()> {
+    std::process::Command::new("xdg-open").arg(path).spawn().map(drop)
 }
 
 pub fn attach_menu(menu: &Menu, window: &Window) -> muda::Result<()> {

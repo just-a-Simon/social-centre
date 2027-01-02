@@ -84,7 +84,20 @@
     "set_password": "Set password",
     "try_again": "Try again",
     "finish": "Finish deleting",
-    "deleting": "Deleting…"
+    "deleting": "Deleting…",
+    "option_archive": "Save the chats you open on this computer (encrypted) to find deleted messages",
+    "archive": "Chat archive",
+    "archive_empty": "The archive is on. Chats appear here once you open them.",
+    "archive_off": "The archive is off. When it is on, the app saves encrypted copies of the chats you open on this computer and shows what has disappeared from them.",
+    "archive_on": "Turn on the archive",
+    "archive_compare": "Compare the last 2 weeks",
+    "archive_comparing": "Comparing…",
+    "archive_count": "Saved messages: {count}",
+    "archive_found": "Differences: {count}",
+    "archive_none": "No differences",
+    "archive_failed": "Could not compare. Open this chat and try again.",
+    "archive_show": "Show file",
+    "archive_delete": "Delete the archive"
   },
   "menu": {
     "about": "About Social Centre",
@@ -149,7 +162,9 @@
     "crashing_text": "The page closed several times in a row. Choose its icon to try again.",
     "straying": "Leads to another site: {name}",
     "straying_text": "Several times in a row, a site that does not belong to this service opened: {host}. Choose the service's icon to try again, or add that site separately.",
-    "unknown_address": "unknown address"
+    "unknown_address": "unknown address",
+    "archive_delete_text": "The saved chats and photos will be gone from this computer for good. Nothing changes in the services.",
+    "archive_unavailable": "Could not open the archive"
   },
   "problem": {
     "start": "Social Centre could not start",
@@ -225,5 +240,25 @@
     "file_refused": "{name} did not accept the file.",
     "text_refused": "{name} did not accept the text.",
     "unsure": "It is not known whether the message was sent. Check in the original view."
+  },
+  "report": {
+    "title": "Differences in the chat: {name}",
+    "deleted": "Deleted",
+    "changed": "Changed or unsent",
+    "now": "Now:",
+    "listed": "Possibly deleted: it was only in the list of chats. It may also have been a reaction or a call.",
+    "saved": "Saved: {time}",
+    "noticed": "Found missing or changed: {time}",
+    "you": "You",
+    "none": "Nothing disappeared or changed in this period.",
+    "partial": "The page loaded the chat only back to: {time}. Older messages were not compared.",
+    "since": "The copy of this chat begins only at: {time}. Nobody knows what disappeared before.",
+    "limits": "This file shows only what the app had saved before it disappeared. Disappearing messages look deleted too.",
+    "missing": "could not be saved",
+    "image": "Photo",
+    "sticker": "Sticker",
+    "video": "Video",
+    "audio": "Recording",
+    "file": "File"
   }
 }

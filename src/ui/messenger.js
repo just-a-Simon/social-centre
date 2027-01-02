@@ -240,6 +240,15 @@
     }))
   }
 
+  /** With the places that the page has emptied before anyone could read them: nobody knows what is there. */
+  const readAll = () => {
+    const root = log()
+    if (!root) return []
+    readMessages()
+    const isEmpty = row => !row.textContent.trim() && !row.querySelector('img, image, svg, video') && row.getBoundingClientRect().height > 20
+    return all(ROW, root).flatMap(row => seen.get(row)?.length ? seen.get(row) : isEmpty(row) ? [{ hole: true }] : [])
+  }
+
   /** Something on the page needs the user, such as the PIN for encrypted chats. */
   const pageDialog = () => all('[role=dialog]').find(d => {
     const { width, height } = d.getBoundingClientRect()
@@ -291,6 +300,12 @@
     chatId: () => chatId(location.pathname),
     readChats: () => chats = readChats(),
     idAt: chatId,
+    account: () => ACCOUNT,
+    readAll,
+    isAtEnd: () => {
+      const list = scroller(log())
+      return !list || list.scrollHeight - list.scrollTop - list.clientHeight < 60
+    },
     readUnread, pathOf, readHeader, readMessages, openChat, shows, showsOther, composer, main,
     nameOf: id => names[id],
     learn: learnName,

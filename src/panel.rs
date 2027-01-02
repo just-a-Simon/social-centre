@@ -130,10 +130,11 @@ impl App {
             self.read_desk(now);
             self.desk_due = self.desk.interval().map(|interval| now + interval);
         }
+        self.look_at_conversations(now);
     }
 
     pub(crate) fn next_look(&self) -> Option<Instant> {
-        [self.inbox_due, self.desk_due].into_iter().flatten().min()
+        [self.inbox_due, self.desk_due, self.recording.next()].into_iter().flatten().min()
     }
 
     // ------------------------------------------------------------ The small window with one conversation
@@ -144,7 +145,7 @@ impl App {
     }
 
     /// The page that shows the chats of this service, if there is one.
-    fn talk_view(&self, index: usize) -> Option<&WebView> {
+    pub(crate) fn talk_view(&self, index: usize) -> Option<&WebView> {
         match self.talk_source(index) {
             Source::Page => self.views[index].as_ref(),
             Source::Reader => self.readers.get(&index),

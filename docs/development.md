@@ -59,6 +59,8 @@ warning on them says so. Before merging, choose **Actions → Build → Run work
 | `src/platform/` | everything that depends on the system |
 | `src/inbox.rs`, `src/ui/inbox.js` | the unread messages of all services; `readUnread` in the script of a service finds them |
 | `src/panel.rs`, `src/ui/panel.js`, `src/ui/panel.css` | the panel for both: the pages it needs, and how it looks |
+| `src/archive.rs`, `src/archive/` | copies of conversations: how they are compared (`archive.rs`), what is asked of a page and when (`keeper.rs`), the encrypted files (`store.rs`) and the file with the differences (`report.rs`) |
+| `src/recording.rs`, `src/ui/archive.js` | the same as far as pages are concerned: what they show, dates in their words, going back, and photos |
 | `src/talk.rs` | the small window for answers: which conversation is open, which messages are on their way, and when one is given up |
 | `src/password.rs`, `src/vault.rs` | master password, importing and storing logins |
 | `src/i18n.rs`, `src/i18n/` | languages: the list, the choice at the first start, the texts |

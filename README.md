@@ -111,6 +111,15 @@ The latest round of work was about messages, smooth movement and everything that
 - **Files go to your Downloads folder.** A tick on the icon of the service says that a file is there, and a message says
   when it could not be saved.
 
+### What was deleted
+
+- **An archive, if you want one.** The box icon in the panel turns it on. From then on the app keeps encrypted copies of the
+  chats that you open in Messenger, Instagram and Telegram, on this computer only.
+- **Compare the last two weeks.** The app goes back in the chat, compares it with the copy, and saves a file with what was
+  deleted or changed: texts, photos and stickers, each with the messages around it.
+- **No guesses.** What the page has not loaded is not called deleted, and the file says how far back it goes. The app cannot
+  know what disappeared before it saw it. [More on the archive](docs/privacy.md#the-archive-of-conversations)
+
 ### Messages without the noise
 
 - **One simple view for Messenger and for the messages of Instagram:** the chats, the names and the conversation, dark or

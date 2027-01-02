@@ -39,7 +39,8 @@ These are in `~/Library/Application Support/SocialCentre` on macOS, `%LOCALAPPDA
 
 - It is made of what the pages of Messenger, Instagram and Telegram show in their lists of chats. Text that the sender has
   hidden stays hidden, and so does everything behind the lock of Telegram itself. The app holds it in memory only:
-  nothing of it is written to the disk or to the log, and it is gone as soon as the app is locked.
+  nothing of it is written to the disk or to the log, and it is gone as soon as the app is locked. Only the archive below
+  changes that, if you turn it on.
 - If Instagram is asleep or shows something else, the app opens your inbox there, out of sight, until you close the panel.
   Instagram sees that like any visit to the inbox. The list itself opens no chat, so nobody is told that you have read a
   message.
@@ -48,6 +49,24 @@ These are in `~/Library/Application Support/SocialCentre` on macOS, `%LOCALAPPDA
   neither. What you have begun to write is gone once the app is locked. A message that is on its way at that moment is
   still sent; if that fails, its text waits in memory until you unlock.
 - If sending fails, the log says so with the name of the service and the kind of problem, but not to whom or what.
+
+## The archive of conversations
+
+It is off until you turn it on, with the box icon in the panel or in the list of apps. From then on:
+
+- The app keeps copies of the conversations in Messenger, Instagram and Telegram that you open, with photos and the like
+  up to 8 MB each. Chats that you never open are not kept. Of a chat that is kept, the app also notes what the list of
+  chats says about new messages.
+- The copies stay on this computer. Nothing is sent anywhere, and the services are asked for nothing that the page does
+  not load anyway. When you compare a conversation, the page loads its last two weeks.
+- They are encrypted with a key of their own, which the system keeps (macOS, Windows) or your master password protects.
+  Chats that are encrypted from end to end are in there as well, in a form that the app can read while it is unlocked.
+- **Delete the archive** removes all copies and the key. Starting over does the same. Turning the archive off only stops it.
+- The file with the differences is an ordinary page in your Downloads folder. It is **not encrypted**, so that you can
+  open it, and it stays there until you delete it.
+- The log says that a comparison was made, in which service and how many differences there were, but not with whom.
+
+Others do not know that you keep copies of what they have deleted. Think of that before you pass such a file on.
 
 ## The one exception
 

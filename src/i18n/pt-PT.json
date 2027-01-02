@@ -84,7 +84,20 @@
     "set_password": "Definir palavra-passe",
     "try_again": "Tentar novamente",
     "finish": "Concluir a eliminação",
-    "deleting": "A eliminar…"
+    "deleting": "A eliminar…",
+    "option_archive": "Guardar neste computador (cifradas) as conversas que abre, para detetar mensagens eliminadas",
+    "archive": "Arquivo de conversas",
+    "archive_empty": "O arquivo está ativado. As conversas aparecem aqui quando as abrir.",
+    "archive_off": "O arquivo está desativado. Quando está ativado, a aplicação guarda neste computador cópias cifradas das conversas que abre e mostra o que desapareceu.",
+    "archive_on": "Ativar o arquivo",
+    "archive_compare": "Comparar as últimas 2 semanas",
+    "archive_comparing": "A comparar…",
+    "archive_count": "Mensagens guardadas: {count}",
+    "archive_found": "Diferenças: {count}",
+    "archive_none": "Sem diferenças",
+    "archive_failed": "Não foi possível comparar. Abra esta conversa e tente novamente.",
+    "archive_show": "Mostrar ficheiro",
+    "archive_delete": "Eliminar o arquivo"
   },
   "menu": {
     "about": "Acerca do Social Centre",
@@ -149,7 +162,9 @@
     "crashing_text": "A página fechou-se várias vezes seguidas. Escolha o ícone para tentar novamente.",
     "straying": "Leva a outro site: {name}",
     "straying_text": "Várias vezes seguidas, abriu-se um site que não pertence a este serviço: {host}. Escolha o ícone do serviço para tentar novamente ou adicione esse site em separado.",
-    "unknown_address": "endereço desconhecido"
+    "unknown_address": "endereço desconhecido",
+    "archive_delete_text": "As conversas e fotografias guardadas desaparecem deste computador para sempre. Nos serviços nada muda.",
+    "archive_unavailable": "Não foi possível abrir o arquivo"
   },
   "problem": {
     "start": "Não foi possível iniciar o Social Centre",
@@ -225,5 +240,25 @@
     "file_refused": "O {name} não aceitou o ficheiro.",
     "text_refused": "O {name} não aceitou o texto.",
     "unsure": "Não se sabe se a mensagem foi enviada. Verifique na vista original."
+  },
+  "report": {
+    "title": "Diferenças na conversa: {name}",
+    "deleted": "Eliminadas",
+    "changed": "Alteradas ou anuladas",
+    "now": "Agora:",
+    "listed": "Talvez eliminada: estava apenas na lista de conversas. Também pode ter sido uma reação ou uma chamada.",
+    "saved": "Guardada: {time}",
+    "noticed": "Falta ou alteração detetada: {time}",
+    "you": "Eu",
+    "none": "Neste período nada desapareceu nem mudou.",
+    "partial": "A página só carregou a conversa até: {time}. As mensagens mais antigas não foram comparadas.",
+    "since": "A cópia desta conversa só começa em: {time}. Não se sabe o que desapareceu antes.",
+    "limits": "O ficheiro mostra apenas o que a aplicação guardou antes de desaparecer. As mensagens temporárias também parecem eliminadas.",
+    "missing": "não foi possível guardar",
+    "image": "Fotografia",
+    "sticker": "Autocolante",
+    "video": "Vídeo",
+    "audio": "Gravação",
+    "file": "Ficheiro"
   }
 }

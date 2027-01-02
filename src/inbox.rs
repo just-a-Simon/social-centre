@@ -38,7 +38,7 @@ const MAX_LETTERS: usize = 4000;
 const MAX_NAME: usize = 200;
 const MAX_LINES: usize = 60;
 
-fn cut(text: &mut String, most: usize) {
+pub fn cut(text: &mut String, most: usize) {
     if let Some((end, _)) = text.char_indices().nth(most) {
         text.truncate(end);
         text.push('…');
@@ -113,7 +113,7 @@ pub fn open_script(path: &str) -> String {
     ask("open", &json!({ "path": path }), "opened")
 }
 
-fn ask(what: &str, question: &Value, answer: &str) -> String {
+pub fn ask(what: &str, question: &Value, answer: &str) -> String {
     format!(
         "(() => {{ const question = {question}
         dispatchEvent(new CustomEvent('social-centre-{what}', {{ detail: question }}))

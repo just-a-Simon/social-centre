@@ -8,7 +8,7 @@ mod popup;
 mod views;
 
 pub use super::child::Host;
-use super::{Page, SecretResult};
+use super::{Page, Secret, SecretResult};
 use crate::{Msg, ads::{hosts, rules}, services::{self, Service}};
 pub use language::{languages, use_language};
 pub use auth::{native_unlock_available, verify_user};
@@ -24,20 +24,31 @@ use wry::{
 };
 
 const KEYCHAIN_SERVICE: &str = "local.socialcentre.app";
-const KEYCHAIN_ACCOUNT: &str = "imported-logins";
 const ITEM_NOT_FOUND: i32 = -25300;
 
-pub fn load_secret() -> SecretResult<Option<Vec<u8>>> {
-    match security_framework::passwords::get_generic_password(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT) {
+fn keychain_account(secret: Secret) -> &'static str {
+    match secret {
+        Secret::Logins => "imported-logins",
+        Secret::Archive => "archive-key",
+    }
+}
+
+pub fn load_secret(secret: Secret) -> SecretResult<Option<Vec<u8>>> {
+    match security_framework::passwords::get_generic_password(KEYCHAIN_SERVICE, keychain_account(secret)) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(error) if error.code() == ITEM_NOT_FOUND => Ok(None),
         Err(error) => Err(error.into()),
     }
 }
 
-pub fn store_secret(bytes: &[u8]) -> SecretResult<()> {
-    security_framework::passwords::set_generic_password(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT, bytes)?;
+pub fn store_secret(secret: Secret, bytes: &[u8]) -> SecretResult<()> {
+    security_framework::passwords::set_generic_password(KEYCHAIN_SERVICE, keychain_account(secret), bytes)?;
     Ok(())
+}
+
+/// Opens a file with the app that the user has chosen for its kind.
+pub fn open_file(path: &std::path::Path) -> std::io::Result<()> {
+    Command::new("/usr/bin/open").arg(path).spawn().map(drop)
 }
 
 pub fn attach_menu(menu: &Menu, _window: &Window) -> muda::Result<()> {

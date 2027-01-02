@@ -38,7 +38,7 @@
 .talking #inbox > h2, .talking #unread { opacity: 0; transform: scale(.96) }
 .state { flex: none; display: flex; align-items: center; gap: 9px; padding: 8px 14px; border-radius: 14px; color: var(--dim); font-size: 13px; text-align: start }
 button.state:hover { background: var(--hover); color: var(--text) }
-#unread .none { margin: auto; padding: 24px; text-align: center; color: var(--dim) }
+:is(#unread, #archive) .none { margin: auto; padding: 24px; text-align: center; color: var(--dim) }
 .titleless :is(.mail, .state) { border-radius: 8px }
 
 /* One conversation: the card grows into it, and the box for writing rises from below. Each service has bubbles of its own. */
@@ -93,3 +93,27 @@ button.state:hover { background: var(--hover); color: var(--text) }
 #talk form button:active { scale: .9 }
 #talk form button svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round }
 .titleless #talk :is(header button, form, form button) { border-radius: 8px }
+/* Copies of conversations take the place of the list. */
+#unread[hidden], #archive[hidden] { display: none }
+#inbox h2 bdi { flex: 1 }
+#to-archive { width: 30px; height: 30px; margin-block: -6px; margin-inline: 8px -8px; border-radius: 50%; display: grid; place-items: center; color: var(--soft); transition: background-color .18s }
+#to-archive svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+#to-archive:hover, #to-archive[aria-pressed=true] { background: var(--hover); color: var(--text) }
+#archive { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 2px 12px 14px }
+.talking #archive { opacity: 0 }
+.kept { position: relative; flex: none; padding-block: 11px 12px; padding-inline: 16px 14px; border-radius: 17px; background: var(--fill); overflow: hidden; display: grid; gap: 6px }
+.kept::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 4px; background: linear-gradient(var(--look)) }
+.kept .from { display: flex; align-items: center; gap: 7px; color: var(--dim); font-size: 12px }
+.kept .tile { width: 20px; height: 20px; padding: 4px; border-radius: 6px }
+.kept .who { font-size: 15px; font-weight: 650; overflow-wrap: anywhere }
+.kept .about { display: flex; flex-wrap: wrap; gap: 2px 14px; color: var(--dim); font-size: 13px }
+.kept .about b { color: var(--bad); font-weight: 600 }
+.kept.running::after { content: ""; position: absolute; inset: auto 0 0; height: 2px; background: linear-gradient(90deg, transparent, var(--focus), transparent) 0 0 / 40% 100% no-repeat; animation: pass 1.3s ease-in-out infinite }
+.kept .found { display: grid; gap: 5px; justify-items: start; padding-top: 8px; border-top: .5px solid var(--line); font-size: 13px; overflow-wrap: anywhere }
+.kept .found span { font-weight: 650 }
+.kept .found.trouble { color: var(--bad) }
+#archive .small { justify-self: start; align-self: center; padding: 7px 14px; border-radius: 14px; background: var(--hover); font-size: 13px; font-weight: 600 }
+.kept .small { align-self: start }
+#archive .small:disabled { opacity: .55 }
+#archive .quiet { background: none; color: var(--dim); font-weight: 500 }
+#archive .quiet:hover { color: var(--bad) }

@@ -84,7 +84,20 @@
     "set_password": "Đặt mật khẩu",
     "try_again": "Thử lại",
     "finish": "Hoàn tất việc xóa",
-    "deleting": "Đang xóa…"
+    "deleting": "Đang xóa…",
+    "option_archive": "Lưu các cuộc trò chuyện bạn mở trên máy tính này (đã mã hóa) để tìm tin nhắn bị xóa",
+    "archive": "Kho lưu trò chuyện",
+    "archive_empty": "Kho lưu đang bật. Cuộc trò chuyện sẽ hiện ở đây khi bạn mở.",
+    "archive_off": "Kho lưu đang tắt. Khi bật, ứng dụng lưu bản sao đã mã hóa của các cuộc trò chuyện bạn mở trên máy tính này và cho biết điều gì đã biến mất.",
+    "archive_on": "Bật kho lưu",
+    "archive_compare": "So sánh 2 tuần gần đây",
+    "archive_comparing": "Đang so sánh…",
+    "archive_count": "Tin nhắn đã lưu: {count}",
+    "archive_found": "Khác biệt: {count}",
+    "archive_none": "Không có khác biệt",
+    "archive_failed": "Không thể so sánh. Hãy mở cuộc trò chuyện này rồi thử lại.",
+    "archive_show": "Hiện tệp",
+    "archive_delete": "Xóa kho lưu"
   },
   "menu": {
     "about": "Giới thiệu về Social Centre",
@@ -149,7 +162,9 @@
     "crashing_text": "Trang đã đóng nhiều lần liên tiếp. Hãy chọn biểu tượng của trang để thử lại.",
     "straying": "Dẫn đến trang web khác: {name}",
     "straying_text": "Một trang web không thuộc dịch vụ này đã mở nhiều lần liên tiếp: {host}. Hãy chọn biểu tượng của dịch vụ để thử lại hoặc thêm riêng trang web đó.",
-    "unknown_address": "địa chỉ không xác định"
+    "unknown_address": "địa chỉ không xác định",
+    "archive_delete_text": "Các cuộc trò chuyện và ảnh đã lưu sẽ biến mất vĩnh viễn khỏi máy tính này. Các dịch vụ không thay đổi gì.",
+    "archive_unavailable": "Không mở được kho lưu"
   },
   "problem": {
     "start": "Không thể khởi động Social Centre",
@@ -225,5 +240,25 @@
     "file_refused": "{name} không chấp nhận tệp.",
     "text_refused": "{name} không chấp nhận văn bản.",
     "unsure": "Không rõ tin nhắn đã được gửi hay chưa. Hãy kiểm tra trong trang gốc."
+  },
+  "report": {
+    "title": "Khác biệt trong cuộc trò chuyện: {name}",
+    "deleted": "Đã xóa",
+    "changed": "Đã sửa hoặc thu hồi",
+    "now": "Bây giờ:",
+    "listed": "Có thể đã xóa: chỉ có trong danh sách trò chuyện. Cũng có thể là cảm xúc hoặc cuộc gọi.",
+    "saved": "Đã lưu: {time}",
+    "noticed": "Nhận thấy bị mất hoặc thay đổi: {time}",
+    "you": "Bạn",
+    "none": "Không có gì biến mất hay thay đổi trong khoảng thời gian này.",
+    "partial": "Trang chỉ tải cuộc trò chuyện đến: {time}. Tin nhắn cũ hơn chưa được so sánh.",
+    "since": "Bản sao của cuộc trò chuyện này chỉ có từ: {time}. Không rõ điều gì đã biến mất trước đó.",
+    "limits": "Tệp này chỉ cho thấy những gì ứng dụng đã lưu trước khi biến mất. Tin nhắn tự hủy cũng trông như đã xóa.",
+    "missing": "không lưu được",
+    "image": "Ảnh",
+    "sticker": "Nhãn dán",
+    "video": "Video",
+    "audio": "Bản ghi âm",
+    "file": "Tệp"
   }
 }

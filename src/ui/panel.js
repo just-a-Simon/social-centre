@@ -54,6 +54,7 @@ const drawInbox = () => {
   mail.ariaLabel = isTrouble ? `${texts.inbox}: ${texts.talk_failed}` : count ? fillIn('unread', { name: texts.inbox, count }) : texts.inbox
   inbox.querySelector('h2 span').textContent = count || ''
   inbox.classList.toggle('asking', asked.some(i => asking.has(i)))
+  drawArchive()
   if (!inboxing) return
   const words = { asking: 'inbox_asking', signed_out: 'inbox_signed_out', failed: 'inbox_failed' }
   const states = asked.filter(i => words[of(i).state]).map(i => drawState(i, texts[words[of(i).state]]))
@@ -90,12 +91,86 @@ const closeInbox = () => {
   if (!inboxing) return
   inboxing = false
   inbox.inert = true
+  setArchiving(false)
   asking.clear()
   leaveTalk()
   document.body.classList.remove('inboxing')
   mail.setAttribute('aria-expanded', false)
   send('panel:0')
 }
+
+// ---------------------------------------------------------------- Copies of conversations, in the place of the list
+
+const archiveBox = document.getElementById('archive'), toArchive = document.getElementById('to-archive')
+// What Rust has told: whether copies are kept, of which conversations, and what the last comparison has found.
+let archive = { on: false, list: [] }, compared, comparing = ''
+const keyOf = ({ i, account, id }) => JSON.stringify([i, account, id])
+const drawArchive = () => {
+  const isOpen = !archiveBox.hidden
+  toArchive.setAttribute('aria-pressed', isOpen)
+  inbox.querySelector('h2 bdi').textContent = isOpen ? texts.archive : texts.inbox
+  inbox.querySelector('h2 span').hidden = isOpen
+  if (!isOpen) return
+  const button = (text, onclick, className = 'small') => make('button', { className, textContent: text, onclick })
+  const { scrollTop } = archiveBox, focused = archiveBox.contains(document.activeElement) && document.activeElement.dataset.key
+  const isBusy = archive.list.some(({ running }) => running)
+  const cards = archive.list.filter(({ i }) => services[i]).map(entry => {
+    const { i, name, count, differences, running } = entry, s = services[i], key = keyOf(entry)
+    const act = button(running ? texts.archive_comparing : texts.archive_compare, () => {
+      compared = undefined
+      comparing = key
+      send('compare:' + key)
+    })
+    act.disabled = isBusy
+    act.dataset.key = key
+    const card = make('div', { className: `kept${running ? ' running' : ''}` },
+      make('div', { className: 'from' }, tileOf(s), make('bdi', { textContent: s.name })),
+      make('div', { className: 'who' }, make('bdi', { textContent: name || s.name })),
+      make('div', { className: 'about' }, make('span', { textContent: fillIn('archive_count', { count }) }),
+        differences ? make('b', { textContent: fillIn('archive_found', { count: differences }) }) : ''), act)
+    if (compared !== undefined && comparing === key && !running) {
+      const news = make('div', { className: `found${compared ? '' : ' trouble'}` })
+      news.setAttribute('role', 'status')
+      if (!compared) news.textContent = texts.archive_failed
+      else news.append(make('span', { textContent: compared.count ? fillIn('archive_found', compared) : texts.archive_none }),
+        make('bdi', { textContent: fillIn('downloaded', { name: compared.file }) }), button(texts.archive_show, () => send('archive-report')))
+      card.append(news)
+    }
+    paintFor(card, s)
+    return card
+  })
+  const hint = text => make('div', { className: 'none', textContent: text })
+  archiveBox.replaceChildren(...!archive.on
+    ? [hint(texts.archive_off), button(texts.archive_on, () => { send('choose:archive=true'); choices.querySelector('[name=archive]').checked = true }, 'small main')]
+    : cards.length ? cards : [hint(texts.archive_empty)],
+  ...archive.on && cards.length ? [button(texts.archive_delete, () => send('archive-delete'), 'small quiet')] : [])
+  archiveBox.scrollTop = scrollTop
+  if (focused) archiveBox.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true })
+}
+const setArchiving = isOpen => {
+  archiveBox.hidden = !isOpen
+  unread.hidden = isOpen
+  if (isOpen) send('archive')
+  drawArchive()
+}
+/** Called from Rust, whenever something in the list has changed. */
+const setArchive = (on, list) => {
+  const next = { on, list }
+  if (JSON.stringify(next) === JSON.stringify(archive)) return
+  archive = next
+  drawArchive()
+}
+/** Called from Rust: how many differences were found and the name of the file, or null if it could not be done. */
+const setCompared = result => {
+  compared = result
+  drawArchive()
+}
+/** Called from Rust: times in milliseconds as words in the language of the app, and today for the name of a file. */
+const formatTimes = times => {
+  const format = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }), now = new Date()
+  return JSON.stringify([...times.map(time => format.format(time)), [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-')])
+}
+toArchive.onclick = () => setArchiving(archiveBox.hidden)
 
 // ---------------------------------------------------------------- One conversation, in the place of the list
 
@@ -290,5 +365,6 @@ addEventListener('keydown', e => {
   if (!inboxing || e.key !== 'Escape' || e.isComposing) return
   e.preventDefault()
   if (talk) closeTalk()
+  else if (!archiveBox.hidden) setArchiving(false)
   else closeInbox()
 })

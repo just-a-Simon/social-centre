@@ -4,7 +4,7 @@ mod views;
 
 pub use super::child::Host;
 pub use views::{resized, show_instead, slide};
-use super::{Page, SecretResult};
+use super::{Page, Secret, SecretResult};
 use crate::{Msg, ads::{hosts, is_ad, patterns}, i18n::{self, Problem}, services::{self, Service}, state};
 use muda::{ContextMenu, Menu, Submenu};
 use std::{
@@ -123,8 +123,11 @@ pub fn verify_user(window: &Window, done: impl Fn(Result<(), Problem>) + Send + 
     });
 }
 
-fn secret_path() -> PathBuf {
-    state::data_dir().join("logins.dpapi")
+fn secret_path(secret: Secret) -> PathBuf {
+    state::data_dir().join(match secret {
+        Secret::Logins => "logins.dpapi",
+        Secret::Archive => "archive.dpapi",
+    })
 }
 
 /// DPAPI ties the data to this Windows account on this computer.
@@ -151,16 +154,21 @@ fn dpapi(input: &[u8], encrypt: bool) -> windows::core::Result<Vec<u8>> {
     }
 }
 
-pub fn load_secret() -> SecretResult<Option<Vec<u8>>> {
-    match std::fs::read(secret_path()) {
+pub fn load_secret(secret: Secret) -> SecretResult<Option<Vec<u8>>> {
+    match std::fs::read(secret_path(secret)) {
         Ok(bytes) => Ok(Some(dpapi(&bytes, false)?)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error.into()),
     }
 }
 
-pub fn store_secret(bytes: &[u8]) -> SecretResult<()> {
-    Ok(state::write_private(&secret_path(), &dpapi(bytes, true)?)?)
+pub fn store_secret(secret: Secret, bytes: &[u8]) -> SecretResult<()> {
+    Ok(state::write_private(&secret_path(secret), &dpapi(bytes, true)?)?)
+}
+
+/// Opens a file with the app that the user has chosen for its kind.
+pub fn open_file(path: &std::path::Path) -> std::io::Result<()> {
+    std::process::Command::new("explorer.exe").arg(path).spawn().map(drop)
 }
 
 /// Windows would put the menu into the window, under its title. The bar and the shortcuts, which `view_created`

@@ -84,7 +84,20 @@
     "set_password": "Définir le mot de passe",
     "try_again": "Réessayer",
     "finish": "Terminer la suppression",
-    "deleting": "Suppression…"
+    "deleting": "Suppression…",
+    "option_archive": "Enregistrer sur cet ordinateur (chiffrées) les discussions ouvertes pour repérer les messages supprimés",
+    "archive": "Archive des discussions",
+    "archive_empty": "L’archive est activée. Les discussions apparaîtront ici quand vous les ouvrirez.",
+    "archive_off": "L’archive est désactivée. Une fois activée, l’application enregistre sur cet ordinateur des copies chiffrées des discussions ouvertes et montre ce qui en a disparu.",
+    "archive_on": "Activer l’archive",
+    "archive_compare": "Comparer les 2 dernières semaines",
+    "archive_comparing": "Comparaison…",
+    "archive_count": "Messages enregistrés : {count}",
+    "archive_found": "Différences : {count}",
+    "archive_none": "Aucune différence",
+    "archive_failed": "Comparaison impossible. Ouvrez cette discussion et réessayez.",
+    "archive_show": "Afficher le fichier",
+    "archive_delete": "Supprimer l’archive"
   },
   "menu": {
     "about": "À propos de Social Centre",
@@ -149,7 +162,9 @@
     "crashing_text": "La page s’est fermée plusieurs fois de suite. Choisissez son icône pour réessayer.",
     "straying": "Mène à un autre site : {name}",
     "straying_text": "Plusieurs fois de suite, un site qui n’appartient pas à ce service s’est ouvert : {host}. Choisissez l’icône du service pour réessayer, ou ajoutez ce site séparément.",
-    "unknown_address": "adresse inconnue"
+    "unknown_address": "adresse inconnue",
+    "archive_delete_text": "Les discussions et photos enregistrées disparaîtront définitivement de cet ordinateur. Rien ne change dans les services.",
+    "archive_unavailable": "Impossible d’ouvrir l’archive"
   },
   "problem": {
     "start": "Impossible de démarrer Social Centre",
@@ -225,5 +240,25 @@
     "file_refused": "{name} n’a pas accepté le fichier.",
     "text_refused": "{name} n’a pas accepté le texte.",
     "unsure": "Impossible de savoir si le message a été envoyé. Vérifiez dans la vue d’origine."
+  },
+  "report": {
+    "title": "Différences dans la discussion : {name}",
+    "deleted": "Supprimés",
+    "changed": "Modifiés ou annulés",
+    "now": "Maintenant :",
+    "listed": "Peut-être supprimé : il n’était que dans la liste des discussions. C’était peut-être aussi une réaction ou un appel.",
+    "saved": "Enregistré : {time}",
+    "noticed": "Absence ou changement constaté : {time}",
+    "you": "Vous",
+    "none": "Rien n’a disparu ni changé pendant cette période.",
+    "partial": "La page n’a chargé la discussion que jusqu’au : {time}. Les messages plus anciens n’ont pas été comparés.",
+    "since": "La copie de cette discussion ne commence que le : {time}. Ce qui a disparu avant est inconnu.",
+    "limits": "Ce fichier ne montre que ce que l’application avait enregistré avant la disparition. Les messages éphémères semblent aussi supprimés.",
+    "missing": "n’a pas pu être enregistré",
+    "image": "Photo",
+    "sticker": "Autocollant",
+    "video": "Vidéo",
+    "audio": "Enregistrement",
+    "file": "Fichier"
   }
 }

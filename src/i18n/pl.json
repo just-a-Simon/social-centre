@@ -84,7 +84,20 @@
     "set_password": "Ustaw hasło",
     "try_again": "Spróbuj ponownie",
     "finish": "Dokończ usuwanie",
-    "deleting": "Usuwanie…"
+    "deleting": "Usuwanie…",
+    "option_archive": "Zapisuj otwierane rozmowy na tym komputerze (zaszyfrowane), aby wykrywać usunięte wiadomości",
+    "archive": "Archiwum rozmów",
+    "archive_empty": "Archiwum jest włączone. Rozmowy pojawią się tu, gdy je otworzysz.",
+    "archive_off": "Archiwum jest wyłączone. Po włączeniu aplikacja zapisuje na tym komputerze zaszyfrowane kopie rozmów, które otwierasz, i pokazuje, co z nich zniknęło.",
+    "archive_on": "Włącz archiwum",
+    "archive_compare": "Porównaj ostatnie 2 tygodnie",
+    "archive_comparing": "Porównuję…",
+    "archive_count": "Zapisane wiadomości: {count}",
+    "archive_found": "Różnice: {count}",
+    "archive_none": "Brak różnic",
+    "archive_failed": "Nie udało się porównać. Otwórz ten czat i spróbuj ponownie.",
+    "archive_show": "Pokaż plik",
+    "archive_delete": "Usuń archiwum"
   },
   "menu": {
     "about": "Social Centre – informacje",
@@ -149,7 +162,9 @@
     "crashing_text": "Strona zamknęła się kilka razy z rzędu. Wybierz jej ikonę, żeby spróbować ponownie.",
     "straying": "Prowadzi do innej strony: {name}",
     "straying_text": "Kilka razy z rzędu otworzyła się strona, która nie należy do tego serwisu: {host}. Wybierz jego ikonę, żeby spróbować ponownie, albo dodaj tamtą stronę osobno.",
-    "unknown_address": "nieznany adres"
+    "unknown_address": "nieznany adres",
+    "archive_delete_text": "Zapisane rozmowy i zdjęcia znikną z tego komputera na zawsze. W serwisach nic się nie zmieni.",
+    "archive_unavailable": "Nie udało się otworzyć archiwum"
   },
   "problem": {
     "start": "Nie udało się uruchomić Social Centre",
@@ -225,5 +240,25 @@
     "file_refused": "{name} nie przyjął pliku.",
     "text_refused": "{name} nie przyjął tekstu.",
     "unsure": "Nie wiadomo, czy wiadomość wyszła. Sprawdź w oryginalnym widoku."
+  },
+  "report": {
+    "title": "Różnice w rozmowie: {name}",
+    "deleted": "Usunięte",
+    "changed": "Zmienione lub wycofane",
+    "now": "Teraz:",
+    "listed": "Być może usunięta: była tylko na liście czatów. Mogła to być też reakcja lub połączenie.",
+    "saved": "Zapisano: {time}",
+    "noticed": "Brak lub zmianę zauważono: {time}",
+    "you": "Ty",
+    "none": "W tym okresie nic nie zniknęło ani się nie zmieniło.",
+    "partial": "Strona wczytała rozmowę tylko do: {time}. Starszych wiadomości nie porównano.",
+    "since": "Kopia tej rozmowy istnieje dopiero od: {time}. Nie wiadomo, co zniknęło wcześniej.",
+    "limits": "Plik pokazuje tylko to, co aplikacja zdążyła zapisać, zanim zniknęło. Wiadomości znikające też wyglądają jak usunięte.",
+    "missing": "nie udało się zapisać",
+    "image": "Zdjęcie",
+    "sticker": "Naklejka",
+    "video": "Film",
+    "audio": "Nagranie",
+    "file": "Plik"
   }
 }

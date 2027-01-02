@@ -7,6 +7,8 @@ license = "MIT"
 
 [dependencies]
 argon2 = "0.6"
+base64 = "0.23"
+blake2 = "0.11"    # already used by argon2
 chacha20poly1305 = "0.11"
 csv = "1.4"
 dirs = "7"
@@ -29,7 +31,6 @@ objc2-local-authentication = "0.3.2"
 objc2-web-kit = "0.3.2"
 security-framework = "3.7.0"
 # Passkeys from a phone
-base64 = "0.23"
 btleplug = "0.11.8"    # same version as webauthn-authenticator-rs uses
 dispatch2 = "0.3.1"
 flate2 = "1"

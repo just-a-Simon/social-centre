@@ -37,6 +37,8 @@ pub struct Inbox {
 
 /// Draws the chats of Messenger and Instagram.
 const CHATS_VIEW: &str = include_str!("ui/chats.js");
+/// What `CHATS_VIEW` and Telegram share for the copies of conversations.
+const ARCHIVE: &str = include_str!("ui/archive.js");
 
 const CHATS: &str = "chats";
 const SOCIAL: &str = "social";
@@ -510,6 +512,7 @@ impl Service {
         self.script.map(|script| {
             script
                 .replace("/*CHATS*/", CHATS_VIEW)
+                .replace("/*ARCHIVE*/", ARCHIVE)
                 .replace("/*PATHS*/[]", &json!(paths).to_string())
                 .replace("/*TEXTS*/{}", &self.view_texts())
         })
@@ -752,7 +755,7 @@ mod tests {
         // Every placeholder has its value, and each view names its own service.
         for (id, name) in [("messenger", "Messenger"), ("instagram", "Instagram")] {
             let script = service(id).init_script().unwrap();
-            assert!(!["/*CHATS*/", "/*PATHS*/", "/*TEXTS*/", "{name} "].iter().any(|mark| script.contains(mark)), "{id}");
+            assert!(!["/*CHATS*/", "/*ARCHIVE*/", "/*PATHS*/", "/*TEXTS*/", "{name} "].iter().any(|mark| script.contains(mark)), "{id}");
             assert!(script.contains("const chatView = ") && script.contains(&format!("{name} did not accept the file.")), "{id}");
             assert!(service(id).translation().unwrap().contains(&format!("{name} did not accept the file.")), "{id}");
         }

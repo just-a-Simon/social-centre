@@ -84,7 +84,20 @@
     "set_password": "Itakda ang password",
     "try_again": "Subukang muli",
     "finish": "Tapusin ang pag-delete",
-    "deleting": "Dine-delete…"
+    "deleting": "Dine-delete…",
+    "option_archive": "I-save sa computer na ito (naka-encrypt) ang mga chat na binubuksan mo para mahanap ang mga binurang mensahe",
+    "archive": "Archive ng mga chat",
+    "archive_empty": "Naka-on ang archive. Lalabas dito ang mga chat kapag binuksan mo.",
+    "archive_off": "Naka-off ang archive. Kapag naka-on, nagse-save ang app sa computer na ito ng mga naka-encrypt na kopya ng mga chat na binubuksan mo at ipinapakita kung ano ang nawala.",
+    "archive_on": "I-on ang archive",
+    "archive_compare": "Ihambing ang huling 2 linggo",
+    "archive_comparing": "Naghahambing…",
+    "archive_count": "Naka-save na mensahe: {count}",
+    "archive_found": "Mga pagkakaiba: {count}",
+    "archive_none": "Walang pagkakaiba",
+    "archive_failed": "Hindi naihambing. Buksan ang chat na ito at subukan muli.",
+    "archive_show": "Ipakita ang file",
+    "archive_delete": "Burahin ang archive"
   },
   "menu": {
     "about": "Tungkol sa Social Centre",
@@ -149,7 +162,9 @@
     "crashing_text": "Ilang beses na magkakasunod na nagsara ang page. Piliin ang icon nito para subukang muli.",
     "straying": "Napupunta sa ibang site: {name}",
     "straying_text": "Ilang beses na magkakasunod na nagbukas ang isang site na hindi bahagi ng serbisyong ito: {host}. Piliin ang icon ng serbisyo para subukang muli, o idagdag nang hiwalay ang site na iyon.",
-    "unknown_address": "hindi kilalang address"
+    "unknown_address": "hindi kilalang address",
+    "archive_delete_text": "Permanenteng mawawala sa computer na ito ang mga naka-save na chat at larawan. Walang magbabago sa mga serbisyo.",
+    "archive_unavailable": "Hindi mabuksan ang archive"
   },
   "problem": {
     "start": "Hindi masimulan ang Social Centre",
@@ -225,5 +240,25 @@
     "file_refused": "Hindi tinanggap ng {name} ang file.",
     "text_refused": "Hindi tinanggap ng {name} ang text.",
     "unsure": "Hindi tiyak kung naipadala ang mensahe. Tingnan sa orihinal na view."
+  },
+  "report": {
+    "title": "Mga pagkakaiba sa chat: {name}",
+    "deleted": "Binura",
+    "changed": "Binago o binawi",
+    "now": "Ngayon:",
+    "listed": "Posibleng binura: nasa listahan lang ito ng mga chat. Maaari ding reaksyon o tawag ito.",
+    "saved": "Na-save: {time}",
+    "noticed": "Napansing nawala o nabago: {time}",
+    "you": "Ikaw",
+    "none": "Walang nawala o nagbago sa panahong ito.",
+    "partial": "Na-load lang ng page ang chat hanggang: {time}. Hindi naihambing ang mas lumang mensahe.",
+    "since": "Nagsisimula lang ang kopya ng chat na ito sa: {time}. Hindi alam kung ano ang nawala bago nito.",
+    "limits": "Ipinapakita lang ng file ang na-save ng app bago ito nawala. Mukhang binura rin ang mga naglalahong mensahe.",
+    "missing": "hindi na-save",
+    "image": "Larawan",
+    "sticker": "Sticker",
+    "video": "Video",
+    "audio": "Recording",
+    "file": "File"
   }
 }

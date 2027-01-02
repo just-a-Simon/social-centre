@@ -34,6 +34,8 @@
       send: '.messages-layout .main-button.send:not([disabled], .Transition_slide-from *)',
       messages: '.messages-layout .MessageList .Message[data-message-id]:not(.Transition_slide-from *)',
       messageId: e => e.dataset.messageId,
+      day: e => e.closest('.message-date-group')?.querySelector('.sticky-date')?.textContent.trim() ?? '',
+      sticker: '.Sticker, .sticker, [class*=sticker i]',
       isMine: e => e.classList.contains('own'),
       body: '.text-content',
       author: '.sender-title',
@@ -63,6 +65,10 @@
       send: '.chat.active .btn-send.send',
       messages: '.chat.active .bubble[data-mid]:not(.service, .is-date, .is-sponsored)',
       messageId: e => e.dataset.mid,
+      // Each message tells its own time.
+      day: () => '',
+      openId: () => document.querySelector('a.chatlist-chat.active[href][data-peer-id]')?.dataset.peerId ?? '',
+      sticker: '.media-sticker-wrapper',
       isMine: e => e.classList.contains('is-out'),
       body: '.message',
       author: '.colored-name .peer-title',
@@ -227,6 +233,92 @@
     next = null
     if (path) openChat(path)
   }
+
+  /*ARCHIVE*/
+
+  // ---------------------------------------------------------------- Copies of conversations
+
+  /** A preview of a link comes later than the message, and changes by itself. */
+  const MORE = '.webpage, .WebPage, .web'
+  const textOf = body => {
+    const copy = body.cloneNode(true)
+    for (const e of copy.querySelectorAll(MORE)) e.remove()
+    return words(copy).replace(/[^\S\n]+/g, ' ').trim()
+  }
+  const openId = page => {
+    if (page.openId) return page.openId()
+    return document.querySelector('.MiddleHeader .ChatInfo .Avatar[data-peer-id]:not(.Transition_slide-from *)')?.dataset.peerId ?? ''
+  }
+  const mediaOf = (page, e) => {
+    const found = [...e.querySelectorAll('canvas, img, video')].filter(m => {
+      const { width, height } = m.getBoundingClientRect()
+      return Math.min(width, height) >= 60 && !m.closest('.Avatar, .avatar, .reply, .EmbeddedMessage') && !m.closest(MORE)
+    })
+    const isSticker = m => m.closest(page.sticker) !== null
+    // The same picture is often there twice: as a blurred one that is small, and in full.
+    const full = found.filter(m => m.tagName === 'VIDEO' || (m.tagName === 'IMG' && m.naturalWidth > 90) || (m.tagName === 'CANVAS' && isSticker(m)))
+    const one = full.some(m => m.tagName !== 'CANVAS') ? full.filter(m => m.tagName !== 'CANVAS') : full
+    return one.map(m => {
+      const kind = isSticker(m) ? 'sticker' : m.tagName === 'VIDEO' ? 'video' : 'image'
+      return m.tagName === 'CANVAS' ? { kind, canvas: m } : { kind, url: m.currentSrc || m.src, poster: m.poster || undefined }
+    }).filter(({ canvas, url }) => canvas || url)
+  }
+  const boxOf = page => {
+    for (let e = document.querySelector(page.messages)?.parentElement; e; e = e.parentElement)
+      if (e.scrollHeight > e.clientHeight + 1 && /auto|scroll|overlay/.test(getComputedStyle(e).overflowY)) return e
+    return null
+  }
+  const readTalk = () => {
+    const page = version()
+    if (!page || isLocked()) return null
+    const id = openId(page)
+    if (!id || !page.isOpen(id)) return null
+    let day, author = ''
+    const messages = [...document.querySelectorAll(page.messages)].flatMap(e => {
+      const number = page.messageId(e), mine = page.isMine(e), list = []
+      const date = page.day(e)
+      if (date && date !== day) list.push({ note: day = date })
+      // One that is still on its way has no number of its own yet.
+      if (!/^\d+$/.test(number) || ['sending', 'failed'].includes(page.state(e))) return list
+      const body = e.querySelector(page.body)
+      author = mine ? '' : read(e, page.author) || author
+      const signs = page.signs.filter(([, selector]) => e.querySelector(selector)).map(([sign]) => sign)
+      list.push({ id: number, mine, author, text: (body ? textOf(body) : '') || signs[0] || '', time: page.clock(e), media: mediaOf(page, e),
+        stamp: e.dataset.timestamp ? e.dataset.timestamp * 1000 : undefined })
+      return list
+    })
+    const row = rows(page).get(id)
+    return { id: `${location.pathname}#${id}`, path: `${location.pathname}#${id}`, name: row ? read(row, page.name) : '',
+      messages: addStamps(messages, document.documentElement.lang || navigator.language) }
+  }
+  const scrollTalk = to => {
+    const page = version(), box = page && boxOf(page)
+    if (box) box.scrollTop = to === 'end' ? box.scrollHeight : to
+  }
+  answerArchive({
+    isPart: true,
+    account: () => {
+      if (!version() || isLocked()) return ''
+      // Each account of several has a number in the address.
+      const slot = new URLSearchParams(location.search).get('account') ?? '1'
+      for (const key of slot === '1' ? ['account1', 'user_auth'] : ['account' + slot]) {
+        try {
+          const { userId, id } = JSON.parse(localStorage.getItem(key)) ?? {}
+          if (userId ?? id) return String(userId ?? id)
+        } catch {}
+      }
+      return ''
+    },
+    listed: () => (readUnread() ?? []).map(chat => ({ ...chat, id: chat.path })),
+    read: readTalk,
+    isAtEnd: () => {
+      const page = version(), box = page && boxOf(page)
+      return !box || box.scrollHeight - box.scrollTop - box.clientHeight < 5
+    },
+    showLatest: () => scrollTalk('end'),
+    showOlder: () => scrollTalk(0),
+    nudge: () => scrollTalk(200),
+  })
 
   let asked = 0
   addEventListener('social-centre-talk', ({ detail }) => {
