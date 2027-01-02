@@ -6,7 +6,7 @@ import * as messenger from './messenger-page.js'
 
 const SERVICES = [
   ['Messenger', 'chats', '#a855f7', true], ['Facebook', 'social', '#1877f2', false], ['Instagram', 'social', '#e1306c', true],
-].map(([name, category, color, inbox]) => ({ name, category, color, inbox, look: `${color}, #000`, icon: '', home: `https://${name.toLowerCase()}.com/` }))
+].map(([name, category, color, inbox]) => ({ name, category, color, inbox, id: name.toLowerCase(), look: `${color}, #000`, icon: '', home: `https://${name.toLowerCase()}.com/` }))
 const BAR = { services: SERVICES, categories: ['chats', 'social', 'video', 'added'], order: [0, 1, 2], theme: 'classic', size: 100, sizes: [80, 100, 150] }
 const chat = (name, texts, more = {}) => ({ name, texts, time: '12:34', path: `/messages/t/${name}`, ...more })
 const { texts: polish } = texts('shell', 'pl')
@@ -49,48 +49,12 @@ test.describe('the panel', () => {
     await expect(cards(page).nth(0).locator('.from')).toContainText('Messenger · nowa wiadomość')
     await expect(cards(page).nth(1).locator('.from')).toContainText('Instagram · nowa wiadomość')
     await expect(cards(page).nth(1).locator('.who')).toHaveText('anna.k12:34')
-    // Only the last one until it is unfolded.
+    // The last one. The rest is in the conversation.
     await expect(cards(page).nth(1).locator('.words')).toHaveText('Jesteś?')
     const [from, who, words] = await Promise.all(['.from', '.who', '.words'].map(part => cards(page).nth(1).locator(part).boundingBox()))
     expect(from.y < who.y && who.y < words.y).toBe(true)
     await expect(mail(page).locator('.badge')).toHaveText('2')
     await expect(mail(page)).toHaveAttribute('aria-label', `${polish.inbox}, nieprzeczytane: 2`)
-  })
-
-  test('three dots, or a click on the message, unfold it', async ({ page }) => {
-    await show(page)
-    await mail(page).click()
-    const long = 'Bardzo długa wiadomość. '.repeat(20).trim()
-    await answer(page, 2, [chat('anna.k', ['Cześć', long])])
-    const card = cards(page), dots = card.locator('.more'), words = card.locator('.words')
-    const folded = (await words.boundingBox()).height
-    await dots.click()
-    await expect(words.locator('p')).toHaveText(['Cześć', long])
-    expect((await words.boundingBox()).height).toBeGreaterThan(folded * 3)
-    await expect(dots).toHaveAttribute('aria-expanded', 'true')
-    await expect(dots).toBeFocused()
-    await dots.click()
-    await expect(words.locator('p')).toHaveText([long])
-    await card.locator('.who').click()
-    await expect(words.locator('p')).toHaveCount(2)
-    // The same answer again keeps it as it is, and so does another message in another app.
-    await answer(page, 2, [chat('anna.k', ['Cześć', long])])
-    await answer(page, 0, [chat('Bartek', ['Hej'])])
-    await expect(cards(page).nth(1).locator('.words p')).toHaveCount(2)
-    expect((await sent(page)).filter(message => message.startsWith('chat:'))).toEqual([])
-    await cards(page).nth(1).locator('.go').click()
-    expect((await sent(page)).slice(-2)).toEqual(['chat:2:/messages/t/anna.k', 'panel:0'])
-  })
-
-  test('a message that cannot be shown leads straight to its chat', async ({ page }) => {
-    await show(page)
-    for (const part of ['.more', '.who']) {
-      await mail(page).click()
-      await answer(page, 0, [chat('Celina', [], { path: '/messages/e2ee/t/7/' })])
-      await expect(cards(page).locator('.words')).toHaveText(polish.inbox_hidden)
-      await cards(page).locator(part).click()
-      expect((await sent(page)).slice(-2)).toEqual(['chat:0:/messages/e2ee/t/7/', 'panel:0'])
-    }
   })
 
   test('tells which services are signed out or could not be read, and goes there', async ({ page }) => {
@@ -108,9 +72,13 @@ test.describe('the panel', () => {
     await mail(page).click()
     const bad = '<img src=x onerror="window.hacked=1"><script>window.hacked=1</script>'
     await answer(page, 0, [chat(bad, [bad], { time: bad, path: `/messages/t/"]${bad}` })])
-    await cards(page).locator('.more').click()
     await expect(cards(page).locator('.words')).toHaveText(bad)
     await expect(cards(page).locator('.who bdi')).toHaveText(bad)
+    await cards(page).click()
+    await page.evaluate(bad => setTalk(0, `/messages/t/"]${bad}`, { ready: true, writable: false, asks: false, reason: bad,
+      messages: [{ id: bad, text: bad, author: bad, time: bad, state: bad }, { id: '2', note: bad }] }), bad)
+    await expect(page.locator('#lines p')).toHaveText(bad)
+    await expect(page.locator('#talk-news')).toHaveText(bad)
     expect(await page.evaluate(() => [window.hacked, document.querySelectorAll('#inbox img, #inbox script').length])).toEqual([undefined, 0])
   })
 
@@ -155,13 +123,12 @@ test.describe('the panel', () => {
     await mail(page).click()
     await answer(page, 0, [chat('Ktoś o bardzo długim imieniu i jeszcze dłuższym nazwisku', ['w'.repeat(300)]), chat('Bartek', [])])
     await answer(page, 2, [], 'failed')
-    await cards(page).first().locator('.more').click()
     const problems = []
     for (const tag of TAGS) {
       await page.evaluate(now => setLanguage(now), texts('shell', tag))
       const cut = await page.evaluate(() => {
         const outer = document.querySelector('#inbox').getBoundingClientRect()
-        return [...document.querySelectorAll('#inbox h2, #inbox .mail, #inbox .more, #inbox .go, #inbox .words, #inbox .state')].filter(e => {
+        return [...document.querySelectorAll('#inbox h2, #inbox .mail, #inbox .state')].filter(e => {
           const { left, right } = e.getBoundingClientRect()
           return left < outer.left || right > outer.right || e.scrollWidth > e.clientWidth + 1
         }).map(e => e.className || e.tagName)

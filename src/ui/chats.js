@@ -11,8 +11,9 @@
   let { language, direction, texts } = /*TEXTS*/{}
   // The app may have changed it since it opened this view.
   const LANGUAGE = 'social-centre-language'
-  // Questions of the app: which chats are unread, and whether the page can go to one of them. See `inbox.js` and `open_chat`.
-  const UNREAD = 'social-centre-unread', OPEN = 'social-centre-open'
+  // Questions of the app: which chats are unread, whether the page can go to one of them, what is written there, and
+  // whether it takes a message for it. See `inbox.js` and `inbox.rs`.
+  const UNREAD = 'social-centre-unread', OPEN = 'social-centre-open', TALK = 'social-centre-talk', SAY = 'social-centre-say'
   try { ({ language, direction, texts } = JSON.parse(sessionStorage.getItem(LANGUAGE)) ?? { language, direction, texts }) } catch {}
   /** Gives `e` texts by their names, such as `{ title: 'send' }`, and keeps the names for a change of language. */
   const say = (e, names) => {
@@ -24,7 +25,15 @@
   // ---------------------------------------------------------------- Reading a page
 
   const all = (selector, root = document) => [...root.querySelectorAll(selector)]
-  const wait = ms => new Promise(done => setTimeout(done, ms))
+  // Engines slow down the clocks of a page out of sight to about one tick in a second. The questions of the app come more
+  // often, so they wake whoever has waited long enough; see `wake`.
+  const sleepers = new Set()
+  const wait = ms => new Promise(done => {
+    const sleeper = { due: Date.now() + ms, done: () => { sleepers.delete(sleeper); done() } }
+    sleepers.add(sleeper)
+    setTimeout(sleeper.done, ms)
+  })
+  const wake = () => { for (const { due, done } of [...sleepers]) if (due <= Date.now()) done() }
 
   /** Text with emoji pictures turned back into characters. */
   const rich = node => {
@@ -46,6 +55,8 @@
     for (const end = Date.now() + ms; Date.now() < end; await wait(40)) if (test()) return true
     return Boolean(test())
   }
+
+  /*ARCHIVE*/
 
   /** Draws the view over a `page`, an object with what `messenger.js` and `instagram.js` know about theirs. */
   const chatView = page => {
@@ -571,6 +582,8 @@
       row.append(body)
       return row
     }
+    // The conversation as it was drawn last, for the small window of the app.
+    let drawnMessages = []
     // Messages that the page does not show yet, and those of the user that it showed before.
     let outgoing = [], lastKey = 0, before = []
     /** The user's messages that came after `before`. The page may have drawn the older ones anew. */
@@ -627,6 +640,7 @@
         for (const { id, key, text } of outgoing)
           if (id === current) messages.push({ outgoing: key, mine: true, author, text, media: [], state: 'sending' })
       }
+      drawnMessages = messages
       const authors = new Set(messages.filter(m => !m.note && !m.mine).map(m => m.author))
       const same = (a, b) => a && b && !a.note && !b.note && a.mine === b.mine && a.author === b.author
       const fallback = chats.find(c => c.id === current)
@@ -760,29 +774,62 @@
       // Emptied at once: what is typed from now on belongs to the next message.
       input.value = ''
       setFiles([])
-      job.message = announce(job.id, text, job.files)
+      queueUp(job)
+    }
+    const queueUp = job => {
+      job.message = announce(job.id, job.text, job.files)
       queue.push(job)
       if (!busy) sendAll()
+    }
+    /** What became of the messages from the small window of the app, by their keys: 'waiting', 'sent', or 'failed' and why. */
+    const said = new Map()
+    // The chat that the app has chosen while something was on its way to another one.
+    let next = null
+    const chatAt = path => page.isHere() && page.readChats().find(c => page.pathOf(c) === path)
+    /** Opens the chat of a message from the small window, unless it is open. */
+    const goToChatOf = ({ id, path }) => {
+      if (id === current && !opening?.late) return
+      const chat = chatAt(path)
+      if (!chat) throw new Error('not_opened')
+      custom = true
+      choose(chat)
+    }
+    const openFor = path => {
+      const chat = chatAt(path)
+      if (!chat) return false
+      custom = true
+      draw()
+      choose(chat)
+      return true
     }
     const sendAll = async () => {
       busy = true
       resize()
-      let id
+      let id, isOurs = false
       for (let job; job = queue.shift();) {
         id = job.id
+        isOurs = !job.key
         try {
+          if (job.key) goToChatOf(job)
           await until(() => !isLoading(), 8000)
           if (opening) throw new Error('not_opened')
           await send(id, job.text, job.files, () => entering(job.message))
+          if (job.key) said.set(job.key, ['sent', '', ''])
           // Normally the page shows it at once. If we cannot recognise it there, do not keep ours for ever.
           setTimeout(forget, 10000, job.message)
         } catch (e) {
           // Those after it come back as well, or they would arrive without what they follow.
           const failed = [job, ...queue.filter(next => next.id === id)]
           queue = queue.filter(next => next.id !== id)
-          for (const { message } of failed) forget(message)
+          for (const { message, key } of failed) {
+            forget(message)
+            // The small window has kept its text.
+            if (key) said.set(key, ['failed', texts[e.message] ?? texts.unsure, e.message])
+          }
+          const ours = failed.filter(({ key }) => !key)
+          if (!ours.length) continue
           const { text: next, files: chosen } = current === id ? { text: input.value, files } : draftOf(id)
-          const draft = { text: [...failed.map(({ typed }) => typed), next].filter(Boolean).join('\n'), files: [...failed.flatMap(({ files }) => files), ...chosen] }
+          const draft = { text: [...ours.map(({ typed }) => typed), next].filter(Boolean).join('\n'), files: [...ours.flatMap(({ files }) => files), ...chosen] }
           if (current === id) {
             input.value = draft.text
             setFiles(draft.files)
@@ -796,7 +843,10 @@
       }
       busy = false
       resize()
-      if (custom && current === id) input.focus()
+      if (custom && isOurs && current === id) input.focus()
+      const path = next
+      next = null
+      if (path) openFor(path)
     }
     original.onclick = () => setCustom(false)
     if (home) home.onclick = () => page.goHome()
@@ -820,11 +870,69 @@
 
     addEventListener(UNREAD, ({ detail }) => { detail.chats = page.readUnread() })
     addEventListener(OPEN, ({ detail }) => {
-      const chat = page.isHere() && page.readChats().find(c => page.pathOf(c) === detail.path)
-      if (!chat) return
-      detail.opened = custom = true
+      // What is on its way goes first: another chat in between would stop it.
+      if (!busy) detail.opened = openFor(detail.path)
+      else if (chatAt(detail.path)) {
+        next = detail.path
+        detail.opened = true
+      }
+    })
+    const ids = new WeakMap()
+    let lastId = 0
+    const idOf = ({ element, outgoing }) => {
+      if (outgoing) return `out ${outgoing}`
+      if (typeof element === 'string') return element
+      if (!ids.has(element)) ids.set(element, String(++lastId))
+      return ids.get(element)
+    }
+    /** A message in words. What else is in it has a sign. */
+    const describe = m => {
+      if (m.note) return { id: idOf(m), note: m.note }
+      const signs = m.media.map(({ image, video }) => image ? '📷' : video ? '🎬' : '🎤').join(' ')
+      const text = [signs, m.share?.title, m.share?.text, ...m.text].filter(Boolean).join('\n')
+      return { id: idOf(m), mine: m.mine, author: m.first && m.group && !m.mine ? m.shownAs ?? '' : '', text: text || m.summary || texts.message,
+        time: m.time ?? '', state: m.state ?? '' }
+    }
+    addEventListener(TALK, ({ detail }) => {
+      wake()
+      if (!started || !page.isHere()) return
+      // The page may be out of sight, where it does not draw by itself.
       draw()
-      choose(chat)
+      const ready = page.idAt(detail.path) === current && !app.hidden && !opening
+      detail.talk = { ready, writable: Boolean(page.composer()), asks: Boolean(page.asks()), reason: page.whyClosed?.() ?? '',
+        messages: ready ? drawnMessages.slice(-40).map(describe) : [], said: [...said].map(([key, now]) => [key, ...now]) }
+    })
+    addEventListener(SAY, ({ detail: { path, text, key }, detail }) => {
+      const id = started && page.isHere() ? page.idAt(path) : ''
+      if (!id || !text.trim() || !(id === current || chatAt(path))) return
+      detail.taken = true
+      if (said.has(key)) return
+      for (const old of [...said.keys()].slice(0, -30)) said.delete(old)
+      said.set(key, ['waiting', '', ''])
+      queueUp({ id, path, typed: text, text: text.trim(), files: [], key })
+    })
+
+    // Right after a change, a page may still show the conversation from before under the new address.
+    let arrived = { id: '', at: 0 }
+    const KINDS = ['image', 'video', 'audio']
+    const archive = answerArchive({
+      account: () => started && page.isHere() ? page.account() : '',
+      listed: () => (page.readUnread() ?? []).map(chat => ({ ...chat, id: page.idAt(chat.path) })),
+      read: () => {
+        if (!started || !page.isHere()) return null
+        const id = page.chatId(), chat = page.readChats().find(c => c.id === id)
+        if (id !== arrived.id) arrived = { id, at: Date.now() }
+        if (!id || page.showsOther(id) || (!page.shows(chat) && Date.now() - arrived.at < 5000)) return null
+        const messages = (page.readAll ?? page.readMessages)().filter(m => !['sending', 'failed'].includes(m.state)).map(m => m.note || m.hole ? { note: m.note, hole: m.hole } : {
+          id: typeof m.element === 'string' ? m.element : '', mine: m.mine, author: m.name || m.author, time: m.time ?? '', stamp: m.stamp, removed: m.removed,
+          // The same words every time, whether the picture has loaded or not.
+          text: [m.share?.title, m.share?.text, ...m.text].filter(Boolean).join('\n') || m.summary || '',
+          media: m.media.flatMap(item => KINDS.filter(kind => item[kind]).map(kind => ({ kind, url: item[kind], poster: item.poster }))),
+        })
+        return { id, path: chat ? page.pathOf(chat) : location.pathname, name: chat?.name ?? page.readHeader()?.name ?? '',
+          messages: addStamps(messages, document.documentElement.lang || navigator.language) }
+      },
+      isAtEnd: () => page.isAtEnd(), showLatest: () => page.showLatest(), showOlder: () => page.showOlder(), nudge: () => page.showLatest(),
     })
 
     /** Puts text into our box, where the cursor was. */
@@ -888,10 +996,11 @@
       if (messagesBox.clientHeight !== height) return
       pinned = messagesBox.scrollHeight - messagesBox.scrollTop - messagesBox.clientHeight < 60
       if (messagesBox.scrollTop < 200) page.showOlder()
-      else if (pinned) page.showLatest()
+      // While the app looks for older messages, the page stays there.
+      else if (pinned && !archive.isBusy()) page.showLatest()
     }, { passive: true })
 
-    let timer
+    let timer, started = false
     const later = () => { if (!document.hidden) timer ??= setTimeout(() => { timer = undefined; draw() }, 120) }
     const start = () => {
       new MutationObserver(records => {
@@ -909,6 +1018,7 @@
       if (!page.playsHidden) document.addEventListener('visibilitychange', () => { if (document.hidden) pause() })
       // A short conversation keeps asking for older messages. Cheap: unchanged rows are not read again.
       setInterval(later, 2000)
+      started = true
       draw()
     }
     return {

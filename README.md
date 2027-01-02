@@ -51,7 +51,7 @@ colleagues for business or keep in touch with people you know.
 The latest round of work was about messages, smooth movement and everything that testing had found.
 
 - **All unread messages in one place.** The icon in the top right corner opens a panel with everyone who has written to you
-  on Messenger and Instagram.
+  on Messenger, Instagram and Telegram. A click on a message opens a small window where you can answer.
 - **Telegram** is one of the built-in services.
 - **Colours of their own.** Each service has its own on the bar, in the list, while it opens and in its messages.
 - **A menu as large as you like,** from 80% to 150%.
@@ -92,11 +92,14 @@ The latest round of work was about messages, smooth movement and everything that
 
 ### All unread messages in one place
 
-- **Who has written, and what.** The speech bubble in the top right corner opens a panel with the unread chats of Messenger
-  and Instagram: the app, the person and the message. The number on it says how many there are.
-- **The three dots unfold a message.** Nothing is marked as read by that, as the chat itself stays closed.
-- **Straight to the chat** with one click. A message that cannot be shown in the panel, such as an encrypted one that the
-  service gives no preview of, opens there by itself.
+- **Who has written, and what.** The speech bubble in the top right corner opens a panel with the unread chats of Messenger,
+  Instagram and Telegram: the app, the person and the message. The number on it says how many there are.
+- **Answer right there.** A click lets the message grow into a small window with the conversation and a box for writing, in
+  the colours of its service. Encrypted chats can be read there too, as the page of the service decrypts them as usual.
+- **Nothing gets lost.** A message that did not go out comes back with the reason, also when you have closed the window
+  meanwhile, and what you have begun to write stays with its chat.
+- **Muted chats of Telegram stay out of it,** such as busy channels, unless someone has mentioned you there.
+- **Straight to the service** with the arrow in the corner of the window, for photos, calls and all the rest.
 - **Services that are asleep are asked too,** if you are signed in: the app opens their list of chats out of sight for as
   long as the panel is open.
 
@@ -107,6 +110,15 @@ The latest round of work was about messages, smooth movement and everything that
 - **It starts where you left off,** with the same services, addresses, theme, language and window size.
 - **Files go to your Downloads folder.** A tick on the icon of the service says that a file is there, and a message says
   when it could not be saved.
+
+### What was deleted
+
+- **An archive, if you want one.** The box icon in the panel turns it on. From then on the app keeps encrypted copies of the
+  chats that you open in Messenger, Instagram and Telegram, on this computer only.
+- **Compare the last two weeks.** The app goes back in the chat, compares it with the copy, and saves a file with what was
+  deleted or changed: texts, photos and stickers, each with the messages around it.
+- **No guesses.** What the page has not loaded is not called deleted, and the file says how far back it goes. The app cannot
+  know what disappeared before it saw it. [More on the archive](docs/privacy.md#the-archive-of-conversations)
 
 ### Messages without the noise
 
@@ -247,7 +259,8 @@ on `main` in the **Actions** tab. What has changed is in the [list of changes](C
 | Import or delete logins | menu **Accounts**; on Windows, right-click the key |
 | Lock | click the padlock |
 | See all unread messages | click the speech bubble in the corner |
-| Read a whole message there | click it, or its three dots; once more folds it |
+| Read a conversation there and answer | click the message, write and press Enter; Shift+Enter starts a new line |
+| Go back to the list, or close the panel | Escape |
 
 ### The list of apps
 

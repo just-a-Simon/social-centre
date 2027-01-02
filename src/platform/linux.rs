@@ -2,7 +2,7 @@
 //! app always uses its own master password here.
 mod ads;
 
-use super::{Room, SecretResult};
+use super::{Page, Room, Secret, SecretResult};
 use crate::{Msg, ads::{hosts, rules}, i18n::{Problem, text}, log, services::{self, Service}, state};
 use gtk::{gdk, prelude::*};
 use muda::Menu;
@@ -89,12 +89,17 @@ pub fn verify_user(_window: &Window, done: impl Fn(std::result::Result<(), Probl
     done(Err(Problem::new("problem.password_only")));
 }
 
-pub fn load_secret() -> SecretResult<Option<Vec<u8>>> {
+pub fn load_secret(_secret: Secret) -> SecretResult<Option<Vec<u8>>> {
     Err(Problem::new("problem.password_only").into())
 }
 
-pub fn store_secret(_bytes: &[u8]) -> SecretResult<()> {
+pub fn store_secret(_secret: Secret, _bytes: &[u8]) -> SecretResult<()> {
     Err(Problem::new("problem.password_only").into())
+}
+
+/// Opens a file with the app that the user has chosen for its kind.
+pub fn open_file(path: &std::path::Path) -> std::io::Result<()> {
+    std::process::Command::new("xdg-open").arg(path).spawn().map(drop)
 }
 
 pub fn attach_menu(menu: &Menu, window: &Window) -> muda::Result<()> {
@@ -211,7 +216,7 @@ pub fn select_all(view: &WebView) {
 
 pub fn configure<'a>(
     builder: WebViewBuilder<'a>,
-    _index: Option<usize>,
+    _page: Page,
     _service: &Service,
     _proxy: &EventLoopProxy<Msg>,
 ) -> WebViewBuilder<'a> {
@@ -230,12 +235,17 @@ fn has_graphics() -> bool {
     })
 }
 
-pub fn view_created(view: &WebView, index: Option<usize>, proxy: &EventLoopProxy<Msg>) {
+pub fn view_created(view: &WebView, page: Option<Page>, proxy: &EventLoopProxy<Msg>) {
     let view = view.webview();
     if !has_graphics() && let Some(settings) = WebViewExt::settings(&view) {
         settings.set_hardware_acceleration_policy(HardwareAccelerationPolicy::Never);
     }
-    let Some(index) = index else { return };
+    let Some(page) = page else { return };
+    let crashed = proxy.clone();
+    view.connect_web_process_terminated(move |_, _| {
+        let _ = crashed.send_event(page.crashed());
+    });
+    let Page::Service(index) = page else { return };
     if let Some(settings) = WebViewExt::settings(&view) {
         // Whole pages kept for going back. These services change their pages by themselves, so it would hardly be used.
         settings.set_enable_page_cache(false);
@@ -246,10 +256,6 @@ pub fn view_created(view: &WebView, index: Option<usize>, proxy: &EventLoopProxy
     {
         ads::attach(page);
     }
-    let crashed = proxy.clone();
-    view.connect_web_process_terminated(move |_, _| {
-        let _ = crashed.send_event(Msg::Crashed(index));
-    });
     // All pages share one context, so the handler of wry would report every file once for each
     // open service.
     let Some(context) = view.context() else { return };

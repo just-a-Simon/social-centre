@@ -2,16 +2,20 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod ads;
+mod archive;
 mod i18n;
 mod inbox;
 mod log;
 mod menu;
 mod msg;
 mod options;
+mod panel;
 mod password;
 mod platform;
+mod recording;
 mod services;
 mod state;
+mod talk;
 mod vault;
 mod video;
 mod watch;
@@ -23,10 +27,11 @@ use muda::MenuEvent;
 use inbox::{Answer, Reading};
 use options::Choice;
 use password::PasswordVault;
-use platform::Room;
+use platform::{Page, Room};
 use serde_json::json;
 use services::{NewWindow, unread_from_title};
 use state::State;
+use talk::Desk;
 use std::{
     collections::{HashMap, HashSet},
     path::PathBuf,
@@ -101,6 +106,13 @@ struct App {
     /// Hidden pages with the chats of services whose own page is closed or shows something else. Only while the panel
     /// is open.
     readers: HashMap<usize, WebView>,
+    /// The conversation in the small window, and what was written there and is on its way.
+    desk: Desk,
+    reader_crashes: Attempts,
+    recording: recording::Recording,
+    /// When to look at the unread chats and at the desk again, if there is a reason to.
+    inbox_due: Option<Instant>,
+    desk_due: Option<Instant>,
     /// How much larger than usual the shell is drawn.
     scale: f64,
     strays: Attempts,
@@ -197,6 +209,7 @@ impl App {
                             platform::forget_strangers(&self.shell, self.state.known_sites.clone());
                         }
                         self.select(self.active);
+                        self.open_archive();
                     }
                     Err(problem) => {
                         log::warn("unlock.failed", json!({ "mode": mode, "error": problem.logged }));
@@ -259,6 +272,20 @@ impl App {
                     self.login_problem("import_file.delete.failed", text("dialog.delete_file_failed"), error.to_string());
                 }
             }
+            // What is on its way when the app is locked is still followed to its end.
+            Msg::TalkRead(index, path, answer) => self.note_talk(index, &path, answer),
+            Msg::Said(key, taken) => {
+                if taken {
+                    self.desk.note_taken(&key);
+                    self.desk_due = Some(Instant::now());
+                }
+            }
+            Msg::ReaderCrashed(index) => self.recover_reader(index),
+            Msg::ReaderStrayed(index) => {
+                if self.readers.remove(&index).is_some() {
+                    self.inbox_failed(index, "strayed");
+                }
+            }
             // Also for the lock screen, which is what a new user sees first.
             Msg::Language(language) => self.set_language(language),
             // Everything below acts on unlocked content only.
@@ -314,17 +341,23 @@ impl App {
                 if width == 0.0 {
                     self.stop_reading();
                 } else if !was_open {
-                    let turn = self.reading.start(Instant::now());
-                    self.read_inboxes(turn);
+                    self.reading.start(Instant::now());
+                    self.inbox_due = Some(Instant::now());
                 }
             }
             Msg::Inbox => self.run_shell("toggleInbox()"),
-            Msg::ReadInboxes(turn) => self.read_inboxes(turn),
-            Msg::InboxRead(index, answer) => self.note_inbox(index, answer),
-            Msg::ReaderStrayed(index) => {
-                if self.readers.remove(&index).is_some() {
-                    self.inbox_failed(index, "strayed");
+            Msg::InboxRead(index, by_page, answer) => {
+                if by_page && matches!(answer, Some(Answer::Chats(_))) {
+                    self.reading.note_page(index);
                 }
+                self.note_inbox(index, answer);
+            }
+            Msg::Talk(index, path) => self.open_talk(index, path),
+            Msg::TalkClosed => self.desk.close(),
+            Msg::TalkOpened(index, path, opened) => self.note_opened(index, &path, opened),
+            Msg::Say(index, path, key, text) => {
+                self.desk.write(index, path, key, text, Instant::now());
+                self.desk_due = Some(Instant::now());
             }
             Msg::OpenChat(index, path) => self.open_chat(index, &path),
             Msg::ChatOpened(_, _, true) => {}
@@ -333,6 +366,28 @@ impl App {
                     report(view.load_url(&url));
                 }
             }
+            Msg::Archive => self.show_archive(),
+            Msg::ArchiveRead(index, answer) => self.note_archive(index, answer),
+            Msg::ArchiveMedia(picture, media) => self.note_picture(&picture, media),
+            Msg::Compare(index, account, id) => self.compare(index, account, id),
+            Msg::Rewinding(taken) => self.note_rewinding(taken),
+            Msg::ReportTimes(times) => self.write_report(times),
+            Msg::ShowReport => self.show_report(),
+            Msg::AskForgetArchive => {
+                let proxy = self.proxy.clone();
+                platform::ask(
+                    &self.window,
+                    text("shell.archive_delete"),
+                    text("dialog.archive_delete_text"),
+                    &[text("dialog.cancel"), text("dialog.delete")],
+                    move |button| {
+                        if button == 1 {
+                            let _ = proxy.send_event(Msg::ForgetArchive);
+                        }
+                    },
+                );
+            }
+            Msg::ForgetArchive => self.forget_archive(),
             Msg::Size(size) => {
                 self.state.size = size;
                 self.sync_scale();
@@ -531,6 +586,8 @@ impl App {
         self.accounts.fill(Account::default());
         self.dormant.clear();
         self.sleep = Sleep::default();
+        self.desk = Desk::default();
+        self.readers.clear();
         self.unread_misses = Misses::default();
         self.state.forget_places();
         self.state_unread = false;
@@ -564,6 +621,9 @@ impl App {
         self.state.options.insert(name.into(), on);
         self.save();
         log::info("option.changed", json!({ "option": name, "on": on }));
+        if choice == Choice::Archive {
+            return if on { self.open_archive() } else { self.close_archive() };
+        }
         if !options::changes_pages(choice) {
             // Sleeping counts from now on, and what was left out may be opened.
             (0..self.views.len()).filter(|&index| self.views[index].is_some()).for_each(|index| self.sleep.start(index, Instant::now()));
@@ -600,6 +660,7 @@ impl App {
 
     /// `reason` is who wanted it: the user or the time.
     fn lock(&mut self, reason: &str) {
+        self.close_archive();
         self.save();
         self.vault = None;
         self.gate.set_unlocked(false);
@@ -731,7 +792,8 @@ impl App {
 
     fn is_sleepy(&self, index: usize) -> bool {
         let keep_alive = services::get(index).keep_alive;
-        self.views[index].is_some() && self.sleep.is_due(index, self.active, keep_alive, Instant::now())
+        // Someone may be writing there in the small window.
+        self.views[index].is_some() && !self.desk.needs(index) && self.sleep.is_due(index, self.active, keep_alive, Instant::now())
     }
 
     fn check_sleepy(&mut self) {
@@ -1017,9 +1079,9 @@ impl App {
             Some(script) => builder.with_initialization_script_for_main_only(script, true),
             None => builder,
         };
-        let builder = platform::configure(builder, Some(index), service, &self.proxy);
+        let builder = platform::configure(builder, Page::Service(index), service, &self.proxy);
         let view = self.host.build_content(&self.window, builder, room)?;
-        platform::view_created(&view, Some(index), &self.proxy);
+        platform::view_created(&view, Some(Page::Service(index)), &self.proxy);
         platform::darken(&view, self.window.theme() == Theme::Dark);
         // Only now: on Windows, requests can be blocked only by what was there before the page.
         view.load_url(self.state.url_for(index))?;
@@ -1064,158 +1126,6 @@ impl App {
         report(self.shell.zoom(scale));
         self.run_shell(&format!("setScale({scale})"));
         self.layout();
-    }
-
-    // ------------------------------------------------------------ Unread messages of all services
-
-    /// Asks the services on the bar for their unread chats, and opens the pages that this takes. Goes on while the panel
-    /// is open, so that new messages appear there.
-    fn read_inboxes(&mut self, turn: u32) {
-        if !self.reading.is_on(turn) {
-            return;
-        }
-        let now = Instant::now();
-        for index in self.state.order() {
-            let service = services::get(index);
-            if service.inbox.is_none() {
-                continue;
-            }
-            if self.views[index].is_none() && self.accounts[index].is_signed_out() {
-                // It was closed for that reason, and opening it again would only tell the same.
-                if !self.reading.is_settled(index) {
-                    self.note_inbox(index, Some(Answer::SignedOut));
-                }
-                continue;
-            }
-            if self.views[index].is_none() && self.reading.may_open(index) {
-                if service.keep_alive {
-                    self.open(index);
-                    self.layout();
-                } else {
-                    self.open_reader(index);
-                }
-            }
-            self.ask_inbox(index);
-            if self.reading.is_late(index, now) {
-                self.readers.remove(&index);
-                self.inbox_failed(index, "late");
-            }
-        }
-        let proxy = self.proxy.clone();
-        thread::spawn(move || {
-            thread::sleep(inbox::INTERVAL);
-            let _ = proxy.send_event(Msg::ReadInboxes(turn));
-        });
-    }
-
-    fn ask_inbox(&self, index: usize) {
-        for view in [self.views[index].as_ref(), self.readers.get(&index)].into_iter().flatten() {
-            let proxy = self.proxy.clone();
-            report(view.evaluate_script_with_callback(&inbox::SCRIPT, move |answer| {
-                let _ = proxy.send_event(Msg::InboxRead(index, inbox::parse(&answer)));
-            }));
-        }
-    }
-
-    /// Keeps the number on the icon right while the panel is closed. Asks only pages that are open anyway.
-    fn check_inboxes(&self) {
-        if !self.locked() && !self.reading.is_open() {
-            (0..self.views.len()).filter(|&index| services::get(index).inbox.is_some()).for_each(|index| self.ask_inbox(index));
-        }
-    }
-
-    fn note_inbox(&mut self, index: usize, answer: Option<Answer>) {
-        match answer {
-            Some(answer) => {
-                self.reading.settle(index);
-                let shown = match &answer {
-                    Answer::Chats(chats) => json!({ "state": "read", "chats": chats }),
-                    Answer::SignedOut => json!({ "state": "signed_out", "chats": [] }),
-                };
-                if answer == Answer::SignedOut {
-                    self.readers.remove(&index);
-                }
-                self.run_shell(&format!("setInbox({index}, {shown})"));
-            }
-            // Its page shows something else, such as the posts of Instagram. That one stays as it is.
-            None if !services::get(index).keep_alive && self.reading.may_open(index) => self.open_reader(index),
-            None => {}
-        }
-    }
-
-    /// `reason` is for the log.
-    fn inbox_failed(&mut self, index: usize, reason: &str) {
-        if self.reading.settle(index) {
-            log::warn("inbox.read.failed", json!({ "service": services::get(index).id, "reason": reason }));
-            self.run_shell(&format!("setInbox({index}, {{ state: 'failed', chats: [] }})"));
-        }
-    }
-
-    fn stop_reading(&mut self) {
-        self.reading.stop();
-        self.readers.clear();
-    }
-
-    /// Opens the list of chats of a service out of sight. Nothing can be done there, and it is closed with the panel.
-    fn open_reader(&mut self, index: usize) {
-        match self.create_reader(index) {
-            Ok(Some(view)) => {
-                self.readers.insert(index, view);
-            }
-            Ok(None) => {}
-            Err(error) => {
-                log::warn("inbox.open.failed", json!({ "service": services::get(index).id, "error": error.to_string() }));
-                self.inbox_failed(index, "open");
-            }
-        }
-    }
-
-    fn create_reader(&mut self, index: usize) -> wry::Result<Option<WebView>> {
-        let service = services::get(index);
-        let (Some(inbox), Some(script)) = (&service.inbox, service.init_script()) else { return Ok(None) };
-        let (strayed, room) = (self.proxy.clone(), self.room());
-        let builder = WebViewBuilder::new_with_web_context(&mut self.web_context)
-            .with_visible(false)
-            .with_focused(false)
-            .with_permission_handler(|_| PermissionResponse::Deny)
-            .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
-            .with_on_page_load_handler(move |event, url| {
-                if matches!(event, PageLoadEvent::Started) && !service.allows(&url) {
-                    let _ = strayed.send_event(Msg::ReaderStrayed(index));
-                }
-            })
-            .with_initialization_script_for_main_only(script, true)
-            .with_initialization_script(QUIET_WHEN_HIDDEN);
-        let builder = platform::configure(builder, None, service, &self.proxy);
-        let view = self.host.build_content(&self.window, builder, room)?;
-        platform::view_created(&view, None, &self.proxy);
-        view.load_url(inbox.home)?;
-        Ok(Some(view))
-    }
-
-    /// Goes to a chat from the list of unread ones. `path` comes from a page, so it has to lead to a chat.
-    fn open_chat(&mut self, index: usize, path: &str) {
-        let Some(url) = services::get(index).chat_address(path) else {
-            return log::warn("inbox.chat.refused", json!({ "service": services::get(index).id }));
-        };
-        if self.views[index].is_none() {
-            // It opens right there.
-            self.state.remember(index, &url);
-            return self.activate(index);
-        }
-        self.activate(index);
-        // The page itself is quicker than loading it again, and keeps what is written elsewhere.
-        let Some(view) = &self.views[index] else { return };
-        let script = format!(
-            "(() => {{ const question = {{ path: {}, opened: false }}
-            dispatchEvent(new CustomEvent('social-centre-open', {{ detail: question }}))
-            return question.opened }})()",
-            json!(path)
-        );
-        let proxy = self.proxy.clone();
-        report(view.evaluate_script_with_callback(&script, move |opened| {
-            let _ = proxy.send_event(Msg::ChatOpened(index, url.clone(), opened == "true"));
-        }));
     }
 
     /// Only the words change: pages stay open, and so does what is typed in them and on the lock screen.
@@ -1263,6 +1173,7 @@ impl App {
     }
 
     fn save(&mut self) {
+        self.save_archive();
         for index in self.state.order() {
             if let Some(url) = self.views[index].as_ref().and_then(|v| v.url().ok()) {
                 self.state.remember(index, &url);
@@ -1362,12 +1273,16 @@ fn forget_unlocking() -> Result<(), Box<dyn std::error::Error>> {
     let native = native_marker_path();
     if native.exists() {
         Vault::System.clear()?;
+        if recording::dir().exists() {
+            Vault::System.forget_archive_key()?;
+        }
         std::fs::remove_file(native)?;
     }
     let password = password_vault_path();
     if password.exists() {
         std::fs::remove_file(password)?;
     }
+    archive::store::forget(&recording::dir())?;
     // Tells where the user has been.
     let broken = state::broken_path(&state_path());
     if broken.exists() {
@@ -1392,7 +1307,7 @@ fn report<T>(result: wry::Result<T>) {
 fn bar(state: &State) -> String {
     let services: Vec<_> = (0..services::count())
         .map(services::get)
-        .map(|s| json!({ "name": s.name, "icon": s.icon, "color": s.color, "look": s.look, "inbox": s.inbox.is_some(), "home": s.home, "category": s.category }))
+        .map(|s| json!({ "name": s.name, "icon": s.icon, "color": s.color, "look": s.look, "id": s.id, "inbox": s.inbox.is_some(), "home": s.home, "category": s.category }))
         .collect();
     json!({ "services": services, "categories": services::CATEGORIES, "order": state.order(), "theme": state.theme, "size": state.size, "sizes": state::SIZES, "autoLock": state.auto_lock, "autoLocks": state::AUTO_LOCK, "options": options::all() }).to_string()
 }
@@ -1402,6 +1317,8 @@ fn shell_html(state: &State) -> String {
     let bar = bar(state).replace("</", "<\\/");
     let languages: Vec<_> = i18n::LANGUAGES.iter().map(|language| [language.tag, language.name, language.continent]).collect();
     include_str!("ui/shell.html")
+        .replace("/*PANEL_LOOK*/", include_str!("ui/panel.css"))
+        .replace("/*PANEL*/", include_str!("ui/panel.js"))
         .replace("/*BAR*/{}", &bar)
         .replace("/*HEIGHT*/0", &BAR_HEIGHT.to_string())
         .replace("/*TEXTS*/{}", &i18n::section("shell").to_string())
@@ -1508,6 +1425,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         panel: 0.0,
         reading: Reading::default(),
         readers: HashMap::new(),
+        desk: Desk::default(),
+        reader_crashes: Attempts::default(),
+        recording: recording::Recording::default(),
+        inbox_due: None,
+        desk_due: None,
         scale: 1.0,
         strays: Attempts::default(),
         crashes: Attempts::default(),
@@ -1522,12 +1444,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     };
     app.layout();
 
+    let mut regular = Instant::now() + SAVE_INTERVAL;
     event_loop.run(move |event, _, control_flow| {
+        let now = Instant::now();
         match event {
-            Event::NewEvents(StartCause::Init) => {
-                *control_flow = ControlFlow::WaitUntil(Instant::now() + SAVE_INTERVAL);
-            }
-            Event::NewEvents(StartCause::ResumeTimeReached { .. }) => {
+            Event::NewEvents(StartCause::ResumeTimeReached { .. }) if now >= regular => {
+                regular = now + SAVE_INTERVAL;
                 app.save();
                 (0..app.views.len()).for_each(|index| app.read_unread(index, true));
                 app.check_inboxes();
@@ -1536,7 +1458,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 app.check_idle();
                 // In case a page never finishes loading.
                 app.load_next();
-                *control_flow = ControlFlow::WaitUntil(Instant::now() + SAVE_INTERVAL);
             }
             Event::UserEvent(msg) => {
                 app.handle(msg);
@@ -1564,6 +1485,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 log::info("app.stopped", json!({}));
             }
             _ => {}
+        }
+        if *control_flow != ControlFlow::Exit {
+            app.look(now);
+            *control_flow = ControlFlow::WaitUntil(app.next_look().map_or(regular, |look| look.min(regular)));
         }
     })
 }

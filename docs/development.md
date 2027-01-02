@@ -45,8 +45,9 @@ npm test                                            # one engine: npm test -- --
 ```
 
 GitHub Actions builds and tests every pull request on Linux and Windows, and every change on `main` on macOS as well. It
-also runs clippy and looks for known vulnerabilities in the dependencies. As pull requests are not tested on macOS, run
-`cargo test` and `cargo clippy --all-targets` on a Mac before merging.
+also runs clippy and looks for known vulnerabilities in the dependencies. Pull requests are not tested on macOS, and a
+warning on them says so. Before merging, choose **Actions → Build → Run workflow** on the branch, or run `cargo test` and
+`cargo clippy --all-targets` on a Mac.
 
 ## Where things are
 
@@ -57,6 +58,10 @@ also runs clippy and looks for known vulnerabilities in the dependencies. As pul
 | `src/services.rs` | list of services, added sites and the rules for addresses |
 | `src/platform/` | everything that depends on the system |
 | `src/inbox.rs`, `src/ui/inbox.js` | the unread messages of all services; `readUnread` in the script of a service finds them |
+| `src/panel.rs`, `src/ui/panel.js`, `src/ui/panel.css` | the panel for both: the pages it needs, and how it looks |
+| `src/archive.rs`, `src/archive/` | copies of conversations: how they are compared (`archive.rs`), what is asked of a page and when (`keeper.rs`), the encrypted files (`store.rs`) and the file with the differences (`report.rs`) |
+| `src/recording.rs`, `src/ui/archive.js` | the same as far as pages are concerned: what they show, dates in their words, going back, and photos |
+| `src/talk.rs` | the small window for answers: which conversation is open, which messages are on their way, and when one is given up |
 | `src/password.rs`, `src/vault.rs` | master password, importing and storing logins |
 | `src/i18n.rs`, `src/i18n/` | languages: the list, the choice at the first start, the texts |
 | `src/ads.rs`, `src/ads/hosts.txt` | which requests are refused; `ads.rs` in `src/platform/` hands the list to the engine |
@@ -72,7 +77,9 @@ also runs clippy and looks for known vulnerabilities in the dependencies. As pul
 
 - **To add a service,** add an entry to `SERVICES` in `src/services.rs` and its icon to `src/ui/icons/`.
 - **To show the unread messages of another service,** give it an `inbox` in `src/services.rs` and a script with `readUnread`,
-  which returns `{ name, texts, time, path }` for each chat, or null while it cannot tell. `tests/ui/inbox.spec.js` shows how.
+  which returns `{ name, texts, time, path }` for each chat, or null while it cannot tell. To answer
+  there, it also needs the events `social-centre-open`, `-talk` and `-say`; `src/ui/telegram.js` has all of them, and
+  `tests/ui/telegram.spec.js` shows how they are used.
 - **To correct a translation,** edit its file in `src/i18n/`. Keep the names and what is in braces, such as `{name}`.
 - **To add a text,** add it to `en-US.json` and to all the other files; `cargo test` names what is missing.
 - **To add a language,** add its file and its entry under its continent in `LANGUAGES` in `src/i18n.rs`.
@@ -86,6 +93,8 @@ also runs clippy and looks for known vulnerabilities in the dependencies. As pul
 - **When adverts in videos on YouTube come back,** start with `ADS` in `src/ui/youtube-ads.js`.
 - **When a page is dark or light by mistake on Windows,** start with `src/ui/dark.js`. It decides what WebView2 darkens.
 - **When a video does not play on a weak computer,** start with `src/ui/light-video.js`. A page may offer no H.264.
+- **When Telegram is missing in the panel,** start with `VERSIONS` in `src/ui/telegram.js`. Both versions of its page are open
+  source, and `tests/ui/telegram-page.js` says which files build the list.
 - **When Facebook changes its page,** start with the functions named at the top of `src/ui/messenger.js`.
 - **When Instagram changes its page,** start with those named at the top of `src/ui/instagram.js`. What both views share,
   such as drawing and sending, is in `src/ui/chats.js`.

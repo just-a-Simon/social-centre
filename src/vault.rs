@@ -5,9 +5,10 @@
 //! that a sign-in form needs.
 use crate::{
     i18n::Problem,
-    password::PasswordVault,
-    platform,
+    password::{PasswordVault, random},
+    platform::{self, Secret},
     services::{SERVICES, Service},
+    state::write_private,
 };
 use serde::{Deserialize, Serialize};
 use std::{error::Error, path::Path};
@@ -31,6 +32,9 @@ impl Drop for Login {
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
+/// In the place of the key once the archive was deleted.
+const NO_KEY: &[u8] = b"none";
+
 /// Exists only while the app is unlocked.
 pub enum Vault {
     System,
@@ -40,7 +44,7 @@ pub enum Vault {
 impl Vault {
     pub fn load(&self) -> Result<Vec<Login>> {
         let bytes = match self {
-            Vault::System => platform::load_secret()?.map(Zeroizing::new),
+            Vault::System => platform::load_secret(Secret::Logins)?.map(Zeroizing::new),
             Vault::Password(vault) => Some(vault.read()?),
         };
         Ok(match bytes {
@@ -52,7 +56,7 @@ impl Vault {
     fn store(&self, logins: &[Login]) -> Result<()> {
         let bytes = Zeroizing::new(serde_json::to_vec(logins)?);
         match self {
-            Vault::System => platform::store_secret(&bytes)?,
+            Vault::System => platform::store_secret(Secret::Logins, &bytes)?,
             Vault::Password(vault) => vault.write(&bytes)?,
         }
         Ok(())
@@ -60,6 +64,36 @@ impl Vault {
 
     pub fn clear(&self) -> Result<()> {
         self.store(&[])
+    }
+
+    /// The key of the copies of conversations, which is made at the first use. `file` is for where the system keeps none.
+    pub fn archive_key(&self, file: &Path) -> Result<Zeroizing<[u8; 32]>> {
+        let damaged = || Box::<dyn Error>::from(Problem::new("problem.damaged"));
+        let known = match self {
+            Vault::System => platform::load_secret(Secret::Archive)?.map(Zeroizing::new),
+            Vault::Password(vault) => match std::fs::read(file) {
+                Ok(sealed) => Some(vault.decrypt(&sealed).ok_or_else(damaged)?),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+                Err(error) => return Err(error.into()),
+            },
+        };
+        let mut key = Zeroizing::new([0; 32]);
+        if let Some(known) = known.filter(|known| known.as_slice() != NO_KEY) {
+            *key = known.as_slice().try_into().map_err(|_| damaged())?;
+            return Ok(key);
+        }
+        random(&mut *key)?;
+        match self {
+            Vault::System => platform::store_secret(Secret::Archive, &*key)?,
+            Vault::Password(vault) => write_private(file, &vault.seal(&*key)?)?,
+        }
+        Ok(key)
+    }
+
+    /// Without its key, whatever is left of the archive on the disk can never be read again.
+    pub fn forget_archive_key(&self) -> Result<()> {
+        // With a password, the key is a file of the archive itself.
+        if matches!(self, Vault::System) { platform::store_secret(Secret::Archive, NO_KEY) } else { Ok(()) }
     }
 
     /// Imports logins for supported services and returns how many the file contained.

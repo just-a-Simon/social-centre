@@ -53,6 +53,16 @@ jobs:
           hdiutil attach -nobrowse -mountpoint /tmp/disk "dist/social-centre-macos-$cpu.dmg"
           codesign --verify --strict "/tmp/disk/Social Centre.app"
           ./scripts/starts.sh "/tmp/disk/Social Centre.app/Contents/MacOS/social-centre" "$HOME/Library/Application Support/SocialCentre"
+  # Without this, the skipped job above would look like a passed one.
+  macos-untested:
+    name: macOS is not tested on pull requests
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          text='macOS is tested on main, after merging. To test it before, run this workflow by hand on the branch.'
+          echo "::warning title=macOS was not tested::$text"
+          echo "$text" >> "$GITHUB_STEP_SUMMARY"
   linux:
     strategy:
       matrix:

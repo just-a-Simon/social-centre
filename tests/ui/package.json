@@ -6,6 +6,12 @@
     "test": "playwright test"
   },
   "devDependencies": {
-    "@playwright/test": "1.66.1"
+    "@lexical/plain-text": "0.54.0",
+    "@playwright/test": "1.66.1",
+    "@tiptap/core": "3.35.4",
+    "@tiptap/pm": "3.35.4",
+    "@tiptap/starter-kit": "3.35.4",
+    "esbuild": "0.28.2",
+    "lexical": "0.54.0"
   }
 }

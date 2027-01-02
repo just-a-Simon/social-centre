@@ -54,6 +54,11 @@ impl PasswordVault {
     }
 
     pub fn write(&self, plaintext: &[u8]) -> Result<()> {
+        write_private(&self.path, &self.seal(plaintext)?).map_err(|e| Problem::from(e.to_string()))
+    }
+
+    /// Encrypts something else under the same password.
+    pub fn seal(&self, plaintext: &[u8]) -> Result<Vec<u8>> {
         let mut nonce = [0; NONCE];
         random(&mut nonce)?;
         let mut file = [MAGIC.as_slice(), &self.salt].concat();
@@ -63,10 +68,10 @@ impl PasswordVault {
             .map_err(|e| Problem::from(e.to_string()))?;
         file.extend(nonce);
         file.extend(ciphertext);
-        write_private(&self.path, &file).map_err(|e| Problem::from(e.to_string()))
+        Ok(file)
     }
 
-    fn decrypt(&self, file: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
+    pub fn decrypt(&self, file: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
         let (header, rest) = file.split_at_checked(HEADER)?;
         let (nonce, ciphertext) = rest.split_first_chunk::<NONCE>()?;
         self.cipher()
@@ -80,7 +85,7 @@ impl PasswordVault {
     }
 }
 
-fn random(bytes: &mut [u8]) -> Result<()> {
+pub fn random(bytes: &mut [u8]) -> Result<()> {
     getrandom::fill(bytes).map_err(|e| Problem::from(e.to_string()))
 }
 

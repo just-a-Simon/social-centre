@@ -21,7 +21,7 @@
     /* Around the bar, and between the list and the page. */
     --gap: 8px; --between: 12px;
     --edge: 0 0 0 1px #ffffff33, 0 -1px 0 .5px #ffffff40, inset 0 0 0 2px #ffffff33;
-    --ease: cubic-bezier(.2, .8, .2, 1); --spring: cubic-bezier(.3, 1.5, .5, 1);
+    --ease: cubic-bezier(.2, .8, .2, 1); --spring: cubic-bezier(.3, 1.5, .5, 1); --flow: cubic-bezier(.22, .9, .24, 1);
   }
   @media (prefers-color-scheme: light) {
     :root {
@@ -127,7 +127,7 @@
            border-radius: var(--round); box-shadow: 0 0 0 1px color-mix(in srgb, var(--tone) 45%, transparent), var(--edge), 0 8px 26px #0000002e; transition: transform .24s ease-in-out }
   .unlocked #frame:not([hidden]) { display: block }
   .listing #frame { transform: translateY(380px) }
-  .inboxing #frame { transform: translateX(calc(var(--way, 1) * -380px)) }
+  .inboxing #frame { transform: translateX(calc(var(--way, 1) * -1 * var(--panel, 380px))) }
 
   /* Lies under the pages, which slide down to show it. */
   #drawer { display: none; position: absolute; left: var(--side); right: var(--side); top: /*HEIGHT*/0px; height: calc(380px - var(--between)); padding: 16px 18px 12px;
@@ -142,51 +142,7 @@
   .titleless .drawing #drawer { visibility: visible; opacity: .001; transition: none }
   .titleless .listing #drawer { opacity: 1; transition: none }
 
-  /* The unread messages of all services. Like the list, it lies under the pages, which move aside; it unfolds from the
-     icon in the corner. */
-  #inbox { display: none; position: absolute; inset-inline-end: var(--side); top: /*HEIGHT*/0px; bottom: var(--below); width: calc(380px - var(--between));
-           border-radius: var(--sheet); flex-direction: column; overflow: hidden; visibility: hidden; opacity: 0; transform-origin: 100% 0; transform: translateY(-14px) scale(.9, .6);
-           transition: opacity .2s, transform .24s var(--ease), visibility 0s .24s }
-  [dir=rtl] #inbox { transform-origin: 0 0 }
-  .unlocked #inbox { display: flex }
-  .inboxing #inbox { visibility: visible; opacity: 1; transform: none; transition: opacity .2s, transform .36s var(--ease) }
-  .titleless #inbox { transition: none; transform: none }
-  /* On Linux the page fills the window up to its edges, so the panel keeps its distance by itself. */
-  .unframed #inbox { inset-inline-end: 12px; bottom: 12px; width: 356px }
-  #inbox h2 { display: flex; align-items: center; justify-content: space-between; padding: 17px 20px 11px; font-size: 16px; font-weight: 650 }
-  #inbox h2 span { color: var(--dim); font-size: 13px; font-weight: 500 }
-  /* Runs along the top while a service is being asked. */
-  #inbox::before { content: ""; position: absolute; inset: 0 0 auto; height: 2px; opacity: 0; transition: opacity .3s;
-           background: linear-gradient(90deg, transparent, var(--focus), transparent) 0 0 / 40% 100% no-repeat }
-  #inbox.asking::before { opacity: 1; animation: pass 1.3s ease-in-out infinite }
-  @keyframes pass { from { background-position: -70% 0 } to { background-position: 170% 0 } }
-  #unread { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 2px 12px 14px }
-  .mail { position: relative; flex: none; padding-block: 11px 12px; padding-inline: 16px 48px; border-radius: 17px; background: var(--fill); overflow: hidden;
-          box-shadow: inset 0 1px 1px -.5px var(--hover), inset 0 0 0 .5px var(--line); transition: background-color .18s }
-  .mail:hover { background: var(--hover) }
-  /* Whose message it is can be seen from afar. */
-  .mail::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 4px; background: linear-gradient(var(--look)) }
-  .mail .from { display: flex; align-items: center; gap: 7px; color: var(--dim); font-size: 12px }
-  .mail .tile, .state .tile { width: 20px; height: 20px; padding: 4px; border-radius: 6px }
-  .mail .from span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-  .mail .who { display: flex; gap: 8px; align-items: baseline; margin-top: 7px; font-size: 15px; font-weight: 650 }
-  .mail .who bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-  .mail .who small { flex: none; color: var(--dim); font-size: 12px; font-weight: 400 }
-  .mail .words { margin-top: 3px; color: var(--soft); line-height: 1.4; overflow-wrap: anywhere; unicode-bidi: plaintext }
-  .mail:not(.open) .words:not(.hidden) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden }
-  .mail .words p { max-width: none; color: inherit; line-height: inherit; white-space: pre-wrap }
-  .mail.open .words { color: var(--text); user-select: text; -webkit-user-select: text; cursor: text }
-  .mail.open .words p + p { margin-top: 6px }
-  .mail .words.hidden { color: var(--dim); font-style: italic }
-  .mail .more { position: absolute; inset-inline-end: 8px; top: 50%; width: 34px; height: 34px; margin-top: -17px; padding: 7px; border-radius: 50%; color: var(--soft); transition: background-color .2s }
-  .mail.open .more { top: 8px; margin-top: 0 }
-  .mail .more:hover, .mail.open .more { background: var(--hover); color: var(--text) }
-  .more svg { display: block; width: 100%; height: 100%; fill: currentColor }
-  .mail .go { margin-top: 10px; padding: 7px 15px; border-radius: 16px; background: linear-gradient(135deg, var(--look)); color: #fff; font-size: 13px; font-weight: 600; text-shadow: 0 1px 2px #0006 }
-  .state { flex: none; display: flex; align-items: center; gap: 9px; padding: 8px 14px; border-radius: 14px; color: var(--dim); font-size: 13px; text-align: start }
-  button.state:hover { background: var(--hover); color: var(--text) }
-  #unread .none { margin: auto; padding: 24px; text-align: center; color: var(--dim) }
-  .titleless :is(.mail, .mail .go, .state) { border-radius: 8px }
+  /*PANEL_LOOK*/
 
   .top { display: flex; gap: 12px; align-items: center; justify-content: space-between }
   #search { width: min(340px, 100%); min-width: 0; padding: 9px 16px }
@@ -320,8 +276,19 @@
 <p id="news" role="status"></p>
 <div id="frame" hidden></div>
 <section id="inbox" class="glass" data-label="inbox" inert>
-  <h2><bdi data-text="inbox"></bdi><span></span></h2>
+  <h2><bdi data-text="inbox"></bdi><span></span><button id="to-archive" data-title="archive" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 5h16v4H4zM6 9v10h12V9M10 13h4"/></svg></button></h2>
   <div id="unread" role="list" aria-live="polite"></div>
+  <div id="archive" role="group" data-label="archive" hidden></div>
+  <div id="talk" role="group" inert>
+    <header>
+      <button id="talk-back" data-title="talk_back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <span class="face"></span><div class="who"><b><bdi></bdi></b><small></small></div>
+      <button id="talk-open" data-title="inbox_open"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg></button>
+    </header>
+    <div id="lines" role="log"></div>
+    <p id="talk-news" role="alert" hidden></p>
+    <form><textarea rows="1" data-placeholder="talk_write"></textarea><button data-title="talk_send"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></form>
+  </div>
 </section>
 <section id="drawer" class="glass" data-label="list" inert>
   <div class="top">
@@ -697,120 +664,7 @@
     setTimeout(() => document.body.classList.remove('drawing'), 200)
   }
 
-  // ---------------------------------------------------------------- Unread messages of all services
-
-  const PANEL = 380
-  const DOTS = '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>'
-  const [mail, inbox, unread] = ['mail', 'inbox', 'unread'].map(id => document.getElementById(id))
-  // What the services have said, by their index, and which messages are unfolded. Only here, and only until the app is locked.
-  const inboxes = new Map(), unfolded = new Set()
-  let inboxing = false, asking = new Set()
-  const make = (tag, props = {}, ...children) => {
-    const e = Object.assign(document.createElement(tag), props)
-    e.append(...children)
-    return e
-  }
-  const tileOf = s => {
-    const tile = make('span', { className: 'tile', ariaHidden: true })
-    paintFor(tile, s)
-    drawIcon(tile, s)
-    return tile
-  }
-  const goTo = (i, { path }) => {
-    send(`chat:${i}:${path}`)
-    closeInbox()
-  }
-  /** One chat: where it is, who has written and what. All of it comes from a page, so it is only ever set as text. */
-  const drawMail = (i, chat) => {
-    const s = services[i], id = `${i} ${chat.path}`, canShow = chat.texts.length > 0, isOpen = canShow && unfolded.has(id)
-    const words = make('div', { className: canShow ? 'words' : 'words hidden' },
-      ...canShow ? (isOpen ? chat.texts : chat.texts.slice(-1)).map(textContent => make('p', { textContent })) : [texts.inbox_hidden])
-    const more = make('button', { className: 'more', innerHTML: DOTS })
-    more.title = more.ariaLabel = texts[canShow ? 'inbox_show' : 'inbox_open']
-    if (canShow) more.setAttribute('aria-expanded', isOpen)
-    const card = make('div', { className: isOpen ? 'mail open' : 'mail' },
-      make('div', { className: 'from' }, tileOf(s), make('span', { textContent: fillIn('inbox_new', { name: s.name }) })),
-      make('div', { className: 'who' }, make('bdi', { textContent: chat.name }), make('small', { textContent: chat.time })), words, more)
-    card.setAttribute('role', 'listitem')
-    paintFor(card, s)
-    const act = () => {
-      // Nothing to show here, such as when it is encrypted, so the chat itself opens.
-      if (!canShow) return goTo(i, chat)
-      if (!unfolded.delete(id)) unfolded.add(id)
-      drawInbox()
-      unread.querySelector(`[data-id="${CSS.escape(id)}"] .more`)?.focus({ preventScroll: true })
-    }
-    card.dataset.id = id
-    more.onclick = e => { e.stopPropagation(); act() }
-    // Not when someone has just selected a part of the text.
-    card.onclick = () => { if (!isOpen || getSelection().isCollapsed) act() }
-    if (isOpen) card.append(make('button', { className: 'go', textContent: texts.inbox_open, onclick: e => { e.stopPropagation(); goTo(i, chat) } }))
-    return card
-  }
-  /** A service without a list of chats: still asked, signed out or not readable. A click goes there. */
-  const drawState = (i, text) => {
-    const line = make('button', { className: 'state', onclick: () => { send('select:' + i); closeInbox() } },
-      tileOf(services[i]), make('span', {}, make('bdi', { textContent: services[i].name }), ': ' + text))
-    line.setAttribute('role', 'listitem')
-    return line
-  }
-  const drawInbox = () => {
-    const asked = order.filter(i => services[i].inbox), of = i => inboxes.get(i) ?? { state: 'asking', chats: [] }
-    const chats = asked.flatMap(i => of(i).chats.map(chat => [i, chat])), count = chats.length
-    mail.querySelector('.badge').textContent = count > 99 ? '99+' : count || ''
-    mail.ariaLabel = count ? fillIn('unread', { name: texts.inbox, count }) : texts.inbox
-    inbox.querySelector('h2 span').textContent = count || ''
-    inbox.classList.toggle('asking', asked.some(i => asking.has(i)))
-    if (!inboxing) return
-    const words = { asking: 'inbox_asking', signed_out: 'inbox_signed_out', failed: 'inbox_failed' }
-    const states = asked.filter(i => words[of(i).state]).map(i => drawState(i, texts[words[of(i).state]]))
-    const none = !count && !states.length ? [make('div', { className: 'none', textContent: texts.inbox_empty })] : []
-    const { scrollTop } = unread
-    unread.replaceChildren(...chats.map(([i, chat]) => drawMail(i, chat)), ...states, ...none)
-    unread.scrollTop = scrollTop
-  }
-  /** Called from Rust, as often as a page answers. */
-  const setInbox = (i, answer) => {
-    const isSame = JSON.stringify(inboxes.get(i)) === JSON.stringify(answer)
-    if (!asking.delete(i) && isSame) return
-    inboxes.set(i, answer)
-    const now = new Set([...inboxes].flatMap(([i, { chats }]) => chats.map(chat => `${i} ${chat.path}`)))
-    for (const id of unfolded) if (!now.has(id)) unfolded.delete(id)
-    // Drawing the same again would take away the focus and what is selected.
-    if (isSame) inbox.classList.toggle('asking', asking.size > 0)
-    else drawInbox()
-  }
-  const openInbox = () => {
-    if (inboxing || !document.body.classList.contains('unlocked')) return
-    inboxing = true
-    asking = new Set(order.filter(i => services[i].inbox))
-    // What failed the last time is tried again.
-    for (const [i, { state }] of inboxes) if (state === 'failed') inboxes.delete(i)
-    drawInbox()
-    inbox.inert = false
-    document.body.classList.add('inboxing')
-    mail.setAttribute('aria-expanded', true)
-    send('panel:' + PANEL)
-    // Only now, or the page would have the keyboard in between.
-    closeList()
-  }
-  const closeInbox = () => {
-    if (!inboxing) return
-    inboxing = false
-    inbox.inert = true
-    asking.clear()
-    unfolded.clear()
-    document.body.classList.remove('inboxing')
-    mail.setAttribute('aria-expanded', false)
-    send('panel:0')
-  }
-  const toggleInbox = () => inboxing ? closeInbox() : openInbox()
-  mail.onclick = toggleInbox
-  addEventListener('keydown', e => {
-    if (!inboxing || e.key !== 'Escape') return
-    e.preventDefault()
-    closeInbox()
-  })
+  /*PANEL*/
 
   const toggleList = () => listing ? closeList() : openList()
   open.onclick = toggleList
@@ -1029,17 +883,25 @@
       closeInbox()
       // Nobody may read them from behind the lock.
       inboxes.clear()
+      // Only what is on its way or has failed is kept, out of sight, to tell of it afterwards.
+      for (const [id, { pending, news }] of talks) if (!pending.length && !news) talks.delete(id)
+      talkInput.value = ''
+      lines.replaceChildren()
+      lines.nodes = new Map()
+      talkBox.ariaLabel = ''
+      for (const e of talkBox.querySelectorAll('header bdi, header small')) e.textContent = ''
       unread.replaceChildren()
       drawInbox()
     }
     else if (titleless) setTimeout(drawAhead, 1000)
+    drawInbox()
     fit()
     animate()
     error.textContent = message
     // Only works once the form is visible.
     if (locked) (mode === 'create' || mode === 'password' ? password : unlock).focus()
   }
-  const setBusy = () => { busy = unlock.disabled = true; drawLock() }
+  const setBusy = () => { talks.clear(); busy = unlock.disabled = true; drawLock() }
   /** Changes only words, so that nothing that is typed gets lost. */
   const setLanguage = now => {
     ;({ language, direction, texts } = now)
@@ -1050,6 +912,7 @@
     services.forEach((s, i) => nameButton(buttons[i], s))
     if (listing) drawList()
     drawInbox()
+    if (talk) drawTalk()
   }
   let active = 0
   const setActive = i => { active = i; document.documentElement.style.setProperty('--tone', services[i].color); buttons.forEach((b, n) => b.classList.toggle('active', n === i)) }

@@ -154,7 +154,8 @@
   const pathOf = ({ id }) => `/direct/t/${id}/`
 
   const PATH = /^\/direct\/(?:inbox|t\/([^/]+))\/?$/
-  const chatId = () => location.pathname.match(PATH)?.[1] ?? ''
+  const idAt = path => path.match(PATH)?.[1] ?? ''
+  const chatId = () => idAt(location.pathname)
   const readHeader = () => {
     const thread = threadOf(chatId())
     return thread && { name: title(thread), status: '', photos: photos(thread) }
@@ -164,7 +165,7 @@
   const readContent = message => {
     const content = at(message.content), type = content?.__typename
     const summary = message.igd_snippet || message.text_body || ''
-    if (message.tombstone_reason || !content) return { text: [], media: [], summary }
+    if (message.tombstone_reason || !content) return { text: [], media: [], summary, removed: Boolean(message.tombstone_reason) }
     const text = [content.text_body ?? content.xma_text_body].filter(Boolean)
     const media = type === 'SlideMessageImageContent' ? list(content.attachments).map(a => ({ image: a.preview_cdn_url || a.attachment_cdn_url }))
       : type === 'SlideMessageVideosContent' ? list(content.videos).map(a => ({ video: a.attachment_cdn_url, poster: a.preview_cdn_url ?? '' }))
@@ -201,7 +202,7 @@
       const mine = isMine(thread, message), sender = at(message.sender)
       const status = message.client__send_status
       shown.push({
-        element: message.id, mine, time: clock(time),
+        element: message.id, mine, time: clock(time), stamp: time,
         author: nameOf(at(sender?.user_dict)) || sender?.name || '',
         inGroup: thread.is_group === true,
         state: !mine ? '' : status === 'ERROR' ? 'failed' : status === 'OPTIMISTIC' ? 'sending'
@@ -312,7 +313,7 @@
       if (link) link.click()
       else location.assign('/')
     },
-    isHere, chatId, readChats, readUnread, pathOf, readHeader, readMessages, openChat, openMessage, showsOther, takes, composer, main, form,
+    isHere, chatId, idAt, readChats, readUnread, pathOf, readHeader, readMessages, openChat, openMessage, showsOther, takes, composer, main, form,
     shows: chat => Boolean(messagesOf(threadOf(chat?.id))),
     asks: () => all('[role=dialog]').some(dialog => {
       const { width, height } = dialog.getBoundingClientRect()
@@ -325,6 +326,9 @@
     // In place of its box, the page then says why.
     whyClosed: () => composer() ? '' : pagelet('IGDComposer')?.innerText.split('\n').find(line => line.trim()) ?? '',
     scrolls: true,
+    account: () => document.cookie.match(/(?:^|; )ds_user_id=(\d+)/)?.[1] ?? '',
+    // The store has the newest ones first, wherever the page is.
+    isAtEnd: () => true,
     showFirstChats: () => scroller(rows())?.scrollTo(0, 0),
     showMoreChats: () => {
       const box = scroller(rows())

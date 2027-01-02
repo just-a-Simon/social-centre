@@ -14,7 +14,7 @@ export const LANGUAGES = [...read('i18n.rs').matchAll(/^    "(\w*)" \{\n([^}]+)^
   [...lines.matchAll(/"([\w-]+)" "(.+)",/g)].map(([, tag, name]) => [tag, name, continent]))
 
 /** What `i18n::section` gives to a page. The views of chats share their texts, which name the service. */
-const VIEWS = { messenger: 'Messenger', instagram: 'Instagram' }
+const VIEWS = { messenger: 'Messenger', instagram: 'Instagram', telegram: 'Telegram' }
 export const texts = (section, language) => ({
   language,
   direction: RIGHT_TO_LEFT.includes(language) ? 'rtl' : 'ltr',
@@ -24,7 +24,7 @@ export const texts = (section, language) => ({
 
 /** A script exactly as the app has it, before Rust fills in its placeholders; only the texts are there, in `language`. */
 export const script = (name, language = 'pl') =>
-  read(`ui/${name}.js`).replace('/*CHATS*/', () => read('ui/chats.js')).replace('/*TEXTS*/{}', () => JSON.stringify(texts(name, language)))
+  read(`ui/${name}.js`).replace('/*CHATS*/', () => read('ui/chats.js')).replace('/*ARCHIVE*/', () => read('ui/archive.js')).replace('/*TEXTS*/{}', () => JSON.stringify(texts(name, language)))
 
 /** The bar, the list of apps and the lock screen, filled in like in `shell_html` in main.rs. */
 export const shell = (language, { bar, framed = false, titleless = false }) => {
@@ -40,12 +40,14 @@ export const shell = (language, { bar, framed = false, titleless = false }) => {
     '/*SOLID*/false': false,
     '/*MOD*/': 'Ctrl+',
   }
-  return Object.entries(values).reduce((html, [from, to]) => html.replaceAll(from, () => to), read('ui/shell.html'))
+  const html = read('ui/shell.html').replace('/*PANEL_LOOK*/', () => read('ui/panel.css')).replace('/*PANEL*/', () => read('ui/panel.js'))
+  return Object.entries(values).reduce((html, [from, to]) => html.replaceAll(from, () => to), html)
 }
 
-/** Shows `html` as if it came from `url`. Everything else is refused, so nothing reaches the network. */
+/** Shows `html` as if it came from `url`. Everything else is refused, so nothing reaches the network. What a page
+ *  makes itself (blob:) never does, but WebKit asks about that too. */
 export const open = async (page, url, html) => {
-  await page.route('**/*', route => route.request().url() === url
+  await page.route(/^(?!blob:)/, route => route.request().url() === url
     ? route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html><body>${html}` })
     : route.abort())
   await page.goto(url)

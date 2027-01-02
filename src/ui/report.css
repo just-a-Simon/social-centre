@@ -1,0 +1,22 @@
+:root { color-scheme: light dark; --bg: #f3f3f6; --card: #fff; --text: #191c22; --dim: #596070; --gone: #b3261e; --other: #8a5300 }
+@media (prefers-color-scheme: dark) { :root { --bg: #101014; --card: #1c1c21; --text: #f1f3f7; --dim: #a7adba; --gone: #ff9a9a; --other: #ffcf87 } }
+* { box-sizing: border-box; margin: 0 }
+body { background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, sans-serif }
+main { max-width: 760px; margin: 0 auto; padding: 32px 20px 60px; display: grid; gap: 12px }
+h1 { font-size: 24px; line-height: 1.25; text-wrap: balance; overflow-wrap: anywhere }
+.period, .note, time, small, footer, .lost { color: var(--dim); font-size: 14px }
+.count { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 6px 0 }
+.count .gone, .gone strong { color: var(--gone) }
+.count .other, .other strong { color: var(--other) }
+.none { padding: 28px; border-radius: 16px; background: var(--card); text-align: center }
+article { width: fit-content; max-width: 88%; padding: 12px 16px; border-radius: 16px; background: var(--card); display: grid; gap: 6px }
+article.mine { justify-self: end }
+article.beside { opacity: .72 }
+article.gone { border-inline-start: 4px solid var(--gone) }
+article.other { border-inline-start: 4px solid var(--other) }
+article p { white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: plaintext }
+article .was { text-decoration: line-through; text-decoration-color: var(--other) }
+img, video { max-width: 100%; max-height: 420px; border-radius: 10px }
+audio { max-width: 100% }
+hr { border: 0; height: 1px; margin: 14px 0; background: color-mix(in srgb, var(--dim) 35%, transparent); width: 100% }
+article.unsure { border-inline-start: 4px dashed var(--dim) }

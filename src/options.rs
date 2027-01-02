@@ -24,6 +24,8 @@ pub enum Choice {
     Effects,
     /// Pages that nobody looks at.
     Saver,
+    /// Encrypted copies of conversations on this computer, to find out what was deleted.
+    Archive,
 }
 
 /// In the order of the list, with the name in the state and in `shell.html`, and whether it is on at first.
@@ -35,6 +37,7 @@ pub const CHOICES: &[(Choice, &str, bool)] = &[
     (Choice::Autoplay, "autoplay", false),
     (Choice::Effects, "effects", true),
     (Choice::Saver, "saver", true),
+    (Choice::Archive, "archive", false),
 ];
 
 const fn bit(choice: Choice) -> u32 {
@@ -79,9 +82,10 @@ pub fn set(choice: Choice, on: bool) {
     }
 }
 
-/// Whether pages have to be opened again to notice the change. The saver only decides when they are closed.
+/// Whether pages have to be opened again to notice the change. The saver only decides when they are closed, and the
+/// archive only asks them.
 pub fn changes_pages(choice: Choice) -> bool {
-    choice != Choice::Saver
+    !matches!(choice, Choice::Saver | Choice::Archive)
 }
 
 /// For the list in `shell.html`.
