@@ -350,7 +350,8 @@ test.describe('the page of a service', () => {
 
   test('a chat that opens late and has left the list gives the message back', async ({ page }) => {
     const errors = []
-    page.on('pageerror', error => errors.push(error.message))
+    // WebKit reports it here when a size is to be looked at again with the next picture. That is no failure of a script.
+    page.on('pageerror', error => { if (!error.message.startsWith('ResizeObserver loop')) errors.push(error.message) })
     await messenger.start(page)
     await page.evaluate(() => {
       const now = Date.now
