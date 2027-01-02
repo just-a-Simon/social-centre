@@ -5,6 +5,7 @@
 - **Answer from the panel.** A click on an unread message lets it grow into a small window with the conversation and a box
   for writing, in the colours of its service. This takes the place of the three dots. Encrypted chats can be read and
   answered there too. Opening a chat in this way may show the other person that you have read it.
+  The icon says so if an answer did not go out, also when you have moved on meanwhile.
 - **Telegram** is in the panel with unread messages, in both of its versions. Chats that you have muted there are left out,
   unless someone has mentioned you.
 

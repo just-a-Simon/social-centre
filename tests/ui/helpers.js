@@ -40,7 +40,8 @@ export const shell = (language, { bar, framed = false, titleless = false }) => {
     '/*SOLID*/false': false,
     '/*MOD*/': 'Ctrl+',
   }
-  return Object.entries(values).reduce((html, [from, to]) => html.replaceAll(from, () => to), read('ui/shell.html'))
+  const html = read('ui/shell.html').replace('/*PANEL_LOOK*/', () => read('ui/panel.css')).replace('/*PANEL*/', () => read('ui/panel.js'))
+  return Object.entries(values).reduce((html, [from, to]) => html.replaceAll(from, () => to), html)
 }
 
 /** Shows `html` as if it came from `url`. Everything else is refused, so nothing reaches the network. */
