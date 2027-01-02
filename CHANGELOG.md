@@ -1,5 +1,10 @@
 # Changes
 
+## Unreleased
+
+- **Telegram** is in the panel with unread messages, in both of its versions. Chats that you have muted there are left out,
+  unless someone has mentioned you.
+
 ## 0.3.0
 
 Everyone who has written to you, in one place.

@@ -37,7 +37,8 @@ These are in `~/Library/Application Support/SocialCentre` on macOS, `%LOCALAPPDA
 
 ## The panel with unread messages
 
-- It is made of what the pages of Messenger and Instagram show in their lists of chats. The app holds it in memory only:
+- It is made of what the pages of Messenger, Instagram and Telegram show in their lists of chats. Text that the sender has
+  hidden stays hidden, and so does everything behind the lock of Telegram itself. The app holds it in memory only:
   nothing of it is written to the disk or to the log, and it is gone as soon as the app is locked.
 - If Instagram is asleep or shows something else, the app opens your inbox there, out of sight, until you close the panel.
   Instagram sees that like any visit to the inbox. No chat is opened, so nobody is told that you have read a message.

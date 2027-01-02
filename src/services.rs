@@ -18,7 +18,8 @@ pub struct Service {
     pub look: &'static str,
     /// Keep running at full speed while hidden (calls, incoming messages).
     pub keep_alive: bool,
-    /// Runs on the service's pages; Messenger and Instagram use it to draw their chats, with `CHATS_VIEW` in it.
+    /// Runs on the service's pages; Messenger and Instagram use it to draw their chats, with
+    /// `CHATS_VIEW` in it, and Telegram only to tell its unread ones.
     script: Option<&'static str>,
     /// Reads the unread count from the page: text, or null when the page does not say.
     /// Without it the count comes from the page title.
@@ -30,11 +31,11 @@ pub struct Service {
 pub struct Inbox {
     /// The page with the list of chats. Opening it marks nothing as read.
     pub home: &'static str,
-    /// How the path of every chat begins.
-    chats: &'static str,
+    /// How the path of every chat begins, with what follows "#" in an address.
+    chats: &'static [&'static str],
 }
 
-/// Draws the chats of the services that have a `script`.
+/// Draws the chats of Messenger and Instagram.
 const CHATS_VIEW: &str = include_str!("ui/chats.js");
 
 const CHATS: &str = "chats";
@@ -59,7 +60,7 @@ pub const SERVICES: &[Service] = &[
         keep_alive: true,
         script: Some(include_str!("ui/messenger.js")),
         unread: Some(include_str!("ui/unread-messenger.js")),
-        inbox: Some(Inbox { home: "https://www.facebook.com/messages/", chats: "/messages/" }),
+        inbox: Some(Inbox { home: "https://www.facebook.com/messages/", chats: &["/messages/"] }),
     },
     Service {
         id: "facebook",
@@ -88,7 +89,7 @@ pub const SERVICES: &[Service] = &[
         keep_alive: false,
         script: Some(include_str!("ui/instagram.js")),
         unread: None,
-        inbox: Some(Inbox { home: "https://www.instagram.com/direct/inbox/", chats: "/direct/t/" }),
+        inbox: Some(Inbox { home: "https://www.instagram.com/direct/inbox/", chats: &["/direct/t/"] }),
     },
     Service {
         id: "x",
@@ -282,9 +283,9 @@ pub const SERVICES: &[Service] = &[
         color: "#1f8fd6",
         look: "#37aee2, #1576b8",
         keep_alive: true,
-        script: None,
+        script: Some(include_str!("ui/telegram.js")),
         unread: None,
-        inbox: None,
+        inbox: Some(Inbox { home: "https://web.telegram.org/", chats: &["/a/#", "/k/#"] }),
     },
 ];
 
@@ -541,7 +542,8 @@ impl Service {
     /// The address of the chat at `path`, which a page has named, if it is one of this service.
     pub fn chat_address(&self, path: &str) -> Option<String> {
         let url = Url::parse(self.home).ok()?.join(path).ok()?;
-        let is_chat = url.path().strip_prefix(self.inbox.as_ref()?.chats).is_some_and(|rest| !rest.is_empty());
+        let place = url.fragment().map_or_else(|| url.path().to_owned(), |fragment| format!("{}#{fragment}", url.path()));
+        let is_chat = self.inbox.as_ref()?.chats.iter().any(|&start| place.len() > start.len() && place.starts_with(start));
         (is_chat && self.is_restorable(url.as_str())).then(|| url.into())
     }
 
@@ -722,6 +724,12 @@ mod tests {
         }
         assert_eq!(i.chat_address("/direct/t/../../accounts/logout/"), None);
         assert_eq!(service("x").chat_address("/messages/1"), None);
+        let t = service("telegram");
+        assert_eq!(t.chat_address("/a/#-100123").as_deref(), Some("https://web.telegram.org/a/#-100123"));
+        assert_eq!(t.chat_address("/k/#42").as_deref(), Some("https://web.telegram.org/k/#42"));
+        for path in ["/a/", "/a/#", "/z/#42", "#42", "//evil.test/a/#42"] {
+            assert_eq!(t.chat_address(path), None, "{path}");
+        }
         // Each page with a list of chats belongs to its service, and its script can read them.
         for s in SERVICES.iter().filter(|s| s.inbox.is_some()) {
             assert!(s.is_restorable(s.inbox.as_ref().unwrap().home), "{}", s.id);

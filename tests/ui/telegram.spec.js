@@ -1,0 +1,116 @@
+import { readFileSync } from 'node:fs'
+import { expect, test } from '@playwright/test'
+import { script } from './helpers.js'
+import { start } from './telegram-page.js'
+
+const INBOX = readFileSync(new URL('../../src/ui/inbox.js', import.meta.url), 'utf8').replace('/*SIGNED_OUT*/false', () => script('signed-out'))
+const ask = async page => JSON.parse(await page.evaluate(INBOX) ?? 'null')
+const show = (page, ...chats) => page.evaluate(chats => window.show(...chats), chats)
+const go = (page, path) => page.evaluate(path => {
+  const question = { path, opened: false }
+  dispatchEvent(new CustomEvent('social-centre-open', { detail: question }))
+  return question.opened
+}, path)
+const ANNA = { id: '42', name: 'Anna', text: 'Będziesz jutro?', unread: 2 }
+
+for (const version of ['/a/', '/k/']) test.describe(`Telegram at ${version}`, () => {
+  test.beforeEach(({ page }) => start(page, version))
+
+  test('names who has written, and leaves out what is read or muted', async ({ page }) => {
+    await show(page, ANNA,
+      { id: '43', name: 'Bartek', text: 'Ok' },
+      { id: '-100200', name: 'Wyjazd', sender: 'Celina', text: 'Kto prowadzi?', unread: 5, kind: 'group' },
+      { id: '-100300', name: 'Wiadomości', text: 'Z kraju', unread: 120, muted: true, kind: 'group' },
+      { id: '-100400', name: 'Praca', sender: 'Darek', text: '@ja zerkniesz?', unread: 3, mention: true, muted: true, kind: 'group' })
+    expect(await ask(page)).toEqual({ chats: [
+      { name: 'Anna', texts: ['Będziesz jutro?'], time: '12:34', path: `${version}#42` },
+      { name: 'Wyjazd', texts: ['Celina: Kto prowadzi?'], time: '12:34', path: `${version}#-100200` },
+      { name: 'Praca', texts: ['Darek: @ja zerkniesz?'], time: '12:34', path: `${version}#-100400` },
+    ] })
+    await show(page, { ...ANNA, unread: 0 })
+    expect(await ask(page)).toEqual({ chats: [] })
+  })
+
+  test('keeps the emoji, and keeps hidden what the sender has hidden', async ({ page }) => {
+    const spoiler = version === '/a/' ? '<span data-entity-type="MessageEntitySpoiler"><span>Rosebud</span></span>' : '<span class="spoiler"><span class="spoiler-text">Rosebud</span></span>'
+    const custom = version === '/a/' ? '<span data-alt="🎬"><img alt="🎬"></span>' : '<custom-emoji-element data-sticker-emoji="🎬"></custom-emoji-element>'
+    await show(page, { ...ANNA, text: `Koniec <img class="emoji" alt="😀"> ${custom}: ${spoiler}` })
+    const { chats } = await ask(page)
+    expect(chats[0].texts).toEqual(['Koniec 😀 🎬: ▒▒▒'])
+  })
+
+  test('someone who types does not take the place of their message, and a draft of ours is not taken for one', async ({ page }) => {
+    await show(page, ANNA)
+    await ask(page)
+    await show(page, { ...ANNA, typing: true })
+    expect((await ask(page)).chats[0].texts).toEqual(['Będziesz jutro?'])
+    await show(page, { ...ANNA, text: 'Jeszcze nie w', draft: true })
+    expect((await ask(page)).chats[0].texts).toEqual([])
+  })
+
+  test('says nothing before the list is there', async ({ page }) => {
+    expect(await ask(page)).toBe(null)
+  })
+
+  test('goes to a chat once, by what Telegram listens to', async ({ page }) => {
+    await show(page, ANNA)
+    expect(await go(page, `${version}#42`)).toBe(true)
+    expect(await page.evaluate(() => telegram.opened)).toEqual(['chat-item-42'])
+    // The other version has to be opened by its address.
+    expect(await go(page, `${version === '/a/' ? '/k/' : '/a/'}#42`)).toBe(false)
+  })
+
+  test('starts again at a chat that is not drawn', async ({ page }) => {
+    await show(page, ANNA)
+    await page.evaluate(() => { window.before = true })
+    await page.unrouteAll()
+    await page.route('**/*', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><body>' }))
+    await go(page, `${version}#777`).catch(() => {})
+    await page.waitForFunction(() => window.before === undefined)
+    expect(new URL(page.url()).hash).toBe('#777')
+  })
+})
+
+test('the lists of other folders, topics and the archive do not count', async ({ page }) => {
+  await start(page, '/k/')
+  await show(page, ANNA, { ...ANNA, id: '50', more: 'data-thread-id="3"' }, { ...ANNA, id: '51', more: 'data-is-all-chats="true"' }, { ...ANNA, id: '52', more: 'data-community-dialog="true"' })
+  await page.evaluate(anna => {
+    document.body.insertAdjacentHTML('beforeend', `<div class="tab"><div data-filter-id="2">${row({ ...anna, id: '60' })}</div></div>
+      <div class="tab active"><div data-filter-id="1">${row({ ...anna, id: '61' })}</div></div>`)
+  }, ANNA)
+  expect((await ask(page)).chats.map(({ path }) => path)).toEqual(['/k/#42'])
+})
+
+test('nothing is shown from behind the lock of Telegram', async ({ page }) => {
+  await start(page, '/k/')
+  await show(page, ANNA)
+  await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<div class="passcode-lock-screen"><input type="password"></div>'))
+  expect(await ask(page)).toEqual({ signed_out: true })
+  expect(await go(page, '/k/#42')).toBe(true)
+  expect(await page.evaluate(() => telegram.opened)).toEqual([])
+})
+
+test('a page out of sight goes on drawing, slowly, and each picture once', async ({ page }) => {
+  // The engine draws nothing while the page is hidden.
+  await page.addInitScript(() => {
+    window.hidden = true
+    const ask = window.requestAnimationFrame
+    window.requestAnimationFrame = callback => window.hidden ? 1e6 + Math.floor(Math.random() * 1e6) : ask(callback)
+    Object.defineProperty(document, 'hidden', { get: () => window.hidden })
+  })
+  await start(page, '/k/')
+  const { calls, took } = await page.evaluate(async () => {
+    const calls = [], from = performance.now()
+    await new Promise(done => {
+      requestAnimationFrame(() => { throw new Error('one that fails') })
+      cancelAnimationFrame(requestAnimationFrame(() => calls.push('cancelled')))
+      requestAnimationFrame(() => { calls.push('first'); requestAnimationFrame(() => { calls.push('second'); done() }) })
+    })
+    const took = performance.now() - from
+    window.hidden = false
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+    return { calls, took }
+  })
+  expect(calls).toEqual(['first', 'second'])
+  expect(took).toBeGreaterThan(1500)
+})

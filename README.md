@@ -51,7 +51,7 @@ colleagues for business or keep in touch with people you know.
 The latest round of work was about messages, smooth movement and everything that testing had found.
 
 - **All unread messages in one place.** The icon in the top right corner opens a panel with everyone who has written to you
-  on Messenger and Instagram.
+  on Messenger, Instagram and Telegram.
 - **Telegram** is one of the built-in services.
 - **Colours of their own.** Each service has its own on the bar, in the list, while it opens and in its messages.
 - **A menu as large as you like,** from 80% to 150%.
@@ -92,9 +92,10 @@ The latest round of work was about messages, smooth movement and everything that
 
 ### All unread messages in one place
 
-- **Who has written, and what.** The speech bubble in the top right corner opens a panel with the unread chats of Messenger
-  and Instagram: the app, the person and the message. The number on it says how many there are.
+- **Who has written, and what.** The speech bubble in the top right corner opens a panel with the unread chats of Messenger,
+  Instagram and Telegram: the app, the person and the message. The number on it says how many there are.
 - **The three dots unfold a message.** Nothing is marked as read by that, as the chat itself stays closed.
+- **Muted chats of Telegram stay out of it,** such as busy channels, unless someone has mentioned you there.
 - **Straight to the chat** with one click. A message that cannot be shown in the panel, such as an encrypted one that the
   service gives no preview of, opens there by itself.
 - **Services that are asleep are asked too,** if you are signed in: the app opens their list of chats out of sight for as

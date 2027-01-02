@@ -86,6 +86,8 @@ also runs clippy and looks for known vulnerabilities in the dependencies. As pul
 - **When adverts in videos on YouTube come back,** start with `ADS` in `src/ui/youtube-ads.js`.
 - **When a page is dark or light by mistake on Windows,** start with `src/ui/dark.js`. It decides what WebView2 darkens.
 - **When a video does not play on a weak computer,** start with `src/ui/light-video.js`. A page may offer no H.264.
+- **When Telegram is missing in the panel,** start with `VERSIONS` in `src/ui/telegram.js`. Both versions of its page are open
+  source, and `tests/ui/telegram-page.js` says which files build the list.
 - **When Facebook changes its page,** start with the functions named at the top of `src/ui/messenger.js`.
 - **When Instagram changes its page,** start with those named at the top of `src/ui/instagram.js`. What both views share,
   such as drawing and sending, is in `src/ui/chats.js`.
