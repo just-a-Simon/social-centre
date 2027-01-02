@@ -146,10 +146,10 @@ for (const version of ['/a/', '/k/']) test.describe(`Telegram at ${version}`, ()
     await expect(page.locator('[contenteditable=true]')).toHaveText('zaczęte')
   })
 
-  /** Does something right before Telegram would be asked to send. */
+  /** Does something once the text is in the box, right before the button that sends it is there. */
   const beforeSending = (page, act) => page.evaluate(act => {
-    const button = document.querySelector('.talk button'), toggle = button.classList.toggle
-    button.classList.toggle = function (...args) { const result = toggle.apply(this, args); if (button.classList.contains('send')) new Function(act)(); return result }
+    const button = document.querySelector('.talk button')
+    button.classList.toggle = (name, on) => { if (on) setTimeout(() => { new Function(act)(); button.classList.add(name) }, 300) }
   }, act)
   for (const [name, act] of [
     ['another chat has come in between', "document.querySelectorAll('.talk [data-peer-id], .talk[data-peer-id], a[data-peer-id]').forEach(e => { e.dataset.peerId = '43' })"],
